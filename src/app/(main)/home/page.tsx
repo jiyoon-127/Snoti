@@ -1,8 +1,52 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { StreakCard } from "@/components/features/home/StreakCard";
+import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
+import { TodaySchedule } from "@/components/features/home/TodaySchedule";
+import { FloatingActionButton } from "@/components/ui/FloatingActionButton";
+import { PlusIcon } from "@/components/ui/icons";
+
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
+const USER_NAME = "하루";
+
+function greetingForHour(hour: number): string {
+  if (hour < 12) return "좋은 아침이에요";
+  if (hour < 18) return "좋은 오후예요";
+  return "좋은 저녁이에요";
+}
+
 export default function HomePage() {
+  const router = useRouter();
+  const [greeting, setGreeting] = useState("안녕하세요");
+
+  useEffect(() => {
+    setGreeting(greetingForHour(new Date().getHours()));
+  }, []);
+
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <p className="text-sm text-zinc-400">TODO: 홈 대시보드 구현 예정</p>
+    <div className="flex flex-1 flex-col">
+      <div className="px-6 pt-6">
+        <p className="text-sm text-slate-500">{greeting}</p>
+        <h1 className="text-2xl font-bold text-slate-900">{USER_NAME}님 👋</h1>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="flex flex-col gap-4">
+          <StreakCard streakDays={8} minutesToExtend={25} />
+          <QuickCheckInCard
+            courseLabel="미적분"
+            contextLabel="수업 직후 알림"
+            question="새 과제 있나요?"
+          />
+          <TodaySchedule />
+        </div>
+      </div>
+
+      <FloatingActionButton onClick={() => router.push("/ai")} label="빠른 추가">
+        <PlusIcon className="h-6 w-6" />
+      </FloatingActionButton>
     </div>
   );
 }

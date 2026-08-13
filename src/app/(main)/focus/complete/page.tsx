@@ -1,8 +1,141 @@
+"use client";
+
+import { use, useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatMinutesKorean } from "@/lib/duration";
+import { SparkleIcon, XIcon } from "@/components/ui/icons";
+
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
-export default function FocusCompletePage() {
+const BLOCK_LABEL = "자료구조 과제 1차 블록";
+const STREAK_BEFORE = 11;
+const HOME_ROUTE = "/home";
+const DIFFICULTY_OPTIONS = ["쉬움", "적당함", "어려움"] as const;
+
+export default function FocusCompletePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ estimated?: string; actual?: string }>;
+}) {
+  const router = useRouter();
+  const { estimated, actual } = use(searchParams);
+  const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
+    "적당함"
+  );
+
+  const parsedEstimated = Number(estimated);
+  const parsedActual = Number(actual);
+  const estimatedMinutes = Number.isFinite(parsedEstimated) && estimated !== undefined
+    ? parsedEstimated
+    : 60;
+  const actualMinutes = Number.isFinite(parsedActual) && actual !== undefined
+    ? parsedActual
+    : 55;
+  const diffMinutes = estimatedMinutes - actualMinutes;
+  const streakAfter = STREAK_BEFORE + 1;
+
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <p className="text-sm text-zinc-400">TODO: 완료 피드백 화면 구현 예정</p>
+    <div className="flex flex-1 flex-col">
+      <div className="flex items-start justify-between px-6 pt-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">완료했어요 🎉</h1>
+          <p className="mt-1 text-sm text-slate-500">{BLOCK_LABEL}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => router.push(HOME_ROUTE)}
+          aria-label="닫기"
+          className="text-slate-300"
+        >
+          <XIcon className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="rounded-2xl bg-emerald-50 p-6 text-center">
+          <p className="text-sm font-semibold text-emerald-600">
+            오늘 스트릭 유지 완료
+          </p>
+          <div className="mt-3 flex items-center justify-center gap-3">
+            <span className="text-3xl font-bold text-emerald-700">
+              {STREAK_BEFORE}일
+            </span>
+            <span className="text-emerald-400">→</span>
+            <span className="rounded-xl bg-emerald-500 px-4 py-2 text-3xl font-bold text-white">
+              {streakAfter}일
+            </span>
+          </div>
+          <p className="mt-3 text-sm text-emerald-600">
+            AI 일정 1개 완료 조건 충족
+          </p>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="rounded-2xl bg-slate-50 p-4">
+            <p className="text-sm text-slate-400">예상 시간</p>
+            <p className="mt-1 text-xl font-bold text-slate-900">
+              {formatMinutesKorean(estimatedMinutes)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-slate-50 p-4">
+            <p className="text-sm text-slate-400">실제 시간</p>
+            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900">
+              {formatMinutesKorean(actualMinutes)}
+              {diffMinutes !== 0 && (
+                <span
+                  className={diffMinutes > 0 ? "text-emerald-500" : "text-rose-500"}
+                >
+                  {diffMinutes > 0 ? "↓" : "↑"}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-sky-50 p-4">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+            <SparkleIcon className="h-4 w-4" />
+            다음부터 이렇게 반영할게요
+          </p>
+          <p className="mt-1.5 text-sm leading-6 text-slate-700">
+            비슷한 계산 과제는{" "}
+            {diffMinutes > 0 ? "예상 시간보다 조금 짧게" : "예상 시간보다 여유 있게"},{" "}
+            <span className="font-bold">오후 4시대 배치</span> 우선
+          </p>
+        </div>
+
+        <p className="mt-6 text-sm font-semibold text-slate-500">
+          오늘 집중 난이도
+        </p>
+        <div className="mt-2 flex gap-2">
+          {DIFFICULTY_OPTIONS.map((option) => {
+            const selected = option === difficulty;
+            return (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setDifficulty(option)}
+                className={
+                  selected
+                    ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 py-3 text-sm font-bold text-sky-600"
+                    : "flex-1 rounded-2xl border border-slate-200 py-3 text-sm font-semibold text-slate-500"
+                }
+              >
+                {option}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="px-6 pb-8 pt-4">
+        <button
+          type="button"
+          onClick={() => router.push(HOME_ROUTE)}
+          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+        >
+          다음 일정 보기 →
+        </button>
+      </div>
     </div>
   );
 }

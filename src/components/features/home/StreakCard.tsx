@@ -1,0 +1,38 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+
+export function StreakCard({
+  streakDays,
+  minutesToExtend,
+}: {
+  streakDays: number;
+  minutesToExtend: number;
+}) {
+  const router = useRouter();
+
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-lg font-bold text-white">
+          {streakDays}
+        </span>
+        <div>
+          <p className="text-base font-bold text-slate-900">
+            {streakDays}일 연속 학습 중
+          </p>
+          <p className="text-sm text-emerald-600">
+            오늘 {minutesToExtend}분 집중하면 {streakDays + 1}일째
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => router.push("/home/streak")}
+        className="shrink-0 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-emerald-600 shadow-sm"
+      >
+        스트릭
+      </button>
+    </div>
+  );
+}
