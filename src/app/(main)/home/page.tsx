@@ -22,6 +22,9 @@ export default function HomePage() {
   const [greeting, setGreeting] = useState("안녕하세요");
 
   useEffect(() => {
+    // 서버 렌더 시점과 사용자의 실제 로컬 시각이 다를 수 있어, 하이드레이션 불일치를 피하려고
+    // 마운트 후 클라이언트에서만 인사말을 계산한다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setGreeting(greetingForHour(new Date().getHours()));
   }, []);
 

@@ -11,6 +11,7 @@ const YESTERDAY_STREAK_DAYS = 11;
 const NEXT_TASK_LABEL = "심리학 발표 준비 1시간";
 const NEXT_TASK_TIME = "오후 4시";
 const CALENDAR_ROUTE = "/home/calendar";
+const STREAK_RECORD_ROUTE = "/semester/streak-record";
 
 export default function StreakDetailPage() {
   const router = useRouter();
@@ -65,6 +66,14 @@ export default function StreakDetailPage() {
           내일 첫 일정 <span className="font-bold">{NEXT_TASK_LABEL}</span>이에요 (
           {NEXT_TASK_TIME})
         </div>
+
+        <button
+          type="button"
+          onClick={() => router.push(STREAK_RECORD_ROUTE)}
+          className="mt-4 text-sm font-semibold text-emerald-700"
+        >
+          전체 기록 보기 →
+        </button>
 
         {shareNotice && (
           <p className="mt-3 text-xs text-slate-400">{shareNotice}</p>

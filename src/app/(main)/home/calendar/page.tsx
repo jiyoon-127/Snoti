@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MonthCalendar } from "@/components/features/semester/MonthCalendar";
 import { MAY_WEEKS, CALENDAR_LEGEND } from "@/components/features/semester/mockCalendar";
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
-import { TodaySchedule } from "@/components/features/home/TodaySchedule";
+import { DayAgenda } from "@/components/features/schedule/DayAgenda";
+import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
 import type { ScheduleBlock } from "@/components/features/schedule/mockScheduleBlocks";
 
-// `/home/calendar` — 일별·주별·월별 캘린더
+// `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
 type ViewMode = "day" | "week" | "month";
 
 const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
@@ -17,9 +18,17 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
   { key: "month", label: "월" },
 ];
 
-export default function CalendarPage() {
+const REBALANCE_ROUTE = "/home/calendar/rebalance";
+
+export default function CalendarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ resolved?: string }>;
+}) {
   const router = useRouter();
+  const { resolved } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
+  const [showConflict, setShowConflict] = useState(resolved !== "1");
 
   function handleSelectBlock(block: ScheduleBlock) {
     router.push(`/semester/schedule-preview/${block.id}`);
@@ -51,7 +60,20 @@ export default function CalendarPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        {view === "day" && <TodaySchedule />}
+        {view === "day" && (
+          <div className="flex flex-col gap-4">
+            <DayAgenda />
+            {showConflict && (
+              <ConflictBanner
+                newEventText="저녁 약속 18:00 — 20:00"
+                conflictText="자료구조 과제 (16:00 — 18:00)"
+                aiSuggestion="D-4까지 남은 빈 시간에 2회로 분할 가능"
+                onCancel={() => setShowConflict(false)}
+                onConfirm={() => router.push(REBALANCE_ROUTE)}
+              />
+            )}
+          </div>
+        )}
         {view === "week" && <WeekGrid onSelectBlock={handleSelectBlock} />}
         {view === "month" && (
           <MonthCalendar

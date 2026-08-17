@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
@@ -9,39 +9,46 @@ import { AlertCircleIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 
 // `/focus` — 집중 모드 (ui_designs/12_focus.png, 31_overtime.png)
-const BLOCK_LABEL = "자료구조 과제 · 1차 블록";
-const TASK_TITLE = "자료구조 1-35쪽";
-const INITIAL_ESTIMATED_MINUTES = 60;
+// title/block/minutes 쿼리 파라미터로 다른 화면(예: 시험 단계별 학습)에서 특정 과제를 넘겨줄 수 있다
+const DEFAULT_BLOCK_LABEL = "자료구조 과제 · 1차 블록";
+const DEFAULT_TASK_TITLE = "자료구조 1-35쪽";
+const DEFAULT_ESTIMATED_MINUTES = 60;
 const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
-const HOME_ROUTE = "/home";
+const INCOMPLETE_ROUTE = "/focus/incomplete";
 
-export default function FocusPage() {
+export default function FocusPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ title?: string; block?: string; minutes?: string }>;
+}) {
   const router = useRouter();
-  const [phase, setPhase] = useState<"active" | "overtime">("active");
+  const params = use(searchParams);
+  const taskTitle = params.title || DEFAULT_TASK_TITLE;
+  const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
+  const initialEstimatedMinutes =
+    Number(params.minutes) > 0 ? Number(params.minutes) : DEFAULT_ESTIMATED_MINUTES;
+
   const [isPaused, setIsPaused] = useState(false);
-  const [estimatedMinutes, setEstimatedMinutes] = useState(INITIAL_ESTIMATED_MINUTES);
-  const [remainingSeconds, setRemainingSeconds] = useState(INITIAL_ESTIMATED_MINUTES * 60);
+  const [estimatedMinutes, setEstimatedMinutes] = useState(initialEstimatedMinutes);
+  const [remainingSeconds, setRemainingSeconds] = useState(initialEstimatedMinutes * 60);
   const [overtimeSeconds, setOvertimeSeconds] = useState(0);
   const [doNotDisturb, setDoNotDisturb] = useState(true);
 
-  useEffect(() => {
-    if (phase === "active" && isPaused) return;
-    const id = setInterval(() => {
-      if (phase === "active") {
-        setRemainingSeconds((seconds) => (seconds <= 1 ? 0 : seconds - 1));
-      } else {
-        setOvertimeSeconds((seconds) => seconds + 1);
-      }
-    }, 1000);
-    return () => clearInterval(id);
-  }, [phase, isPaused]);
+  // remainingSeconds가 0이 되는 순간 자연스럽게 시간 초과 상태가 된다 (별도 상태로 동기화하지 않음)
+  const phase: "active" | "overtime" = remainingSeconds > 0 ? "active" : "overtime";
 
   useEffect(() => {
-    if (phase === "active" && remainingSeconds === 0) {
-      setPhase("overtime");
-    }
-  }, [phase, remainingSeconds]);
+    if (isPaused) return;
+    const id = setInterval(() => {
+      setRemainingSeconds((seconds) => {
+        if (seconds > 0) return seconds - 1;
+        setOvertimeSeconds((overtime) => overtime + 1);
+        return 0;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isPaused]);
 
   function handleComplete() {
     const elapsedMinutes = Math.round(
@@ -52,12 +59,20 @@ export default function FocusPage() {
     );
   }
 
+  function handleMarkIncomplete() {
+    const params = new URLSearchParams({
+      block: blockLabel,
+      estimated: String(estimatedMinutes),
+      actual: String(totalElapsedMinutes),
+    });
+    router.push(`${INCOMPLETE_ROUTE}?${params.toString()}`);
+  }
+
   function handleExtend() {
     setEstimatedMinutes((minutes) => minutes + EXTEND_MINUTES);
     setRemainingSeconds(EXTEND_MINUTES * 60);
     setOvertimeSeconds(0);
     setIsPaused(false);
-    setPhase("active");
   }
 
   const overtimeMinutes = Math.floor(overtimeSeconds / 60);
@@ -72,7 +87,7 @@ export default function FocusPage() {
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">집중 모드</h1>
-          <p className="mt-1 text-sm text-slate-500">{BLOCK_LABEL}</p>
+          <p className="mt-1 text-sm text-slate-500">{blockLabel}</p>
         </div>
         <span
           className={
@@ -118,7 +133,7 @@ export default function FocusPage() {
         {phase === "active" ? (
           <div className="mt-8 flex flex-col gap-4">
             <div>
-              <p className="text-lg font-bold text-slate-900">{TASK_TITLE}</p>
+              <p className="text-lg font-bold text-slate-900">{taskTitle}</p>
               <p className="mt-1 text-sm text-slate-400">
                 AI가 {formatMinutesKorean(estimatedMinutes)}을 추천했어요
               </p>
@@ -182,7 +197,7 @@ export default function FocusPage() {
             </button>
             <button
               type="button"
-              onClick={() => router.push(HOME_ROUTE)}
+              onClick={handleMarkIncomplete}
               className="flex-1 rounded-2xl bg-amber-500 py-4 text-base font-bold text-white"
             >
               미완료로 종료

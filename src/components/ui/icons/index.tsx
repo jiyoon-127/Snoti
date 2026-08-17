@@ -237,6 +237,44 @@ export function UsersIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function UploadIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 15V4" />
+      <path d="M8 8l4-4 4 4" />
+      <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </svg>
+  );
+}
+
+export function CalculatorIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8 7.5h8" />
+      <path d="M8 11.3h.01M12 11.3h.01M16 11.3h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01" />
+    </svg>
+  );
+}
+
+export function PlayIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)} fill="currentColor" stroke="none">
+      <path d="M7.5 4.5v15l13-7.5z" />
+    </svg>
+  );
+}
+
+export function BarChartIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)} strokeWidth={2.4}>
+      <path d="M5 21V11" />
+      <path d="M12 21V4" />
+      <path d="M19 21v-6.5" />
+    </svg>
+  );
+}
+
 export function AlertCircleIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>

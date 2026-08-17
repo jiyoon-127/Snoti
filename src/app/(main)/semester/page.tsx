@@ -9,10 +9,11 @@ import { MAY_WEEKS, CALENDAR_LEGEND } from "@/components/features/semester/mockC
 const SEMESTER_LABEL = "2026년 1학기";
 const SUMMARY_LABEL = "4과목 · 시험 6 · 과제 12";
 const HOME_ROUTE = "/home";
+const REPORT_ROUTE = "/semester/report";
 
 const SUBJECTS = [
   { name: "자료구조", summary: "시험2 · 과제3", colorClass: "bg-rose-100" },
-  { name: "경제학", summary: "시험2 · 과제4", colorClass: "bg-amber-100" },
+  { name: "경제학", summary: "시험2 · 과제4", colorClass: "bg-amber-100", href: "/exam/plan" },
   { name: "심리학", summary: "시험1 · 발표2", colorClass: "bg-emerald-100" },
   { name: "미적분", summary: "시험2 · 과제3", colorClass: "bg-violet-100" },
 ];
@@ -42,9 +43,18 @@ export default function SemesterOverviewPage() {
               name={subject.name}
               summary={subject.summary}
               colorClass={subject.colorClass}
+              onClick={subject.href ? () => router.push(subject.href) : undefined}
             />
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => router.push(REPORT_ROUTE)}
+          className="mt-4 text-sm font-semibold text-sky-600"
+        >
+          한 학기 리포트 보기 →
+        </button>
       </div>
 
       <div className="px-6 pb-8 pt-4">

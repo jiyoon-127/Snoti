@@ -16,8 +16,8 @@ const EXAM_CONTEXT = {
 };
 
 const DAILY_SESSION_REFERENCE_MINUTES = 180; // 하루 권장 학습 시간 대비 비율 계산용 (3시간 기준)
-// "시간표에 배치하기"는 곧바로 AI 배치 결과(06_auto_schedule)로 이어진다
-const NEXT_ROUTE = "/semester/schedule-preview";
+// "시간표에 배치하기"는 같은 시험의 단계별 학습 계획(20_exam_steps)으로 이어진다
+const NEXT_ROUTE = "/exam/steps";
 
 export default function ExamPlanPage() {
   const router = useRouter();
