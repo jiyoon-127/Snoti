@@ -8,37 +8,111 @@ import {
   type AnalysisStepStatus,
 } from "@/components/features/syllabus/AnalysisStepRow";
 import { SparkleIcon } from "@/components/ui/icons";
+import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
+import { toDisplayCourse } from "@/lib/syllabus/formatCourse";
+import type { AnalyzedSyllabusCourse } from "@/app/api/syllabus/analyze/route";
 
 // `/semester/analyzing` — AI 분석 중 (ui_designs/02_analyzing.png)
+// 아래 4단계 체크리스트는 실제 API 응답 구조와 무관한 연출용 진행 표시이며,
+// 화면 전환은 이 애니메이션과 실제 분석 요청이 "둘 다" 끝난 뒤에만 일어난다.
 const ANALYSIS_STEPS = ["과목명 추출", "시험 일정 분석", "과제 일정 분석", "평가 비율 분석"];
 const STEP_DURATION_MS = 900;
 const NEXT_ROUTE = "/semester/review";
+const UPLOAD_ROUTE = "/semester/upload";
 
 export default function SyllabusAnalyzingPage() {
   const router = useRouter();
+  const { files, setCourses } = useSyllabusUpload();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [fetchState, setFetchState] = useState<"pending" | "done" | "error">("pending");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isFinished = currentStepIndex >= ANALYSIS_STEPS.length;
-  const percent = isFinished
+  const isAnimationFinished = currentStepIndex >= ANALYSIS_STEPS.length;
+  const percent = isAnimationFinished
     ? 100
     : Math.round(((currentStepIndex + 0.5) / ANALYSIS_STEPS.length) * 100);
 
+  // 마운트 시 1회: 파일이 없으면 업로드로 되돌리고, 있으면 실제 분석 요청을 보낸다
   useEffect(() => {
-    if (isFinished) {
-      const timer = setTimeout(() => router.replace(NEXT_ROUTE), 500);
-      return () => clearTimeout(timer);
+    if (files.length === 0) {
+      router.replace(UPLOAD_ROUTE);
+      return;
     }
+
+    let cancelled = false;
+
+    async function analyze() {
+      try {
+        const formData = new FormData();
+        for (const file of files) {
+          formData.append("files", file);
+        }
+        const response = await fetch("/api/syllabus/analyze", {
+          method: "POST",
+          body: formData,
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error ?? "분석 요청이 실패했어요.");
+        }
+        const body: { courses: AnalyzedSyllabusCourse[] } = await response.json();
+        if (cancelled) return;
+        setCourses(body.courses.map(toDisplayCourse));
+        setFetchState("done");
+      } catch (error) {
+        if (cancelled) return;
+        setErrorMessage(
+          error instanceof Error ? error.message : "분석 중 오류가 발생했어요."
+        );
+        setFetchState("error");
+      }
+    }
+
+    analyze();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 연출용 단계 애니메이션 (실제 분석과 별개로 진행)
+  useEffect(() => {
+    if (isAnimationFinished || fetchState === "error") return;
     const timer = setTimeout(
       () => setCurrentStepIndex((index) => index + 1),
       STEP_DURATION_MS
     );
     return () => clearTimeout(timer);
-  }, [currentStepIndex, isFinished, router]);
+  }, [currentStepIndex, isAnimationFinished, fetchState]);
+
+  // 애니메이션과 실제 분석이 모두 끝났을 때만 다음 화면으로 이동
+  useEffect(() => {
+    if (isAnimationFinished && fetchState === "done") {
+      const timer = setTimeout(() => router.replace(NEXT_ROUTE), 400);
+      return () => clearTimeout(timer);
+    }
+  }, [isAnimationFinished, fetchState, router]);
 
   function statusFor(index: number): AnalysisStepStatus {
     if (index < currentStepIndex) return "done";
-    if (index === currentStepIndex && !isFinished) return "active";
+    if (index === currentStepIndex && !isAnimationFinished) return "active";
     return "pending";
+  }
+
+  if (fetchState === "error") {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <p className="text-lg font-bold text-slate-900">분석에 실패했어요</p>
+        <p className="mt-2 text-sm text-slate-500">{errorMessage}</p>
+        <button
+          type="button"
+          onClick={() => router.replace(UPLOAD_ROUTE)}
+          className="mt-6 rounded-2xl bg-sky-500 px-6 py-3 text-base font-bold text-white"
+        >
+          다시 업로드하기
+        </button>
+      </div>
+    );
   }
 
   return (

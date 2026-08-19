@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadMethodCard } from "@/components/features/syllabus/UploadMethodCard";
+import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import {
   DocumentIcon,
   CameraIcon,
@@ -12,10 +13,11 @@ import {
 } from "@/components/ui/icons";
 
 // `/semester/upload` — 강의계획서 업로드 (ui_designs/01_upload.png)
-type AttachedFile = { id: string; name: string };
+type AttachedFile = { id: string; file: File };
 
 export default function SyllabusUploadPage() {
   const router = useRouter();
+  const { setFiles: setContextFiles, setCourses } = useSyllabusUpload();
   const [files, setFiles] = useState<AttachedFile[]>([]);
 
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -27,7 +29,7 @@ export default function SyllabusUploadPage() {
     if (!fileList || fileList.length === 0) return;
     const picked = Array.from(fileList).map((file) => ({
       id: crypto.randomUUID(),
-      name: file.name,
+      file,
     }));
     setFiles((current) => [...current, ...picked]);
   }
@@ -37,6 +39,9 @@ export default function SyllabusUploadPage() {
   }
 
   function handleAnalyze() {
+    // 이번 업로드 세션을 새로 시작하는 것이므로 이전 분석 결과는 비운다
+    setCourses(null);
+    setContextFiles(files.map((entry) => entry.file));
     router.push("/semester/analyzing");
   }
 
@@ -83,19 +88,19 @@ export default function SyllabusUploadPage() {
             <p className="text-sm font-semibold text-slate-500">
               첨부된 파일 {files.length}개
             </p>
-            {files.map((file) => (
+            {files.map((entry) => (
               <div
-                key={file.id}
+                key={entry.id}
                 className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3"
               >
                 <span className="truncate text-sm text-slate-700">
-                  {file.name}
+                  {entry.file.name}
                 </span>
                 <button
                   type="button"
-                  onClick={() => removeFile(file.id)}
+                  onClick={() => removeFile(entry.id)}
                   className="shrink-0 text-slate-300"
-                  aria-label={`${file.name} 삭제`}
+                  aria-label={`${entry.file.name} 삭제`}
                 >
                   <XIcon className="h-4 w-4" />
                 </button>

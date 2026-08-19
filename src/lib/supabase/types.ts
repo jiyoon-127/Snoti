@@ -1,0 +1,202 @@
+// supabase/migrations/0001_init.sql 을 손으로 옮겨 적은 타입.
+// 실제 프로젝트를 연결한 뒤에는 아래 명령으로 자동 생성된 파일로 통째로 교체하면 된다:
+//   npx supabase gen types typescript --project-id <project-id> > src/lib/supabase/types.ts
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          display_name: string;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          display_name?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          display_name?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      courses: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          professor: string | null;
+          midterm_date: string | null;
+          final_date: string | null;
+          grade_weight_midterm: number;
+          grade_weight_final: number;
+          grade_weight_assignment: number;
+          weights_needs_review: boolean;
+          source_file_name: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          professor?: string | null;
+          midterm_date?: string | null;
+          final_date?: string | null;
+          grade_weight_midterm?: number;
+          grade_weight_final?: number;
+          grade_weight_assignment?: number;
+          weights_needs_review?: boolean;
+          source_file_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          professor?: string | null;
+          midterm_date?: string | null;
+          final_date?: string | null;
+          grade_weight_midterm?: number;
+          grade_weight_final?: number;
+          grade_weight_assignment?: number;
+          weights_needs_review?: boolean;
+          source_file_name?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      assignments: {
+        Row: {
+          id: string;
+          course_id: string;
+          title: string;
+          due_date: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id: string;
+          title: string;
+          due_date?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string;
+          title?: string;
+          due_date?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assignments_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      schedule_blocks: {
+        Row: {
+          id: string;
+          user_id: string;
+          course_id: string | null;
+          title: string;
+          tone: "class" | "study" | "personal" | "routine";
+          starts_at: string;
+          ends_at: string;
+          is_ai_placed: boolean;
+          status: "scheduled" | "completed" | "incomplete";
+          estimated_minutes: number | null;
+          actual_minutes: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          course_id?: string | null;
+          title: string;
+          tone: "class" | "study" | "personal" | "routine";
+          starts_at: string;
+          ends_at: string;
+          is_ai_placed?: boolean;
+          status?: "scheduled" | "completed" | "incomplete";
+          estimated_minutes?: number | null;
+          actual_minutes?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          course_id?: string | null;
+          title?: string;
+          tone?: "class" | "study" | "personal" | "routine";
+          starts_at?: string;
+          ends_at?: string;
+          is_ai_placed?: boolean;
+          status?: "scheduled" | "completed" | "incomplete";
+          estimated_minutes?: number | null;
+          actual_minutes?: number | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      streak_activity: {
+        Row: {
+          id: string;
+          user_id: string;
+          activity_date: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          activity_date: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          activity_date?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      friendships: {
+        Row: {
+          id: string;
+          user_id: string;
+          friend_user_id: string;
+          status: "pending" | "accepted";
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          friend_user_id: string;
+          status?: "pending" | "accepted";
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          friend_user_id?: string;
+          status?: "pending" | "accepted";
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};

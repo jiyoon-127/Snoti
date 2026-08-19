@@ -1,31 +1,61 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MonthCalendar } from "@/components/features/semester/MonthCalendar";
 import { SubjectSummaryCard } from "@/components/features/semester/SubjectSummaryCard";
 import { MAY_WEEKS, CALENDAR_LEGEND } from "@/components/features/semester/mockCalendar";
+import { createClient } from "@/lib/supabase/client";
+import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
+// 과목 카드는 Supabase에 저장된 실제 데이터를 불러온다 (달력의 시험·과제 표시는 아직 목데이터)
 const SEMESTER_LABEL = "2026년 1학기";
-const SUMMARY_LABEL = "4과목 · 시험 6 · 과제 12";
 const HOME_ROUTE = "/home";
 const REPORT_ROUTE = "/semester/report";
+const UPLOAD_ROUTE = "/semester/upload";
 
-const SUBJECTS = [
-  { name: "자료구조", summary: "시험2 · 과제3", colorClass: "bg-rose-100" },
-  { name: "경제학", summary: "시험2 · 과제4", colorClass: "bg-amber-100", href: "/exam/plan" },
-  { name: "심리학", summary: "시험1 · 발표2", colorClass: "bg-emerald-100" },
-  { name: "미적분", summary: "시험2 · 과제3", colorClass: "bg-violet-100" },
-];
+const CARD_COLORS = ["bg-rose-100", "bg-amber-100", "bg-emerald-100", "bg-violet-100"];
 
 export default function SemesterOverviewPage() {
   const router = useRouter();
+  const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const result = await loadCourseSummaries(supabase);
+        if (!cancelled) setCourses(result);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "과목을 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const totalExams = courses?.reduce((sum, course) => sum + course.examCount, 0) ?? 0;
+  const totalAssignments =
+    courses?.reduce((sum, course) => sum + course.assignmentCount, 0) ?? 0;
 
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
         <h1 className="text-2xl font-bold text-slate-900">{SEMESTER_LABEL}</h1>
-        <p className="mt-1 text-sm text-slate-500">{SUMMARY_LABEL}</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : "불러오는 중..."}
+        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
@@ -36,17 +66,34 @@ export default function SemesterOverviewPage() {
           legend={CALENDAR_LEGEND}
         />
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {SUBJECTS.map((subject) => (
-            <SubjectSummaryCard
-              key={subject.name}
-              name={subject.name}
-              summary={subject.summary}
-              colorClass={subject.colorClass}
-              onClick={subject.href ? () => router.push(subject.href) : undefined}
-            />
-          ))}
-        </div>
+        {loadError && (
+          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {loadError}
+          </div>
+        )}
+
+        {courses && courses.length === 0 && (
+          <button
+            type="button"
+            onClick={() => router.push(UPLOAD_ROUTE)}
+            className="mt-4 w-full rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500"
+          >
+            아직 등록된 과목이 없어요. 강의계획서를 업로드해보세요 →
+          </button>
+        )}
+
+        {courses && courses.length > 0 && (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {courses.map((course, index) => (
+              <SubjectSummaryCard
+                key={course.id}
+                name={course.name}
+                summary={`시험${course.examCount} · 과제${course.assignmentCount}`}
+                colorClass={CARD_COLORS[index % CARD_COLORS.length]}
+              />
+            ))}
+          </div>
+        )}
 
         <button
           type="button"

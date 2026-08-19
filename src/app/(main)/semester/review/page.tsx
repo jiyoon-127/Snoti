@@ -1,61 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import {
-  GradeWeightsField,
-  type GradeWeights,
-} from "@/components/features/syllabus/GradeWeightsField";
+import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
+import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
+import type { Course } from "@/components/features/syllabus/course";
+import { createClient } from "@/lib/supabase/client";
+import { saveCourses } from "@/lib/supabase/courses";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
-type Course = {
-  id: string;
-  name: string;
-  midterm: string;
-  final: string;
-  assignmentsSummary: string;
-  weights: GradeWeights;
-  weightsNeedsReview: boolean;
-};
-
-const INITIAL_COURSES: Course[] = [
-  {
-    id: "c1",
-    name: "자료구조",
-    midterm: "5월 2일 (토)",
-    final: "6월 18일 (목)",
-    assignmentsSummary: "총 3개",
-    weights: { midterm: 30, final: 40, assignment: 30 },
-    weightsNeedsReview: true,
-  },
-  {
-    id: "c2",
-    name: "미적분 II",
-    midterm: "4월 28일 (화)",
-    final: "6월 16일 (화)",
-    assignmentsSummary: "총 5개",
-    weights: { midterm: 35, final: 35, assignment: 30 },
-    weightsNeedsReview: false,
-  },
-  {
-    id: "c3",
-    name: "경제학원론",
-    midterm: "5월 5일 (화)",
-    final: "6월 20일 (토)",
-    assignmentsSummary: "총 2개",
-    weights: { midterm: 25, final: 45, assignment: 30 },
-    weightsNeedsReview: true,
-  },
-];
-
-const PREVIOUS_ROUTE = "/semester/upload";
+const UPLOAD_ROUTE = "/semester/upload";
 const NEXT_ROUTE = "/semester/schedule-preview";
 
 export default function SyllabusReviewPage() {
   const router = useRouter();
-  const [courses, setCourses] = useState(INITIAL_COURSES);
+  const { courses: contextCourses, setCourses: setContextCourses } = useSyllabusUpload();
+  const [courses, setCourses] = useState<Course[]>(contextCourses ?? []);
   const [courseIndex, setCourseIndex] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // 분석 결과 없이(예: 새로고침, 직접 접근) 이 화면에 들어온 경우 업로드로 되돌린다
+  useEffect(() => {
+    if (!contextCourses || contextCourses.length === 0) {
+      router.replace(UPLOAD_ROUTE);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (courses.length === 0) {
+    return null;
+  }
 
   const course = courses[courseIndex];
   const isFirstCourse = courseIndex === 0;
@@ -71,18 +47,31 @@ export default function SyllabusReviewPage() {
 
   function handlePrevious() {
     if (isFirstCourse) {
-      router.push(PREVIOUS_ROUTE);
+      router.push(UPLOAD_ROUTE);
       return;
     }
     setCourseIndex((index) => index - 1);
   }
 
-  function handleConfirm() {
-    if (isLastCourse) {
-      router.push(NEXT_ROUTE);
+  async function handleConfirm() {
+    if (!isLastCourse) {
+      setCourseIndex((index) => index + 1);
       return;
     }
-    setCourseIndex((index) => index + 1);
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await saveCourses(supabase, courses);
+      setContextCourses(courses);
+      router.push(NEXT_ROUTE);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "저장 중 오류가 발생했어요."
+      );
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -138,22 +127,30 @@ export default function SyllabusReviewPage() {
             }
           />
         </div>
+
+        {saveError && (
+          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {saveError}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-3 px-6 pb-8 pt-4">
         <button
           type="button"
           onClick={handlePrevious}
-          className="rounded-2xl bg-slate-100 px-6 py-4 text-base font-bold text-slate-500"
+          disabled={isSaving}
+          className="rounded-2xl bg-slate-100 px-6 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
         >
           이전
         </button>
         <button
           type="button"
           onClick={handleConfirm}
-          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          disabled={isSaving}
+          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
-          확정하기
+          {isSaving ? "저장 중..." : "확정하기"}
         </button>
       </div>
     </div>
