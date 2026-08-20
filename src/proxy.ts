@@ -41,7 +41,11 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  // /login에서는 자동 익명 로그인을 건너뛴다 — 안 그러면 로그인 폼을 보여주기도 전에
+  // 새 익명 계정이 먼저 만들어져서, 사용자가 로그인하려는 기존 계정과 뒤섞이게 된다.
+  const isLoginPage = request.nextUrl.pathname === "/login";
+
+  if (!user && !isLoginPage) {
     await supabase.auth.signInAnonymously();
   }
 

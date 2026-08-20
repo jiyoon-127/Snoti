@@ -1,0 +1,242 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { EditableField } from "@/components/features/syllabus/EditableField";
+import { ChevronLeftIcon, LogOutIcon } from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import { loadProfile, updateDisplayName } from "@/lib/supabase/profile";
+
+// `/settings` — 계정 상태 확인, 이메일 계정 만들기, 로그아웃, 닉네임 수정
+const HOME_ROUTE = "/home";
+const LOGIN_ROUTE = "/login";
+const MIN_PASSWORD_LENGTH = 6;
+
+type AccountState = {
+  isAnonymous: boolean;
+  email: string | null;
+};
+
+export default function SettingsPage() {
+  const router = useRouter();
+  const [account, setAccount] = useState<AccountState | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createNotice, setCreateNotice] = useState<string | null>(null);
+
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const [{ data: userResult }, profile] = await Promise.all([
+          supabase.auth.getUser(),
+          loadProfile(supabase),
+        ]);
+
+        if (!cancelled) {
+          setAccount({
+            isAnonymous: userResult.user?.is_anonymous ?? true,
+            email: userResult.user?.email ?? null,
+          });
+          setDisplayName(profile?.displayName ?? "");
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "계정 정보를 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSaveDisplayName(next: string) {
+    setDisplayName(next);
+    try {
+      const supabase = createClient();
+      await updateDisplayName(supabase, next);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "표시 이름을 저장하지 못했어요."
+      );
+    }
+  }
+
+  async function handleCreateAccount(event: React.FormEvent) {
+    event.preventDefault();
+
+    if (!email.trim() || password.length < MIN_PASSWORD_LENGTH) {
+      setCreateError(`이메일과 ${MIN_PASSWORD_LENGTH}자 이상의 비밀번호를 입력해주세요.`);
+      return;
+    }
+
+    setIsCreatingAccount(true);
+    setCreateError(null);
+    setCreateNotice(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.updateUser({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      // 이메일 확인이 꺼져 있으면 이 시점에 이미 email_confirmed_at이 채워져 있고,
+      // 켜져 있으면 사용자가 메일함의 링크를 눌러야 채워진다 — 응답을 보고 문구를 다르게 보여준다.
+      if (data.user?.email_confirmed_at) {
+        setCreateNotice("계정이 바로 만들어졌어요! 이제 이 이메일로 다른 기기에서도 로그인할 수 있어요.");
+      } else {
+        setCreateNotice(
+          "확인 이메일을 보냈어요. 메일함에서 링크를 눌러 완료해주세요. (확인 전까지도 지금처럼 계속 사용할 수 있어요)"
+        );
+      }
+    } catch (error) {
+      setCreateError(
+        error instanceof Error ? error.message : "계정을 만들지 못했어요."
+      );
+    } finally {
+      setIsCreatingAccount(false);
+    }
+  }
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.push(HOME_ROUTE);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "로그아웃하지 못했어요.");
+      setIsLoggingOut(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="flex items-center gap-3 px-6 pt-6">
+        <button
+          type="button"
+          onClick={() => router.push(HOME_ROUTE)}
+          aria-label="뒤로"
+          className="text-slate-400"
+        >
+          <ChevronLeftIcon className="h-5 w-5" />
+        </button>
+        <h1 className="text-xl font-bold text-slate-900">설정</h1>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        {loadError && (
+          <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {loadError}
+          </div>
+        )}
+
+        {!account && !loadError && (
+          <p className="text-sm text-slate-400">불러오는 중...</p>
+        )}
+
+        {account && displayName !== null && (
+          <div className="flex flex-col gap-4">
+            <EditableField
+              label="표시 이름"
+              value={displayName}
+              onChange={handleSaveDisplayName}
+            />
+
+            {account.isAnonymous ? (
+              <>
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <p className="text-sm font-semibold text-slate-600">게스트로 사용 중</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
+                    지금까지 등록한 과목·일정·스트릭 기록을 그대로 이어서 쓸 수 있어요.
+                  </p>
+                </div>
+
+                <form onSubmit={handleCreateAccount} className="flex flex-col gap-3">
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="이메일"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+                  />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={`비밀번호 (${MIN_PASSWORD_LENGTH}자 이상)`}
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+                  />
+
+                  {createError && (
+                    <p className="text-sm text-rose-600">{createError}</p>
+                  )}
+                  {createNotice && (
+                    <p className="text-sm text-emerald-600">{createNotice}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isCreatingAccount}
+                    className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                  >
+                    {isCreatingAccount ? "만드는 중..." : "이메일로 계정 만들기"}
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => router.push(LOGIN_ROUTE)}
+                  className="text-sm font-semibold text-sky-600"
+                >
+                  이미 계정이 있으신가요? 로그인
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <p className="text-sm text-slate-400">이메일</p>
+                  <p className="mt-1 text-base font-bold text-slate-900">{account.email}</p>
+                </div>
+
+                <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+                  로그아웃하면 다음 방문 때 새 게스트 계정으로 자동 로그인돼요. 이 계정으로
+                  다시 들어오려면 로그인 화면에서 이메일/비밀번호를 입력해야 해요.
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={isLoggingOut}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 py-4 text-base font-bold text-slate-600 disabled:opacity-60"
+                >
+                  <LogOutIcon className="h-4 w-4" />
+                  {isLoggingOut ? "로그아웃 중..." : "로그아웃"}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
