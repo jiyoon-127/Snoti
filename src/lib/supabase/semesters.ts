@@ -34,3 +34,17 @@ export async function saveSemester(
 
   return data;
 }
+
+// 저장된 학기 시작일/종료일을 불러온다 (아직 등록 안 했으면 null).
+export async function loadSemester(supabase: TypedClient): Promise<SemesterInput | null> {
+  const { data, error } = await supabase
+    .from("semesters")
+    .select("start_date, end_date")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ? { startDate: data.start_date, endDate: data.end_date } : null;
+}

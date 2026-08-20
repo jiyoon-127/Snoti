@@ -1,26 +1,54 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMinutesKorean } from "@/lib/duration";
+import { createClient } from "@/lib/supabase/client";
+import { loadStreakInfo } from "@/lib/supabase/streak";
 import { SparkleIcon, XIcon } from "@/components/ui/icons";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
+// 실제 스트릭 반영은 /focus의 handleComplete에서 이미 끝난 상태로 여기 들어온다.
+// streakBefore(완료 처리 직전 값)는 쿼리로 받고, streakAfter(현재 값)는 여기서 다시 조회한다.
 const BLOCK_LABEL = "자료구조 과제 1차 블록";
-const STREAK_BEFORE = 11;
 const HOME_ROUTE = "/home";
 const DIFFICULTY_OPTIONS = ["쉬움", "적당함", "어려움"] as const;
 
 export default function FocusCompletePage({
   searchParams,
 }: {
-  searchParams: Promise<{ estimated?: string; actual?: string }>;
+  searchParams: Promise<{ estimated?: string; actual?: string; streakBefore?: string }>;
 }) {
   const router = useRouter();
-  const { estimated, actual } = use(searchParams);
+  const { estimated, actual, streakBefore } = use(searchParams);
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
     "적당함"
   );
+  const [streakAfter, setStreakAfter] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const info = await loadStreakInfo(supabase);
+        if (!cancelled) setStreakAfter(info.currentStreakDays);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "스트릭 정보를 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const parsedEstimated = Number(estimated);
   const parsedActual = Number(actual);
@@ -31,7 +59,12 @@ export default function FocusCompletePage({
     ? parsedActual
     : 55;
   const diffMinutes = estimatedMinutes - actualMinutes;
-  const streakAfter = STREAK_BEFORE + 1;
+
+  const parsedStreakBefore = Number(streakBefore);
+  const streakBeforeValue =
+    Number.isFinite(parsedStreakBefore) && streakBefore !== undefined
+      ? parsedStreakBefore
+      : null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -55,15 +88,29 @@ export default function FocusCompletePage({
           <p className="text-sm font-semibold text-emerald-600">
             오늘 스트릭 유지 완료
           </p>
-          <div className="mt-3 flex items-center justify-center gap-3">
-            <span className="text-3xl font-bold text-emerald-700">
-              {STREAK_BEFORE}일
-            </span>
-            <span className="text-emerald-400">→</span>
-            <span className="rounded-xl bg-emerald-500 px-4 py-2 text-3xl font-bold text-white">
-              {streakAfter}일
-            </span>
-          </div>
+
+          {loadError && <p className="mt-3 text-sm text-rose-600">{loadError}</p>}
+
+          {!loadError && streakAfter === null && (
+            <p className="mt-3 text-sm text-emerald-600">불러오는 중...</p>
+          )}
+
+          {!loadError && streakAfter !== null && (
+            <div className="mt-3 flex items-center justify-center gap-3">
+              {streakBeforeValue !== null && (
+                <>
+                  <span className="text-3xl font-bold text-emerald-700">
+                    {streakBeforeValue}일
+                  </span>
+                  <span className="text-emerald-400">→</span>
+                </>
+              )}
+              <span className="rounded-xl bg-emerald-500 px-4 py-2 text-3xl font-bold text-white">
+                {streakAfter}일
+              </span>
+            </div>
+          )}
+
           <p className="mt-3 text-sm text-emerald-600">
             AI 일정 1개 완료 조건 충족
           </p>

@@ -45,6 +45,11 @@ export function toDateLabel(iso: string): string {
   return `${month}/${day} ${WEEKDAY_LABELS[sundayFirstWeekday(iso)]}`;
 }
 
+// "목" 형태 (요일 글자만)
+export function weekdayLabel(iso: string): string {
+  return WEEKDAY_LABELS[sundayFirstWeekday(iso)];
+}
+
 // "5월 14일" 형태 (요일 없이)
 export function toMonthDay(iso: string): { month: number; day: number } {
   const [, month, day] = kstDateOnly(iso).split("-").map(Number);

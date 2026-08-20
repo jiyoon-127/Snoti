@@ -9,10 +9,14 @@ import { FloatingActionButton } from "@/components/ui/FloatingActionButton";
 import { PlusIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
 const USER_NAME = "하루";
+// 오늘 몇 분 집중해야 스트릭이 늘어나는지 알려주는 문구용 기본값 —
+// 특정 과제에 매이지 않은 일반적인 안내 문구라 실데이터로 대체할 지표가 없어 고정값을 유지한다.
+const DEFAULT_MINUTES_TO_EXTEND = 25;
 
 function greetingForHour(hour: number): string {
   if (hour < 12) return "좋은 아침이에요";
@@ -24,6 +28,7 @@ export default function HomePage() {
   const router = useRouter();
   const [greeting, setGreeting] = useState("안녕하세요");
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,8 +45,14 @@ export default function HomePage() {
       try {
         const supabase = createClient();
         const today = todayDateOnly();
-        const result = await loadScheduleBlocks(supabase, { from: today, to: today });
-        if (!cancelled) setTodayItems(result);
+        const [scheduleResult, streakResult] = await Promise.all([
+          loadScheduleBlocks(supabase, { from: today, to: today }),
+          loadStreakInfo(supabase),
+        ]);
+        if (!cancelled) {
+          setTodayItems(scheduleResult);
+          setStreak(streakResult);
+        }
       } catch (error) {
         if (!cancelled) {
           setLoadError(
@@ -66,7 +77,13 @@ export default function HomePage() {
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         <div className="flex flex-col gap-4">
-          <StreakCard streakDays={8} minutesToExtend={25} />
+          {streak && (
+            <StreakCard
+              streakDays={streak.currentStreakDays}
+              minutesToExtend={DEFAULT_MINUTES_TO_EXTEND}
+              todayCompleted={streak.last7Days.at(-1)?.active ?? false}
+            />
+          )}
           <QuickCheckInCard
             courseLabel="미적분"
             contextLabel="수업 직후 알림"

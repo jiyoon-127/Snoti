@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
+import { todayDateOnly } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
@@ -145,4 +146,55 @@ export async function loadScheduleBlockById(
   }
 
   return data ? toUiScheduleBlock(data) : null;
+}
+
+// 집중 모드에서 "완료하기"를 눌렀을 때: 블록을 완료 처리하고, 오늘 스트릭 기록을 남긴다.
+// streak_activity는 (user_id, activity_date)가 unique라서, 오늘 이미 기록돼 있으면
+// upsert + ignoreDuplicates로 조용히 건너뛴다 (같은 날 여러 블록을 완료해도 중복 저장 안 됨).
+export async function completeScheduleBlock(
+  supabase: TypedClient,
+  blockId: string,
+  actualMinutes: number
+): Promise<void> {
+  const { error: updateError } = await supabase
+    .from("schedule_blocks")
+    .update({ status: "completed", actual_minutes: actualMinutes })
+    .eq("id", blockId);
+
+  if (updateError) {
+    throw new Error(updateError.message);
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { error: streakError } = await supabase.from("streak_activity").upsert(
+    { user_id: user.id, activity_date: todayDateOnly() },
+    { onConflict: "user_id,activity_date", ignoreDuplicates: true }
+  );
+
+  if (streakError) {
+    throw new Error(streakError.message);
+  }
+}
+
+// 집중 모드에서 "미완료로 종료"를 눌렀을 때: 블록만 미완료로 표시한다 (스트릭은 늘리지 않음).
+export async function markScheduleBlockIncomplete(
+  supabase: TypedClient,
+  blockId: string,
+  actualMinutes: number
+): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ status: "incomplete", actual_minutes: actualMinutes })
+    .eq("id", blockId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }

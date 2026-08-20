@@ -7,9 +7,13 @@ import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { StatTile } from "@/components/features/schedule/StatTile";
 import { AlertCircleIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
+import { createClient } from "@/lib/supabase/client";
+import { completeScheduleBlock, markScheduleBlockIncomplete } from "@/lib/supabase/scheduleBlocks";
+import { loadStreakInfo } from "@/lib/supabase/streak";
 
 // `/focus` — 집중 모드 (ui_designs/12_focus.png, 31_overtime.png)
-// title/block/minutes 쿼리 파라미터로 다른 화면(예: 시험 단계별 학습)에서 특정 과제를 넘겨줄 수 있다
+// title/block/minutes 쿼리 파라미터로 다른 화면(예: 시험 단계별 학습)에서 특정 과제를 넘겨줄 수 있다.
+// blockId가 있으면(홈 화면의 study 블록에서 들어온 경우) 완료/미완료 시 실제 schedule_blocks에 저장한다.
 const DEFAULT_BLOCK_LABEL = "자료구조 과제 · 1차 블록";
 const DEFAULT_TASK_TITLE = "자료구조 1-35쪽";
 const DEFAULT_ESTIMATED_MINUTES = 60;
@@ -20,12 +24,13 @@ const INCOMPLETE_ROUTE = "/focus/incomplete";
 export default function FocusPage({
   searchParams,
 }: {
-  searchParams: Promise<{ title?: string; block?: string; minutes?: string }>;
+  searchParams: Promise<{ title?: string; block?: string; minutes?: string; blockId?: string }>;
 }) {
   const router = useRouter();
   const params = use(searchParams);
   const taskTitle = params.title || DEFAULT_TASK_TITLE;
   const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
+  const blockId = params.blockId;
   const initialEstimatedMinutes =
     Number(params.minutes) > 0 ? Number(params.minutes) : DEFAULT_ESTIMATED_MINUTES;
 
@@ -34,6 +39,8 @@ export default function FocusPage({
   const [remainingSeconds, setRemainingSeconds] = useState(initialEstimatedMinutes * 60);
   const [overtimeSeconds, setOvertimeSeconds] = useState(0);
   const [doNotDisturb, setDoNotDisturb] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // remainingSeconds가 0이 되는 순간 자연스럽게 시간 초과 상태가 된다 (별도 상태로 동기화하지 않음)
   const phase: "active" | "overtime" = remainingSeconds > 0 ? "active" : "overtime";
@@ -50,22 +57,69 @@ export default function FocusPage({
     return () => clearInterval(id);
   }, [isPaused]);
 
-  function handleComplete() {
+  async function handleComplete() {
     const elapsedMinutes = Math.round(
       (estimatedMinutes * 60 - remainingSeconds) / 60
     );
-    router.push(
-      `${COMPLETE_ROUTE}?estimated=${estimatedMinutes}&actual=${elapsedMinutes}`
-    );
+
+    if (!blockId) {
+      router.push(
+        `${COMPLETE_ROUTE}?estimated=${estimatedMinutes}&actual=${elapsedMinutes}`
+      );
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      // 완료 처리 "전" 스트릭을 먼저 구해서 넘겨줘야, 완료 화면에서 "전 -> 후" 변화를 보여줄 수 있다.
+      const before = await loadStreakInfo(supabase);
+      await completeScheduleBlock(supabase, blockId, elapsedMinutes);
+
+      const query = new URLSearchParams({
+        estimated: String(estimatedMinutes),
+        actual: String(elapsedMinutes),
+        streakBefore: String(before.currentStreakDays),
+      });
+      router.push(`${COMPLETE_ROUTE}?${query.toString()}`);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "저장 중 오류가 발생했어요."
+      );
+      setIsSaving(false);
+    }
   }
 
-  function handleMarkIncomplete() {
-    const params = new URLSearchParams({
-      block: blockLabel,
-      estimated: String(estimatedMinutes),
-      actual: String(totalElapsedMinutes),
-    });
-    router.push(`${INCOMPLETE_ROUTE}?${params.toString()}`);
+  async function handleMarkIncomplete() {
+    if (!blockId) {
+      const query = new URLSearchParams({
+        block: blockLabel,
+        estimated: String(estimatedMinutes),
+        actual: String(totalElapsedMinutes),
+      });
+      router.push(`${INCOMPLETE_ROUTE}?${query.toString()}`);
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await markScheduleBlockIncomplete(supabase, blockId, totalElapsedMinutes);
+
+      const query = new URLSearchParams({
+        block: blockLabel,
+        estimated: String(estimatedMinutes),
+        actual: String(totalElapsedMinutes),
+      });
+      router.push(`${INCOMPLETE_ROUTE}?${query.toString()}`);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "저장 중 오류가 발생했어요."
+      );
+      setIsSaving(false);
+    }
   }
 
   function handleExtend() {
@@ -166,6 +220,12 @@ export default function FocusPage({
             </div>
           </div>
         )}
+
+        {saveError && (
+          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {saveError}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-3 px-6 pb-8 pt-4">
@@ -174,16 +234,18 @@ export default function FocusPage({
             <button
               type="button"
               onClick={() => setIsPaused((paused) => !paused)}
-              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white"
+              disabled={isSaving}
+              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isPaused ? "재개" : "일시정지"}
             </button>
             <button
               type="button"
               onClick={handleComplete}
-              className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+              disabled={isSaving}
+              className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
-              완료하기
+              {isSaving ? "저장 중..." : "완료하기"}
             </button>
           </>
         ) : (
@@ -191,16 +253,18 @@ export default function FocusPage({
             <button
               type="button"
               onClick={handleExtend}
-              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white"
+              disabled={isSaving}
+              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               15분 더
             </button>
             <button
               type="button"
               onClick={handleMarkIncomplete}
-              className="flex-1 rounded-2xl bg-amber-500 py-4 text-base font-bold text-white"
+              disabled={isSaving}
+              className="flex-1 rounded-2xl bg-amber-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
-              미완료로 종료
+              {isSaving ? "저장 중..." : "미완료로 종료"}
             </button>
           </>
         )}
