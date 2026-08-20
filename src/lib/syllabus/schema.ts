@@ -40,6 +40,22 @@ export const SyllabusCourseSchema = z.object({
     .describe(
       "평가 비율을 문서에서 명확한 숫자로 확인했으면 true, 추정했거나 문서에 없어 불확실하면 false"
     ),
+  meetings: z
+    .array(
+      z.object({
+        weekday: z.number().min(0).max(6).describe("요일. 0=일 1=월 ... 6=토"),
+        startTime: z.string().describe("수업 시작 시각, HH:mm (24시간제)"),
+        endTime: z.string().describe("수업 종료 시각, HH:mm (24시간제)"),
+      })
+    )
+    .describe(
+      "매주 반복되는 수업 시간. 강의계획서에 명시된 요일/시간만 포함, 불확실하면 빈 배열"
+    ),
+  meetingsConfident: z
+    .boolean()
+    .describe(
+      "수업 시간을 문서에서 명확히 확인했으면 true, 추정했거나 못 찾았으면 false"
+    ),
 });
 
 export type SyllabusCourse = z.infer<typeof SyllabusCourseSchema>;

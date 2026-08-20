@@ -23,6 +23,8 @@ export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
     weights: data.gradeWeights,
     weightsNeedsReview:
       analyzed.status === "error" || !data.weightsConfident || weightsSum === 0,
+    meetings: data.meetings,
+    meetingsNeedsReview: analyzed.status === "error" || !data.meetingsConfident,
     midtermDateIso: data.midtermDate,
     finalDateIso: data.finalDate,
     rawAssignments: data.assignments,

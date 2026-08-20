@@ -1,4 +1,4 @@
-// supabase/migrations/0001_init.sql 을 손으로 옮겨 적은 타입.
+// supabase/migrations/0001_init.sql, 0002_class_schedule.sql 을 손으로 옮겨 적은 타입.
 // 실제 프로젝트를 연결한 뒤에는 아래 명령으로 자동 생성된 파일로 통째로 교체하면 된다:
 //   npx supabase gen types typescript --project-id <project-id> > src/lib/supabase/types.ts
 
@@ -146,7 +146,74 @@ export type Database = {
           actual_minutes?: number | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "schedule_blocks_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      semesters: {
+        Row: {
+          id: string;
+          user_id: string;
+          start_date: string;
+          end_date: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          start_date: string;
+          end_date: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          start_date?: string;
+          end_date?: string;
+          created_at?: string;
+        };
         Relationships: [];
+      };
+      course_meetings: {
+        Row: {
+          id: string;
+          course_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string;
+          weekday?: number;
+          start_time?: string;
+          end_time?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "course_meetings_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       streak_activity: {
         Row: {

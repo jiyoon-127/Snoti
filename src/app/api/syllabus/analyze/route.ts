@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AI_MOCK_MODE } from "@/lib/anthropic";
 import { extractSyllabusCourse } from "@/lib/syllabus/extract";
 import type { SyllabusCourse } from "@/lib/syllabus/schema";
 
@@ -24,6 +25,8 @@ const FALLBACK_COURSE: SyllabusCourse = {
   assignments: [],
   gradeWeights: { midterm: 0, final: 0, assignment: 0 },
   weightsConfident: false,
+  meetings: [],
+  meetingsConfident: false,
 };
 
 export async function POST(request: Request) {
@@ -79,5 +82,5 @@ export async function POST(request: Request) {
     })
   );
 
-  return NextResponse.json({ courses: results });
+  return NextResponse.json({ courses: results, mockMode: AI_MOCK_MODE });
 }

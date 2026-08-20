@@ -26,6 +26,7 @@ export default function SyllabusAnalyzingPage() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [fetchState, setFetchState] = useState<"pending" | "done" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isMockMode, setIsMockMode] = useState(false);
 
   const isAnimationFinished = currentStepIndex >= ANALYSIS_STEPS.length;
   const percent = isAnimationFinished
@@ -55,9 +56,11 @@ export default function SyllabusAnalyzingPage() {
           const body = await response.json().catch(() => null);
           throw new Error(body?.error ?? "분석 요청이 실패했어요.");
         }
-        const body: { courses: AnalyzedSyllabusCourse[] } = await response.json();
+        const body: { courses: AnalyzedSyllabusCourse[]; mockMode?: boolean } =
+          await response.json();
         if (cancelled) return;
         setCourses(body.courses.map(toDisplayCourse));
+        setIsMockMode(Boolean(body.mockMode));
         setFetchState("done");
       } catch (error) {
         if (cancelled) return;
@@ -117,9 +120,16 @@ export default function SyllabusAnalyzingPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">분석 중</h1>
-        <p className="mt-1 text-sm text-slate-500">강의계획서를 읽고 있어요</p>
+      <div className="flex items-start justify-between px-6 pt-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">분석 중</h1>
+          <p className="mt-1 text-sm text-slate-500">강의계획서를 읽고 있어요</p>
+        </div>
+        {isMockMode && (
+          <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">
+            테스트 모드
+          </span>
+        )}
       </div>
 
       <div className="flex justify-center px-6 py-10">

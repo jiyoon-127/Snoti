@@ -11,12 +11,19 @@ export type SavedCourseSummary = {
   assignmentCount: number;
 };
 
-// 검토 화면에서 확정한 과목들을 courses + assignments 테이블에 저장한다.
+export type SavedCourse = {
+  id: string;
+  name: string;
+  meetings: Course["meetings"];
+};
+
+// 검토 화면에서 확정한 과목들을 courses + assignments + course_meetings 테이블에 저장한다.
 // proxy.ts가 익명 로그인을 이미 처리해두었으므로 여기서는 세션이 항상 있다고 가정한다.
+// 반환값(방금 만들어진 과목의 실제 DB id)은 이어서 학기 수업 일정(schedule_blocks)을 만들 때 쓰인다.
 export async function saveCourses(
   supabase: TypedClient,
   courses: Course[]
-): Promise<void> {
+): Promise<SavedCourse[]> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -24,6 +31,8 @@ export async function saveCourses(
   if (!user) {
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
+
+  const savedCourses: SavedCourse[] = [];
 
   for (const course of courses) {
     const { data: insertedCourse, error: courseError } = await supabase
@@ -58,7 +67,30 @@ export async function saveCourses(
         throw new Error(assignmentsError.message);
       }
     }
+
+    if (course.meetings.length > 0) {
+      const { error: meetingsError } = await supabase.from("course_meetings").insert(
+        course.meetings.map((meeting) => ({
+          course_id: insertedCourse.id,
+          weekday: meeting.weekday,
+          start_time: meeting.startTime,
+          end_time: meeting.endTime,
+        }))
+      );
+
+      if (meetingsError) {
+        throw new Error(meetingsError.message);
+      }
+    }
+
+    savedCourses.push({
+      id: insertedCourse.id,
+      name: course.name,
+      meetings: course.meetings,
+    });
   }
+
+  return savedCourses;
 }
 
 // 학기 개요 등에서 저장된 과목 목록 + 시험/과제 개수를 불러온다.

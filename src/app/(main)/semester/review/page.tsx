@@ -4,20 +4,30 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
+import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
+import { saveSemester } from "@/lib/supabase/semesters";
+import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
 const UPLOAD_ROUTE = "/semester/upload";
 const NEXT_ROUTE = "/semester/schedule-preview";
+
+// 아직 학기 시작/종료일을 입력받는 별도 화면이 없어서, 확정 화면에 최소 구현으로 끼워 넣는다.
+// 기본값은 2026학년도 1학기 통상적인 기간으로 미리 채워두고 사용자가 고칠 수 있게 한다.
+const DEFAULT_SEMESTER_START = "2026-03-02";
+const DEFAULT_SEMESTER_END = "2026-06-19";
 
 export default function SyllabusReviewPage() {
   const router = useRouter();
   const { courses: contextCourses, setCourses: setContextCourses } = useSyllabusUpload();
   const [courses, setCourses] = useState<Course[]>(contextCourses ?? []);
   const [courseIndex, setCourseIndex] = useState(0);
+  const [semesterStart, setSemesterStart] = useState(DEFAULT_SEMESTER_START);
+  const [semesterEnd, setSemesterEnd] = useState(DEFAULT_SEMESTER_END);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -63,7 +73,32 @@ export default function SyllabusReviewPage() {
     setSaveError(null);
     try {
       const supabase = createClient();
-      await saveCourses(supabase, courses);
+
+      // 1) 과목·과제·수업 시간 저장 (방금 생성된 과목의 실제 DB id를 돌려받는다)
+      const savedCourses = await saveCourses(supabase, courses);
+
+      // 2) 학기 시작/종료일 저장
+      await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+
+      // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+      }
+
+      const classBlocks = generateClassBlocks(
+        { startDate: semesterStart, endDate: semesterEnd },
+        savedCourses.map((saved) => ({
+          courseId: saved.id,
+          courseName: saved.name,
+          meetings: saved.meetings,
+        })),
+        user.id
+      );
+      await saveScheduleBlocks(supabase, classBlocks);
+
       setContextCourses(courses);
       router.push(NEXT_ROUTE);
     } catch (error) {
@@ -93,12 +128,39 @@ export default function SyllabusReviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="flex flex-col gap-3">
+        <div className="rounded-2xl border border-slate-100 bg-white p-4">
+          <p className="text-sm text-slate-400">학기 기간</p>
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              type="date"
+              value={semesterStart}
+              onChange={(event) => setSemesterStart(event.target.value)}
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+            />
+            <span className="text-slate-400">—</span>
+            <input
+              type="date"
+              value={semesterEnd}
+              onChange={(event) => setSemesterEnd(event.target.value)}
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-3">
           <EditableField
             key={`${course.id}-name`}
             label="과목명"
             value={course.name}
             onChange={(next) => patchCourse({ name: next })}
+          />
+          <ClassMeetingsField
+            key={`${course.id}-meetings`}
+            meetings={course.meetings}
+            needsReview={course.meetingsNeedsReview}
+            onChange={(next) =>
+              patchCourse({ meetings: next, meetingsNeedsReview: false })
+            }
           />
           <EditableField
             key={`${course.id}-midterm`}
