@@ -9,32 +9,115 @@ import { ManualInputPanel } from "@/components/features/quickadd/ManualInputPane
 import { ParsedFieldsCard } from "@/components/features/quickadd/ParsedFieldsCard";
 import { DurationChips, type DurationValue } from "@/components/features/quickadd/DurationChips";
 import { SplitTimelineCard } from "@/components/features/quickadd/SplitTimelineCard";
-import type { ParsedRequest } from "@/components/features/quickadd/quickAddMocks";
+import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quickadd/toParsedRequest";
+import type { ParsedRequest } from "@/components/features/quickadd/types";
+import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
+import { createClient } from "@/lib/supabase/client";
+import { previewQuickTaskPlacement, confirmQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
 import { XIcon } from "@/components/ui/icons";
 
 // `/ai` — 빠른 입력 (ui_designs/10_voice_input.png, 11_split.png)
 const HOME_ROUTE = "/home";
-const REGENERATE_DELAY_MS = 900;
+
+const DURATION_MINUTES: Record<Exclude<DurationValue, "custom">, number> = {
+  1: 60,
+  2: 120,
+  3: 180,
+};
+const DEFAULT_DURATION: DurationValue = 2;
+
+function guessDuration(estimatedMinutes: number | null): DurationValue {
+  if (estimatedMinutes === null) return DEFAULT_DURATION;
+  if (estimatedMinutes <= 75) return 1;
+  if (estimatedMinutes <= 150) return 2;
+  return 3;
+}
+
+type CapturedTask = {
+  task: AnalyzedQuickTask;
+  source: "voice" | "photo" | "manual";
+  transcript?: string;
+};
 
 export default function QuickAddPage() {
   const router = useRouter();
   const [phase, setPhase] = useState<"capture" | "result">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
+  const [captured, setCaptured] = useState<CapturedTask | null>(null);
+  const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
   const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
-  const [duration, setDuration] = useState<DurationValue>(2);
-  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isPlacing, setIsPlacing] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function handleChangeMethod(method: QuickAddMethod) {
     setActiveMethod(method);
+    setCaptured(null);
     setParsedRequest(null);
+    setPlaceError(null);
   }
 
-  function handleRegenerate() {
-    setIsRegenerating(true);
-    setTimeout(() => {
-      setIsRegenerating(false);
-      setPhase("capture");
-    }, REGENERATE_DELAY_MS);
+  function handleCaptured(
+    task: AnalyzedQuickTask,
+    meta: { source: "voice" | "photo" | "manual"; transcript?: string }
+  ) {
+    setCaptured({ task, source: meta.source, transcript: meta.transcript });
+    setDuration(guessDuration(task.estimatedMinutes));
+    setPlaceError(null);
+  }
+
+  function currentMinutes(): number {
+    if (duration === "custom") return captured?.task.estimatedMinutes ?? 60;
+    return DURATION_MINUTES[duration];
+  }
+
+  function buildDraft(): QuickTaskDraft | null {
+    if (!captured) return null;
+    return {
+      title: captured.task.title,
+      category: captured.task.category,
+      courseId: captured.task.courseId,
+      dueAt: captured.task.dueAt,
+      estimatedMinutes: currentMinutes(),
+      prefersSplit: captured.task.prefersSplit,
+      source: captured.source,
+      rawInput: captured.transcript ?? null,
+    };
+  }
+
+  async function runPlacementPreview() {
+    const draft = buildDraft();
+    if (!draft || !captured) return;
+
+    setIsPlacing(true);
+    setPlaceError(null);
+    try {
+      const supabase = createClient();
+      const placement = await previewQuickTaskPlacement(supabase, draft);
+      setParsedRequest(toParsedRequest(captured.task, placement, captured.transcript));
+      setPhase("result");
+    } catch (error) {
+      setPlaceError(error instanceof Error ? error.message : "배치 계산 중 오류가 발생했어요.");
+    } finally {
+      setIsPlacing(false);
+    }
+  }
+
+  async function handleConfirm() {
+    const draft = buildDraft();
+    if (!draft) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmQuickTask(supabase, draft);
+      router.push(HOME_ROUTE);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
+      setIsSaving(false);
+    }
   }
 
   if (phase === "result" && parsedRequest) {
@@ -49,7 +132,13 @@ export default function QuickAddPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-6">
-          <SplitTimelineCard sessions={parsedRequest.sessions} />
+          {parsedRequest.sessions.length > 0 ? (
+            <SplitTimelineCard sessions={parsedRequest.sessions} />
+          ) : (
+            <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+              아직 배치할 빈 시간을 찾지 못했어요.
+            </div>
+          )}
 
           <p className="mt-6 text-sm font-semibold text-slate-500">배치 이유</p>
           <div className="mt-3 flex flex-col gap-3">
@@ -67,24 +156,35 @@ export default function QuickAddPage() {
               </div>
             ))}
           </div>
+
+          {placeError && (
+            <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+              {placeError}
+            </div>
+          )}
+          {saveError && (
+            <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+              {saveError}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-3 px-6 pb-8 pt-4">
           <button
             type="button"
-            onClick={handleRegenerate}
-            disabled={isRegenerating}
+            onClick={runPlacementPreview}
+            disabled={isPlacing || isSaving}
             className="rounded-2xl bg-slate-100 px-6 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
           >
-            {isRegenerating ? "재배치 중..." : "다시 배치"}
+            {isPlacing ? "재배치 중..." : "다시 배치"}
           </button>
           <button
             type="button"
-            onClick={() => router.push(HOME_ROUTE)}
-            disabled={isRegenerating}
+            onClick={handleConfirm}
+            disabled={isPlacing || isSaving}
             className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
           >
-            이대로 확정
+            {isSaving ? "저장 중..." : "이대로 확정"}
           </button>
         </div>
       </div>
@@ -109,38 +209,51 @@ export default function QuickAddPage() {
         <MethodTabs value={activeMethod} onChange={handleChangeMethod} />
 
         <div className="mt-4 flex flex-col gap-4">
-          {!parsedRequest && activeMethod === "voice" && (
-            <VoiceInputPanel onCaptured={setParsedRequest} />
+          {!captured && activeMethod === "voice" && (
+            <VoiceInputPanel onCaptured={handleCaptured} />
           )}
-          {!parsedRequest && activeMethod === "photo" && (
-            <PhotoInputPanel onCaptured={setParsedRequest} />
+          {!captured && activeMethod === "photo" && (
+            <PhotoInputPanel onCaptured={handleCaptured} />
           )}
-          {!parsedRequest && activeMethod === "manual" && (
-            <ManualInputPanel onSubmit={setParsedRequest} />
+          {!captured && activeMethod === "manual" && (
+            <ManualInputPanel onSubmit={handleCaptured} />
           )}
 
-          {parsedRequest && activeMethod === "voice" && (
+          {captured?.transcript && activeMethod === "voice" && (
             <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
               <span className="flex items-center gap-2 text-sm font-semibold text-slate-600">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 인식 완료
               </span>
               <p className="mt-3 text-base leading-7 text-slate-900">
-                &quot;{parsedRequest.transcript}&quot;
+                &quot;{captured.transcript}&quot;
               </p>
             </div>
           )}
 
-          {parsedRequest && (
+          {captured && (
             <>
-              <ParsedFieldsCard request={parsedRequest} />
+              {captured.task.mockMode && (
+                <span className="w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-600">
+                  테스트 모드(목 데이터)
+                </span>
+              )}
+              <ParsedFieldsCard request={toQuickTaskSummary(captured.task)} />
               <DurationChips value={duration} onChange={setDuration} />
+
+              {placeError && (
+                <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+                  {placeError}
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={() => setPhase("result")}
-                className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+                onClick={runPlacementPreview}
+                disabled={isPlacing}
+                className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
               >
-                AI 배치 결과 보기 →
+                {isPlacing ? "배치 계산 중..." : "AI 배치 결과 보기 →"}
               </button>
             </>
           )}

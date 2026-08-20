@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 // 서버 전용 모듈 — API 라우트에서만 import한다 (ANTHROPIC_API_KEY는 클라이언트에 노출되면 안 됨)
 export const anthropic = new Anthropic();
 
-export const SYLLABUS_MODEL = "claude-opus-5";
+export const AI_MODEL = "claude-opus-5";
 
 // .env.local에 MOCK_AI=false 를 넣기 전까지는 기본적으로 목(mock) 모드로 동작한다.
 // 목 모드에서는 Claude API를 실제로 호출하지 않아 비용이 들지 않는다.

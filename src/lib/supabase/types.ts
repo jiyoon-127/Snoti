@@ -275,6 +275,56 @@ export type Database = {
         };
         Relationships: [];
       };
+      quick_tasks: {
+        Row: {
+          id: string;
+          user_id: string;
+          course_id: string | null;
+          category: "course" | "club" | "appointment" | "other";
+          title: string;
+          due_at: string | null;
+          estimated_minutes: number | null;
+          prefers_split: boolean;
+          source: "voice" | "photo" | "manual";
+          raw_input: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          course_id?: string | null;
+          category: "course" | "club" | "appointment" | "other";
+          title: string;
+          due_at?: string | null;
+          estimated_minutes?: number | null;
+          prefers_split?: boolean;
+          source: "voice" | "photo" | "manual";
+          raw_input?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          course_id?: string | null;
+          category?: "course" | "club" | "appointment" | "other";
+          title?: string;
+          due_at?: string | null;
+          estimated_minutes?: number | null;
+          prefers_split?: boolean;
+          source?: "voice" | "photo" | "manual";
+          raw_input?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quick_tasks_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

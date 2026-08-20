@@ -1,6 +1,6 @@
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type Anthropic from "@anthropic-ai/sdk";
-import { AI_MOCK_MODE, anthropic, SYLLABUS_MODEL } from "@/lib/anthropic";
+import { AI_MOCK_MODE, anthropic, AI_MODEL } from "@/lib/anthropic";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
 
@@ -23,7 +23,7 @@ export const ALLOWED_IMAGE_MEDIA_TYPES = [
 
 type AllowedImageMediaType = (typeof ALLOWED_IMAGE_MEDIA_TYPES)[number];
 
-function isAllowedImageMediaType(value: string): value is AllowedImageMediaType {
+export function isAllowedImageMediaType(value: string): value is AllowedImageMediaType {
   return (ALLOWED_IMAGE_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
@@ -55,7 +55,7 @@ export async function extractSyllabusCourse({
   }
 
   const response = await anthropic.messages.parse({
-    model: SYLLABUS_MODEL,
+    model: AI_MODEL,
     max_tokens: 4096,
     system: SYSTEM_PROMPT,
     messages: [

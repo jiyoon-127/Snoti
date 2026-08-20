@@ -1,0 +1,129 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/types";
+import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
+import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { loadSemester } from "@/lib/supabase/semesters";
+import { todayDateOnly } from "@/lib/scheduling/format";
+
+type TypedClient = SupabaseClient<Database>;
+type QuickTaskInsert = Database["public"]["Tables"]["quick_tasks"]["Insert"];
+type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
+
+export type QuickTaskDraft = {
+  title: string;
+  category: "course" | "club" | "appointment" | "other";
+  courseId: string | null;
+  dueAt: string | null; // null이면 "오늘 + 며칠 뒤"를 기본 마감일로 쓴다
+  estimatedMinutes: number | null; // null이면 기본 60분을 쓴다
+  prefersSplit: boolean;
+  source: "voice" | "photo" | "manual";
+  rawInput: string | null;
+};
+
+// 과목 평가 비율과 무관한 개인 할 일이라, 배치 우선순위 계산용으로 중간값을 쓴다.
+const DEFAULT_GRADE_WEIGHT = 50;
+const DEFAULT_ESTIMATED_MINUTES = 60;
+const DEFAULT_DUE_DAYS_AHEAD = 3;
+const DAILY_MAX_MINUTES = 180;
+
+function fallbackDueDate(): string {
+  const date = new Date(`${todayDateOnly()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + DEFAULT_DUE_DAYS_AHEAD);
+  return date.toISOString().slice(0, 10);
+}
+
+export type QuickTaskPlacement = { placed: PlacedBlock[]; unplaced: boolean };
+
+// 아직 아무것도 저장하지 않은 상태에서 "빈 시간 어디에 들어갈지"만 미리 계산한다 (DB에 쓰지 않음).
+export async function previewQuickTaskPlacement(
+  supabase: TypedClient,
+  draft: QuickTaskDraft
+): Promise<QuickTaskPlacement> {
+  const semester = await loadSemester(supabase);
+  if (!semester) {
+    throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
+  }
+
+  const { data: existingBlocks, error } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const dueDate = draft.dueAt ? draft.dueAt.slice(0, 10) : fallbackDueDate();
+
+  const result = placeStudyBlocks({
+    semester,
+    fixedBlocks: (existingBlocks ?? []).map((block) => ({
+      startsAt: block.starts_at,
+      endsAt: block.ends_at,
+    })),
+    tasks: [
+      {
+        id: "quick-task-preview",
+        courseId: draft.courseId ?? "",
+        courseName: draft.title,
+        title: draft.title,
+        dueDate,
+        gradeWeight: DEFAULT_GRADE_WEIGHT,
+        estimatedMinutes: draft.estimatedMinutes ?? DEFAULT_ESTIMATED_MINUTES,
+      },
+    ],
+    dailyMaxMinutes: DAILY_MAX_MINUTES,
+  });
+
+  return { placed: result.placed, unplaced: result.unplaced.length > 0 };
+}
+
+// 확정 시: quick_tasks에 저장하고, 같은 방식으로 다시 배치를 계산해서 schedule_blocks에 실제로 저장한다.
+export async function confirmQuickTask(
+  supabase: TypedClient,
+  draft: QuickTaskDraft
+): Promise<QuickTaskPlacement> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const insertPayload: QuickTaskInsert = {
+    user_id: user.id,
+    course_id: draft.courseId,
+    category: draft.category,
+    title: draft.title,
+    due_at: draft.dueAt,
+    estimated_minutes: draft.estimatedMinutes,
+    prefers_split: draft.prefersSplit,
+    source: draft.source,
+    raw_input: draft.rawInput,
+  };
+
+  const { error: insertError } = await supabase.from("quick_tasks").insert(insertPayload);
+
+  if (insertError) {
+    throw new Error(insertError.message);
+  }
+
+  const placement = await previewQuickTaskPlacement(supabase, draft);
+
+  if (placement.placed.length > 0) {
+    const inserts: ScheduleBlockInsert[] = placement.placed.map((block) => ({
+      user_id: user.id,
+      course_id: draft.courseId,
+      title: block.title,
+      tone: "study",
+      starts_at: block.startsAt,
+      ends_at: block.endsAt,
+      is_ai_placed: true,
+      placement_reasons: block.reasons,
+    }));
+
+    await saveScheduleBlocks(supabase, inserts);
+  }
+
+  return placement;
+}

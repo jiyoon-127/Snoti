@@ -1,16 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { buildManualRequest, type ParsedRequest } from "@/components/features/quickadd/quickAddMocks";
+import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 
 export function ManualInputPanel({
   onSubmit,
 }: {
-  onSubmit: (request: ParsedRequest) => void;
+  onSubmit: (task: AnalyzedQuickTask, meta: { source: "manual" }) => void;
 }) {
   const [subject, setSubject] = useState("");
-  const [dueLabel, setDueLabel] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [splitCount, setSplitCount] = useState(1);
+
+  function handleSubmit() {
+    // AI를 거치지 않고 사용자가 입력한 값을 그대로 옮긴다 (과목 대조도 하지 않음).
+    const task: AnalyzedQuickTask = {
+      title: subject.trim() || "직접 입력한 일정",
+      category: "other",
+      courseNameGuess: null,
+      courseId: null,
+      dueAt: dueDate ? `${dueDate}T23:59:00+09:00` : null,
+      estimatedMinutes: null,
+      prefersSplit: splitCount > 1,
+      mockMode: false,
+    };
+    onSubmit(task, { source: "manual" });
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -26,9 +41,9 @@ export function ManualInputPanel({
       <div>
         <label className="text-sm text-slate-500">마감일</label>
         <input
-          value={dueLabel}
-          onChange={(event) => setDueLabel(event.target.value)}
-          placeholder="예: 5월 20일 (화)"
+          type="date"
+          value={dueDate}
+          onChange={(event) => setDueDate(event.target.value)}
           className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
         />
       </div>
@@ -63,7 +78,7 @@ export function ManualInputPanel({
       <button
         type="button"
         disabled={!subject.trim()}
-        onClick={() => onSubmit(buildManualRequest({ subject, dueLabel, splitCount }))}
+        onClick={handleSubmit}
         className="mt-1 w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 disabled:text-slate-400"
       >
         확인

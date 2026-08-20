@@ -1,5 +1,5 @@
 import { SparkleIcon } from "@/components/ui/icons";
-import type { SplitSession } from "@/components/features/quickadd/quickAddMocks";
+import type { SplitSession } from "@/components/features/quickadd/types";
 
 export function SplitTimelineCard({ sessions }: { sessions: SplitSession[] }) {
   return (

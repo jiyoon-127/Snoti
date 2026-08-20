@@ -1,7 +1,11 @@
 import { SparkleIcon } from "@/components/ui/icons";
-import type { ParsedRequest } from "@/components/features/quickadd/quickAddMocks";
+import type { ParsedRequest } from "@/components/features/quickadd/types";
 
-export function ParsedFieldsCard({ request }: { request: ParsedRequest }) {
+export function ParsedFieldsCard({
+  request,
+}: {
+  request: Pick<ParsedRequest, "subject" | "type" | "dueLabel" | "preference">;
+}) {
   const rows: { label: string; value: string }[] = [
     { label: "과목", value: request.subject },
     { label: "종류", value: request.type },
