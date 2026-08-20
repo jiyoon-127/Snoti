@@ -1,42 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { loadTodayScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
-import type { Database } from "@/lib/supabase/types";
+import { TONE_CARD_STYLES, TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
+import { toMinutes } from "@/lib/scheduling/format";
+import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 
-type ScheduleBlockRow = Database["public"]["Tables"]["schedule_blocks"]["Row"];
-type ScheduleBlockTone = ScheduleBlockRow["tone"];
-
-const TONE_CARD_STYLES: Record<ScheduleBlockTone, { bg: string; time: string }> = {
-  class: { bg: "bg-amber-50", time: "text-amber-600" },
-  routine: { bg: "bg-emerald-50", time: "text-emerald-600" },
-  study: { bg: "bg-sky-50", time: "text-sky-600" },
-  personal: { bg: "bg-violet-50", time: "text-violet-600" },
-};
-
-const TONE_SUBTITLES: Record<ScheduleBlockTone, string> = {
-  class: "수업",
-  routine: "정기 할 일",
-  study: "집중 시간",
-  personal: "개인 일정",
-};
-
-// schedule_blocks.starts_at은 한국 시간(KST) 오프셋이 포함된 문자열이라,
-// 사용자의 기기 시간대와 무관하게 항상 서울 기준으로 날짜/시각을 계산한다.
-function todayIsoInKst(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${lookup.year}-${lookup.month}-${lookup.day}`;
-}
-
-function formatTime(iso: string): string {
+function formatTimeKst(iso: string): string {
   return new Date(iso).toLocaleTimeString("ko-KR", {
     hour: "2-digit",
     minute: "2-digit",
@@ -45,70 +14,59 @@ function formatTime(iso: string): string {
   });
 }
 
-export function TodaySchedule() {
-  const router = useRouter();
-  const [blocks, setBlocks] = useState<ScheduleBlockRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+// study 블록은 /focus로 이동시키되, 어떤 schedule_block인지 알 수 있게 blockId를 꼭 담는다
+// (명세서 #4 집중 모드에서 이 값을 그대로 사용함)
+function focusHref(item: UiScheduleBlock): string {
+  const minutes = toMinutes(item.startsAt, item.endsAt);
+  const params = new URLSearchParams({
+    blockId: item.id,
+    title: item.title,
+    minutes: String(minutes),
+  });
+  return `/focus?${params.toString()}`;
+}
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const supabase = createClient();
-        const rows = await loadTodayScheduleBlocks(supabase, todayIsoInKst());
-        setBlocks(rows);
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "오늘 일정을 불러오지 못했어요."
-        );
-      }
-    }
-    load();
-  }, []);
+export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
+  const router = useRouter();
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-semibold text-slate-500">오늘의 시간</p>
+        <p className="px-1 text-sm text-slate-400">오늘은 등록된 일정이 없어요</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-semibold text-slate-500">오늘의 시간</p>
-
-      {error && (
-        <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
-          {error}
-        </div>
-      )}
-
-      {!error && blocks === null && (
-        <p className="px-1 text-sm text-slate-400">불러오는 중...</p>
-      )}
-
-      {!error && blocks !== null && blocks.length === 0 && (
-        <p className="px-1 text-sm text-slate-400">오늘은 등록된 일정이 없어요</p>
-      )}
-
-      {blocks?.map((block) => {
-        const style = TONE_CARD_STYLES[block.tone];
-        const href = block.tone === "study" ? "/focus" : undefined;
+      {items.map((item) => {
+        const style = TONE_CARD_STYLES[item.tone];
+        const href = item.tone === "study" ? focusHref(item) : undefined;
         const row = (
           <div className={`flex items-center gap-4 rounded-2xl ${style.bg} p-4`}>
             <span className={`w-14 shrink-0 text-sm font-bold ${style.time}`}>
-              {formatTime(block.starts_at)}
+              {formatTimeKst(item.startsAt)}
             </span>
             <span className="flex flex-col">
               <span className="text-base font-bold text-slate-900">
-                {block.title}
+                {item.title}
               </span>
               <span className="text-sm text-slate-500">
-                {TONE_SUBTITLES[block.tone]}
+                {TONE_SUBTITLES[item.tone]}
               </span>
             </span>
           </div>
         );
 
         if (!href) {
-          return <div key={block.id}>{row}</div>;
+          return <div key={item.id}>{row}</div>;
         }
 
         return (
           <button
-            key={block.id}
+            key={item.id}
             type="button"
             onClick={() => router.push(href)}
             className="text-left"

@@ -52,17 +52,26 @@ export async function POST() {
 
     const { data: existingBlocks, error: blocksError } = await supabase
       .from("schedule_blocks")
-      .select("starts_at, ends_at");
+      .select("starts_at, ends_at, tone, assignment_id");
 
     if (blocksError) {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
     }
+
+    // 이 화면(배치 결과)에 다시 들어올 때마다 이 API가 재호출될 수 있어서,
+    // 이미 study 블록이 배치된 과제는 또 배치하지 않도록 건너뛴다 (중복 생성 방지).
+    const alreadyPlacedAssignmentIds = new Set(
+      (existingBlocks ?? [])
+        .filter((block) => block.tone === "study" && block.assignment_id)
+        .map((block) => block.assignment_id as string)
+    );
 
     // courses + assignments를 배치 로직이 이해하는 "task" 목록으로 변환한다.
     const tasks: PlacementTask[] = [];
     for (const course of courses ?? []) {
       for (const assignment of course.assignments ?? []) {
         if (!assignment.due_date) continue;
+        if (alreadyPlacedAssignmentIds.has(assignment.id)) continue;
         tasks.push({
           id: assignment.id,
           courseId: course.id,

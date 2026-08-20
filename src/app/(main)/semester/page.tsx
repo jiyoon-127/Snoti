@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MonthCalendar } from "@/components/features/semester/MonthCalendar";
+import { MonthCalendar, type CalendarDay } from "@/components/features/semester/MonthCalendar";
 import { SubjectSummaryCard } from "@/components/features/semester/SubjectSummaryCard";
-import { MAY_WEEKS, CALENDAR_LEGEND } from "@/components/features/semester/mockCalendar";
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
+import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
-// 과목 카드는 Supabase에 저장된 실제 데이터를 불러온다 (달력의 시험·과제 표시는 아직 목데이터)
 const SEMESTER_LABEL = "2026년 1학기";
 const HOME_ROUTE = "/home";
 const REPORT_ROUTE = "/semester/report";
@@ -20,6 +19,8 @@ const CARD_COLORS = ["bg-rose-100", "bg-amber-100", "bg-emerald-100", "bg-violet
 export default function SemesterOverviewPage() {
   const router = useRouter();
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [monthLabel, setMonthLabel] = useState("");
+  const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,8 +29,15 @@ export default function SemesterOverviewPage() {
     async function load() {
       try {
         const supabase = createClient();
-        const result = await loadCourseSummaries(supabase);
-        if (!cancelled) setCourses(result);
+        const [courseResult, monthResult] = await Promise.all([
+          loadCourseSummaries(supabase),
+          loadMonthDeadlines(supabase),
+        ]);
+        if (!cancelled) {
+          setCourses(courseResult);
+          setMonthLabel(monthResult.label);
+          setMonthWeeks(monthResult.weeks);
+        }
       } catch (error) {
         if (!cancelled) {
           setLoadError(
@@ -59,12 +67,14 @@ export default function SemesterOverviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <MonthCalendar
-          monthLabel="5월"
-          legendHint="시험·과제·마감"
-          weeks={MAY_WEEKS}
-          legend={CALENDAR_LEGEND}
-        />
+        {monthWeeks && (
+          <MonthCalendar
+            monthLabel={monthLabel}
+            legendHint="시험·과제·마감"
+            weeks={monthWeeks}
+            legend={CALENDAR_LEGEND}
+          />
+        )}
 
         {loadError && (
           <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">

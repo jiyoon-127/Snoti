@@ -74,24 +74,75 @@ export async function saveScheduleBlocks(
   }
 }
 
-// 홈 대시보드 "오늘의 시간"에서 쓰는 조회 함수 — 오늘 날짜(로컬 기준)의 일정만 가져온다.
-export async function loadTodayScheduleBlocks(
-  supabase: TypedClient,
-  todayIso: string
-): Promise<ScheduleBlockRow[]> {
-  const dayStart = toKstIso(todayIso, "00:00");
-  const dayEnd = toKstIso(todayIso, "23:59");
+// 화면(WeekGrid/DayAgenda/TodaySchedule 등)이 그대로 쓸 수 있는 모양으로 정리한 일정 블록.
+export type UiScheduleBlock = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  tone: ScheduleBlockRow["tone"];
+  title: string;
+  courseName?: string;
+  isAiPlaced: boolean;
+  status: ScheduleBlockRow["status"];
+  reasons?: { tag: string; description: string }[];
+};
 
+type ScheduleBlockWithCourseRow = Pick<
+  ScheduleBlockRow,
+  "id" | "starts_at" | "ends_at" | "tone" | "title" | "is_ai_placed" | "status" | "placement_reasons"
+> & { courses: { name: string } | null };
+
+function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
+  return {
+    id: row.id,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    tone: row.tone,
+    title: row.title,
+    courseName: row.courses?.name ?? undefined,
+    isAiPlaced: row.is_ai_placed,
+    status: row.status,
+    reasons:
+      (row.placement_reasons as { tag: string; description: string }[] | null) ?? undefined,
+  };
+}
+
+const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
+  "id, starts_at, ends_at, tone, title, is_ai_placed, status, placement_reasons, courses(name)";
+
+// 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
+export async function loadScheduleBlocks(
+  supabase: TypedClient,
+  range: { from: string; to: string }
+): Promise<UiScheduleBlock[]> {
   const { data, error } = await supabase
     .from("schedule_blocks")
-    .select("*")
-    .gte("starts_at", dayStart)
-    .lte("starts_at", dayEnd)
+    .select(SCHEDULE_BLOCK_WITH_COURSE_SELECT)
+    .gte("starts_at", toKstIso(range.from, "00:00"))
+    .lte("starts_at", toKstIso(range.to, "23:59"))
     .order("starts_at", { ascending: true });
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return data ?? [];
+  return (data ?? []).map(toUiScheduleBlock);
+}
+
+// AI 배치 이유 화면(`/semester/schedule-preview/[blockId]`)에서 블록 하나만 조회할 때 쓴다.
+export async function loadScheduleBlockById(
+  supabase: TypedClient,
+  id: string
+): Promise<UiScheduleBlock | null> {
+  const { data, error } = await supabase
+    .from("schedule_blocks")
+    .select(SCHEDULE_BLOCK_WITH_COURSE_SELECT)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ? toUiScheduleBlock(data) : null;
 }

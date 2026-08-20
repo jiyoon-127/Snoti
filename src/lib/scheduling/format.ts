@@ -1,0 +1,100 @@
+// 캘린더/일정 화면에서 공통으로 쓰는 날짜·시간 표시 헬퍼. 전부 한국 시간(KST) 기준으로 계산한다.
+import { formatMinutesKorean } from "@/lib/duration";
+
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"]; // 일요일=0 ... 토요일=6
+
+function kstDateOnly(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(iso));
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${lookup.year}-${lookup.month}-${lookup.day}`;
+}
+
+// 날짜 문자열을 UTC 자정으로 다시 앵커링해서 요일만 뽑아낸다.
+// (요일은 시각과 무관하게 "그 날짜" 하나로 정해지므로, 임의의 UTC 자정에 앵커링해도 안전하다)
+function sundayFirstWeekday(iso: string): number {
+  return new Date(`${kstDateOnly(iso)}T00:00:00Z`).getUTCDay();
+}
+
+export function toDateOnly(iso: string): string {
+  return kstDateOnly(iso);
+}
+
+// DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(+09:00 표시가 그대로 남아있지 않음),
+// 시(hour)를 뽑을 때도 문자열을 그냥 자르면 안 되고 Asia/Seoul 기준으로 다시 변환해야 한다.
+export function toHourKst(iso: string): number {
+  const hourText = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+  return Number(hourText) % 24; // 일부 환경에서 자정을 "24"로 표기하는 ICU 이슈 방지
+}
+
+export function todayDateOnly(): string {
+  return kstDateOnly(new Date().toISOString());
+}
+
+// "5/14 목" 형태
+export function toDateLabel(iso: string): string {
+  const [, month, day] = kstDateOnly(iso).split("-").map(Number);
+  return `${month}/${day} ${WEEKDAY_LABELS[sundayFirstWeekday(iso)]}`;
+}
+
+// "5월 14일" 형태 (요일 없이)
+export function toMonthDay(iso: string): { month: number; day: number } {
+  const [, month, day] = kstDateOnly(iso).split("-").map(Number);
+  return { month, day };
+}
+
+// "11:00 — 11:40" 형태
+export function toTimeRangeLabel(startsAt: string, endsAt: string): string {
+  const format = (value: string) =>
+    new Date(value).toLocaleTimeString("ko-KR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Seoul",
+    });
+  return `${format(startsAt)} — ${format(endsAt)}`;
+}
+
+export function toMinutes(startsAt: string, endsAt: string): number {
+  return Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / (60 * 1000));
+}
+
+// "40분" 형태
+export function toDurationLabel(startsAt: string, endsAt: string): string {
+  return formatMinutesKorean(toMinutes(startsAt, endsAt));
+}
+
+// 월=0 ... 일=6 (WeekGrid가 월~금 그리드를 그릴 때 쓰는 인덱스)
+export function weekdayIndexMonFirst(iso: string): number {
+  return (sundayFirstWeekday(iso) + 6) % 7;
+}
+
+export type WeekDayInfo = { label: string; date: number; isToday: boolean; dateIso: string };
+
+// 오늘이 포함된 주의 월~금 날짜 목록을 만든다. WeekGrid에 그대로 prop으로 넘기면 된다.
+export function buildCurrentWeekMonToFri(): WeekDayInfo[] {
+  const todayIso = todayDateOnly();
+  const mondayOffsetDays = -weekdayIndexMonFirst(`${todayIso}T00:00:00+09:00`);
+  const monday = new Date(`${todayIso}T00:00:00Z`);
+  monday.setUTCDate(monday.getUTCDate() + mondayOffsetDays);
+
+  return Array.from({ length: 5 }, (_, index) => {
+    const date = new Date(monday);
+    date.setUTCDate(date.getUTCDate() + index);
+    const dateIso = date.toISOString().slice(0, 10);
+    return {
+      label: WEEKDAY_LABELS[index + 1], // 월~금 -> 일요일이 0인 배열이라 index+1
+      date: date.getUTCDate(),
+      isToday: dateIso === todayIso,
+      dateIso,
+    };
+  });
+}

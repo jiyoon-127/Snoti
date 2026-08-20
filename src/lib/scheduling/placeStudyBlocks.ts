@@ -58,15 +58,21 @@ const STUDY_WINDOW_START_MINUTES = 8 * 60; // 하루 중 08:00부터
 const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는다
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
 
-function todayIsoInKst(): string {
+// DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(우리가 저장할 때 쓴 +09:00 표시가 남아있지 않음),
+// "그 날짜"를 구할 때 문자열을 그냥 자르면 안 되고 Asia/Seoul 기준으로 다시 변환해야 한다.
+function kstDateOf(iso: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(new Date(iso));
   const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${lookup.year}-${lookup.month}-${lookup.day}`;
+}
+
+function todayIsoInKst(): string {
+  return kstDateOf(new Date().toISOString());
 }
 
 function addDaysIso(dateIso: string, days: number): string {
@@ -106,7 +112,7 @@ type BusyInterval = { day: string; start: number; end: number };
 
 function toBusyInterval(startsAt: string, endsAt: string): BusyInterval {
   return {
-    day: startsAt.slice(0, 10),
+    day: kstDateOf(startsAt),
     start: new Date(startsAt).getTime(),
     end: new Date(endsAt).getTime(),
   };

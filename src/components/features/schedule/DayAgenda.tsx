@@ -1,39 +1,36 @@
-type DayAgendaItem = {
-  time: string;
-  title: string;
-  bgClass: string;
-  timeTextClass: string;
-  hasConflict?: boolean;
-};
+import { TONE_CARD_STYLES } from "@/components/features/schedule/toneStyles";
+import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 
-const ITEMS: DayAgendaItem[] = [
-  { time: "14:00", title: "미적분 II", bgClass: "bg-amber-50", timeTextClass: "text-amber-500" },
-  {
-    time: "16:00",
-    title: "자료구조 과제 · 2h",
-    bgClass: "bg-sky-50",
-    timeTextClass: "text-sky-500",
-    hasConflict: true,
-  },
-];
+function formatTimeKst(iso: string): string {
+  return new Date(iso).toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Seoul",
+  });
+}
 
-export function DayAgenda() {
+export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
+  if (items.length === 0) {
+    return <p className="px-1 text-sm text-slate-400">오늘은 등록된 일정이 없어요</p>;
+  }
+
   return (
     <div className="flex flex-col gap-3">
-      {ITEMS.map((item) => (
-        <div
-          key={item.time}
-          className={`relative flex items-center gap-4 rounded-2xl ${item.bgClass} p-4`}
-        >
-          <span className={`w-14 shrink-0 text-sm font-semibold ${item.timeTextClass}`}>
-            {item.time}
-          </span>
-          <span className="text-base text-slate-700">{item.title}</span>
-          {item.hasConflict && (
-            <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-rose-400" />
-          )}
-        </div>
-      ))}
+      {items.map((item) => {
+        const style = TONE_CARD_STYLES[item.tone];
+        return (
+          <div
+            key={item.id}
+            className={`flex items-center gap-4 rounded-2xl ${style.bg} p-4`}
+          >
+            <span className={`w-14 shrink-0 text-sm font-semibold ${style.time}`}>
+              {formatTimeKst(item.startsAt)}
+            </span>
+            <span className="text-base text-slate-700">{item.title}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -7,6 +7,9 @@ import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
 import { FloatingActionButton } from "@/components/ui/FloatingActionButton";
 import { PlusIcon } from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
 const USER_NAME = "하루";
@@ -20,12 +23,38 @@ function greetingForHour(hour: number): string {
 export default function HomePage() {
   const router = useRouter();
   const [greeting, setGreeting] = useState("안녕하세요");
+  const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     // 서버 렌더 시점과 사용자의 실제 로컬 시각이 다를 수 있어, 하이드레이션 불일치를 피하려고
     // 마운트 후 클라이언트에서만 인사말을 계산한다.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setGreeting(greetingForHour(new Date().getHours()));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const today = todayDateOnly();
+        const result = await loadScheduleBlocks(supabase, { from: today, to: today });
+        if (!cancelled) setTodayItems(result);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "오늘 일정을 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -43,7 +72,16 @@ export default function HomePage() {
             contextLabel="수업 직후 알림"
             question="새 과제 있나요?"
           />
-          <TodaySchedule />
+
+          {loadError && (
+            <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+              {loadError}
+            </div>
+          )}
+          {!loadError && todayItems === null && (
+            <p className="px-1 text-sm text-slate-400">불러오는 중...</p>
+          )}
+          {!loadError && todayItems !== null && <TodaySchedule items={todayItems} />}
         </div>
       </div>
 

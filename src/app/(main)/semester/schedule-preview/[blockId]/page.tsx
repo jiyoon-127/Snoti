@@ -1,14 +1,22 @@
 "use client";
 
-import { use, useState } from "react";
-import { useRouter } from "next/navigation";
-import { notFound } from "next/navigation";
-import { getBlockById } from "@/components/features/schedule/mockScheduleBlocks";
+import { use, useEffect, useState } from "react";
+import { notFound, useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { toDateLabel, toDurationLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 import { ChevronLeftIcon, SparkleIcon } from "@/components/ui/icons";
 
 // `/semester/schedule-preview/[blockId]` — AI 배치 이유 (ui_designs/07_reasoning.png)
 const GRID_ROUTE = "/semester/schedule-preview";
 const REGENERATE_DELAY_MS = 900;
+
+// placement_reasons의 tag는 "마감"|"중요도"|"빈시간" (src/lib/scheduling/placeStudyBlocks.ts 참고)
+const REASON_TONE_CLASS: Record<string, string> = {
+  마감: "bg-rose-50 text-rose-500",
+  중요도: "bg-sky-50 text-sky-500",
+  빈시간: "bg-emerald-50 text-emerald-600",
+};
 
 export default function ScheduleReasoningPage({
   params,
@@ -17,9 +25,50 @@ export default function ScheduleReasoningPage({
 }) {
   const { blockId } = use(params);
   const router = useRouter();
+  const [block, setBlock] = useState<UiScheduleBlock | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isRegenerating, setIsRegenerating] = useState(false);
 
-  const block = getBlockById(blockId);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const result = await loadScheduleBlockById(supabase, blockId);
+        if (!cancelled) {
+          setBlock(result);
+          setIsLoading(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "블록을 불러오지 못했어요."
+          );
+          setIsLoading(false);
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [blockId]);
+
+  if (loadError) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <p className="text-sm text-rose-600">{loadError}</p>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return null;
+  }
+
   if (!block || block.tone !== "study" || !block.reasons) {
     notFound();
   }
@@ -46,7 +95,7 @@ export default function ScheduleReasoningPage({
         <div>
           <h1 className="text-xl font-bold text-slate-900">{block.title}</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            {block.dateLabel} · {block.timeRangeLabel}
+            {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
           </p>
         </div>
       </div>
@@ -55,7 +104,7 @@ export default function ScheduleReasoningPage({
         <div className="rounded-2xl bg-sky-50 p-5">
           <p className="text-xs font-bold text-sky-500">학습 블록</p>
           <p className="mt-1 text-lg font-bold text-slate-900">
-            {block.title} · {block.durationLabel}
+            {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
           <p className="mt-1 text-sm text-slate-500">{placementNote}</p>
         </div>
@@ -66,13 +115,15 @@ export default function ScheduleReasoningPage({
         </p>
 
         <div className="mt-3 flex flex-col gap-3">
-          {block.reasons.map((reason) => (
+          {block.reasons.map((reason, index) => (
             <div
-              key={reason.tag}
+              key={`${reason.tag}-${index}`}
               className="flex items-center gap-3 rounded-2xl border border-slate-100 p-4"
             >
               <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${reason.toneClass}`}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                  REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 text-slate-500"
+                }`}
               >
                 {reason.tag}
               </span>

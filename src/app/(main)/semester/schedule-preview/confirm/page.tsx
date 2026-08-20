@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import {
-  getStudyBlocksSorted,
-  STUDY_BLOCK_COUNT,
-  TODAY_DAY_INDEX,
-} from "@/components/features/schedule/mockScheduleBlocks";
+  toDateLabel,
+  toDateOnly,
+  toDurationLabel,
+  toTimeRangeLabel,
+  todayDateOnly,
+} from "@/lib/scheduling/format";
 import { FlameIcon, SparkleIcon } from "@/components/ui/icons";
 
 // `/semester/schedule-preview/confirm` — 학습 일정 확인 (ui_designs/08_confirm.png)
@@ -15,42 +19,93 @@ const MANUAL_EDIT_ROUTE = "/home/calendar";
 const HOME_ROUTE = "/home";
 const COLLAPSED_COUNT = 3;
 const REGENERATE_DELAY_MS = 900;
-const TOTAL_DAYS_SPAN = 14;
+const RANGE_DAYS = 120; // 오늘부터 넉넉히 120일 범위까지 훑어서 이번 학기 배치분을 전부 가져온다
+
+function addDaysIso(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 export default function SchedulePreviewConfirmPage() {
   const router = useRouter();
   const [showAll, setShowAll] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [blocks, setBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const blocks = getStudyBlocksSorted();
-  const visibleBlocks = showAll ? blocks : blocks.slice(0, COLLAPSED_COUNT);
-  const hiddenCount = blocks.length - COLLAPSED_COUNT;
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const today = todayDateOnly();
+        const result = await loadScheduleBlocks(supabase, {
+          from: today,
+          to: addDaysIso(today, RANGE_DAYS),
+        });
+        if (!cancelled) setBlocks(result.filter((block) => block.tone === "study"));
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "학습 일정을 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handleRegenerate() {
     setIsRegenerating(true);
     setTimeout(() => router.push(GRID_ROUTE), REGENERATE_DELAY_MS);
   }
 
+  if (loadError) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <p className="text-sm text-rose-600">{loadError}</p>
+      </div>
+    );
+  }
+
+  if (blocks === null) {
+    return null;
+  }
+
+  const today = todayDateOnly();
+  const visibleBlocks = showAll ? blocks : blocks.slice(0, COLLAPSED_COUNT);
+  const hiddenCount = blocks.length - COLLAPSED_COUNT;
+  const distinctDayCount = new Set(blocks.map((block) => toDateOnly(block.startsAt))).size;
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
         <h1 className="text-2xl font-bold text-slate-900">학습 일정 확인</h1>
         <p className="mt-1 text-sm text-slate-500">
-          총 {STUDY_BLOCK_COUNT}개 블록 · {TOTAL_DAYS_SPAN}일 분산
+          총 {blocks.length}개 블록 · {distinctDayCount}일 분산
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
+        {blocks.length === 0 && (
+          <p className="text-sm text-slate-400">아직 배치된 학습 블록이 없어요.</p>
+        )}
+
         <div className="flex flex-col gap-3">
           {visibleBlocks.map((block) => {
-            const isToday = block.day === TODAY_DAY_INDEX;
+            const isToday = toDateOnly(block.startsAt) === today;
+            const [dateOnly, weekdayLabel] = toDateLabel(block.startsAt).split(" ");
             return (
               <button
                 key={block.id}
                 type="button"
-                onClick={() =>
-                  router.push(`/semester/schedule-preview/${block.id}`)
-                }
+                onClick={() => router.push(`/semester/schedule-preview/${block.id}`)}
                 className={
                   isToday
                     ? "flex items-center gap-4 rounded-2xl bg-sky-50 p-4 text-left"
@@ -58,19 +113,17 @@ export default function SchedulePreviewConfirmPage() {
                 }
               >
                 <div className="w-12 shrink-0 text-center">
-                  <p className="text-sm font-bold text-slate-900">
-                    {block.dateLabel.split(" ")[0]}
-                  </p>
+                  <p className="text-sm font-bold text-slate-900">{dateOnly}</p>
                   <p className="text-xs text-slate-400">
-                    {isToday ? "오늘" : block.dateLabel.split(" ")[1]}
+                    {isToday ? "오늘" : weekdayLabel}
                   </p>
                 </div>
                 <div className="flex-1">
                   <p className="text-base font-bold text-slate-900">
-                    {block.title} · {block.durationLabel}
+                    {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
                   </p>
                   <p className="text-sm text-slate-400">
-                    {block.timeRangeLabel}
+                    {toTimeRangeLabel(block.startsAt, block.endsAt)}
                   </p>
                 </div>
                 {isToday && (
