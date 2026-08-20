@@ -13,6 +13,7 @@ const SEMESTER_LABEL = "2026년 1학기";
 const HOME_ROUTE = "/home";
 const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
+const SETUP_ROUTE = "/semester/setup";
 
 const CARD_COLORS = ["bg-rose-100", "bg-amber-100", "bg-emerald-100", "bg-violet-100"];
 
@@ -83,13 +84,25 @@ export default function SemesterOverviewPage() {
         )}
 
         {courses && courses.length === 0 && (
-          <button
-            type="button"
-            onClick={() => router.push(UPLOAD_ROUTE)}
-            className="mt-4 w-full rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500"
-          >
-            아직 등록된 과목이 없어요. 강의계획서를 업로드해보세요 →
-          </button>
+          <div className="mt-4 rounded-2xl border border-dashed border-slate-200 p-6 text-center">
+            <p className="text-sm text-slate-500">아직 등록된 과목이 없어요.</p>
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => router.push(UPLOAD_ROUTE)}
+                className="flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
+              >
+                강의계획서 업로드 →
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(SETUP_ROUTE)}
+                className="flex-1 rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-600"
+              >
+                직접 입력하기 →
+              </button>
+            </div>
+          </div>
         )}
 
         {courses && courses.length > 0 && (

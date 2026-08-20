@@ -1,0 +1,212 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { EditableField } from "@/components/features/syllabus/EditableField";
+import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
+import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import type { Course } from "@/components/features/syllabus/course";
+import { createClient } from "@/lib/supabase/client";
+import { saveCourses } from "@/lib/supabase/courses";
+import { saveSemester } from "@/lib/supabase/semesters";
+import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { PlusIcon, XIcon } from "@/components/ui/icons";
+
+// `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
+const SEMESTER_ROUTE = "/semester";
+
+function createEmptyCourse(): Course {
+  return {
+    id: crypto.randomUUID(),
+    name: "새 과목",
+    midterm: "",
+    final: "",
+    assignmentsSummary: "",
+    weights: { midterm: 0, final: 0, assignment: 0 },
+    weightsNeedsReview: false,
+    meetings: [],
+    meetingsNeedsReview: false,
+    midtermDateIso: null,
+    finalDateIso: null,
+    rawAssignments: [],
+  };
+}
+
+export default function SemesterSetupPage() {
+  const router = useRouter();
+  const [semesterStart, setSemesterStart] = useState("");
+  const [semesterEnd, setSemesterEnd] = useState("");
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  function patchCourse(id: string, patch: Partial<Course>) {
+    setCourses((current) =>
+      current.map((course) => (course.id === id ? { ...course, ...patch } : course))
+    );
+  }
+
+  function addCourse() {
+    setCourses((current) => [...current, createEmptyCourse()]);
+  }
+
+  function removeCourse(id: string) {
+    setCourses((current) => current.filter((course) => course.id !== id));
+  }
+
+  async function handleSubmit() {
+    if (!semesterStart || !semesterEnd) {
+      setSaveError("학기 시작일과 종료일을 입력해주세요.");
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+
+      // 1) 과목·과제·수업 시간 저장 (과목이 0개면 그냥 빈 배열로 넘어간다)
+      const savedCourses = await saveCourses(supabase, courses);
+
+      // 2) 학기 시작/종료일 저장
+      await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+
+      // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+      }
+
+      const classBlocks = generateClassBlocks(
+        { startDate: semesterStart, endDate: semesterEnd },
+        savedCourses.map((saved) => ({
+          courseId: saved.id,
+          courseName: saved.name,
+          meetings: saved.meetings,
+        })),
+        user.id
+      );
+      await saveScheduleBlocks(supabase, classBlocks);
+
+      router.push(SEMESTER_ROUTE);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "저장 중 오류가 발생했어요."
+      );
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="px-6 pt-6">
+        <h1 className="text-2xl font-bold text-slate-900">학기 직접 입력</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          강의계획서 없이 학기와 과목을 직접 등록해요
+        </p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="rounded-2xl border border-slate-100 bg-white p-4">
+          <p className="text-sm text-slate-400">학기 기간 (필수)</p>
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              type="date"
+              value={semesterStart}
+              onChange={(event) => setSemesterStart(event.target.value)}
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+            />
+            <span className="text-slate-400">—</span>
+            <input
+              type="date"
+              value={semesterEnd}
+              onChange={(event) => setSemesterEnd(event.target.value)}
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-4">
+          {courses.map((course, index) => (
+            <div key={course.id} className="rounded-2xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">
+                  과목 {index + 1}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => removeCourse(course.id)}
+                  aria-label={`${course.name} 삭제`}
+                  className="text-slate-300"
+                >
+                  <XIcon className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-2 flex flex-col gap-3">
+                <EditableField
+                  label="과목명"
+                  value={course.name}
+                  onChange={(next) => patchCourse(course.id, { name: next })}
+                />
+                <ClassMeetingsField
+                  meetings={course.meetings}
+                  onChange={(next) => patchCourse(course.id, { meetings: next })}
+                />
+                <EditableField
+                  label="중간고사"
+                  value={course.midterm}
+                  onChange={(next) => patchCourse(course.id, { midterm: next })}
+                />
+                <EditableField
+                  label="기말고사"
+                  value={course.final}
+                  onChange={(next) => patchCourse(course.id, { final: next })}
+                />
+                <EditableField
+                  label="과제"
+                  value={course.assignmentsSummary}
+                  onChange={(next) =>
+                    patchCourse(course.id, { assignmentsSummary: next })
+                  }
+                />
+                <GradeWeightsField
+                  weights={course.weights}
+                  onChange={(next) => patchCourse(course.id, { weights: next })}
+                />
+              </div>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={addCourse}
+            className="flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 py-4 text-sm font-semibold text-slate-500"
+          >
+            <PlusIcon className="h-4 w-4" />
+            과목 추가
+          </button>
+        </div>
+
+        {saveError && (
+          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {saveError}
+          </div>
+        )}
+      </div>
+
+      <div className="px-6 pb-8 pt-4">
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isSaving}
+          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+        >
+          {isSaving ? "저장 중..." : "완료"}
+        </button>
+      </div>
+    </div>
+  );
+}

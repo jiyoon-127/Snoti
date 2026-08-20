@@ -16,8 +16,20 @@ export function GradeWeightsField({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(weights);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEditing() {
+    setDraft(weights);
+    setError(null);
+    setEditing(true);
+  }
 
   function commit() {
+    const sum = draft.midterm + draft.final + draft.assignment;
+    if (sum > 100) {
+      setError(`평가 비율의 합이 100%를 넘었어요 (현재 ${sum}%)`);
+      return;
+    }
     onChange(draft);
     setEditing(false);
   }
@@ -46,7 +58,7 @@ export function GradeWeightsField({
         </span>
         <button
           type="button"
-          onClick={() => (editing ? commit() : setEditing(true))}
+          onClick={() => (editing ? commit() : startEditing())}
           className={needsReview ? "text-amber-500" : "text-sky-500"}
           aria-label={editing ? "평가 비율 저장" : "평가 비율 수정"}
         >
@@ -87,6 +99,10 @@ export function GradeWeightsField({
           </div>
         ))}
       </div>
+
+      {editing && error && (
+        <p className="mt-2 text-xs font-semibold text-rose-500">{error}</p>
+      )}
     </div>
   );
 }

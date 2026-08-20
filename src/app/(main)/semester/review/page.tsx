@@ -9,7 +9,7 @@ import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUpload
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
-import { saveSemester } from "@/lib/supabase/semesters";
+import { saveSemester, loadSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
@@ -37,6 +37,29 @@ export default function SyllabusReviewPage() {
       router.replace(UPLOAD_ROUTE);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 이미 등록된 학기가 있으면(예: 강의계획서를 여러 번 업로드하는 경우) 하드코딩된 기본값 대신 그 값을 채운다.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const semester = await loadSemester(supabase);
+        if (!cancelled && semester) {
+          setSemesterStart(semester.startDate);
+          setSemesterEnd(semester.endDate);
+        }
+      } catch {
+        // 불러오기 실패해도 기본값을 그대로 쓰면 되니 조용히 무시한다
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (courses.length === 0) {
