@@ -1,0 +1,244 @@
+// 규칙 기반 AI 자동 배치 로직 (기획안 6장/9장 기준).
+// Supabase 호출은 전혀 하지 않는 순수 함수라서, 입력만 만들면 DB 없이도 테스트할 수 있다.
+//
+// 배치 우선순위:
+// 1) 마감일이 가까운 과제/시험 먼저
+// 2) 같은 마감일이면 평가 비율(중요도)이 높은 과목 먼저
+// 3) 이미 확정된 일정(수업 등)과 절대 겹치지 않게, 빈 시간에만 배치
+// 4) 긴 학습량은 하루에 몰아넣지 않고 여러 세션(약 50분 단위)으로 쪼갬
+// 5) 하루 총 학습 배치량이 dailyMaxMinutes를 넘지 않게 다음 날로 넘김
+
+export type PlacementTask = {
+  id: string; // assignments 테이블의 실제 id — schedule_blocks.assignment_id로 그대로 저장된다
+  courseId: string;
+  courseName: string;
+  title: string;
+  dueDate: string; // ISO 날짜 (YYYY-MM-DD)
+  gradeWeight: number; // 0~100, 이 과제가 속한 과목의 평가 비율
+  estimatedMinutes: number; // 필요한 총 학습 시간
+};
+
+export type PlacementInput = {
+  semester: { startDate: string; endDate: string };
+  fixedBlocks: { startsAt: string; endsAt: string }[]; // 이미 확정된 수업/개인 일정 — 겹치면 안 됨
+  tasks: PlacementTask[];
+  dailyMaxMinutes: number; // 하루 최대 학습 배치량
+  today?: string; // 테스트에서 날짜를 고정하고 싶을 때만 지정. 생략하면 한국 시간 기준 오늘.
+};
+
+export type PlacementReason = {
+  tag: "마감" | "중요도" | "빈시간";
+  description: string;
+};
+
+export type PlacedBlock = {
+  taskId: string;
+  courseId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  reasons: PlacementReason[];
+};
+
+export type UnplacedTask = {
+  taskId: string;
+  courseId: string;
+  title: string;
+  remainingMinutes: number; // 빈 시간이 부족해서 못 넣은 시간
+};
+
+export type PlacementResult = {
+  placed: PlacedBlock[];
+  unplaced: UnplacedTask[];
+};
+
+const SESSION_SPLIT_THRESHOLD_MINUTES = 90; // 이보다 길면 여러 세션으로 쪼갠다
+const SESSION_TARGET_MINUTES = 50; // 세션 하나의 목표 길이 (40~60분 범위)
+const STUDY_WINDOW_START_MINUTES = 8 * 60; // 하루 중 08:00부터
+const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는다
+const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
+
+function todayIsoInKst(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${lookup.year}-${lookup.month}-${lookup.day}`;
+}
+
+function addDaysIso(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function daysBetweenIso(fromIso: string, toIso: string): number {
+  const from = Date.parse(`${fromIso}T00:00:00Z`);
+  const to = Date.parse(`${toIso}T00:00:00Z`);
+  return Math.round((to - from) / (24 * 60 * 60 * 1000));
+}
+
+function minutesToTime(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+// 한국 시간(KST, UTC+9) 고정 오프셋으로 날짜+분(0~1439)을 timestamptz 문자열로 만든다.
+function toKstIso(dateIso: string, totalMinutes: number): string {
+  return `${dateIso}T${minutesToTime(totalMinutes)}:00+09:00`;
+}
+
+// estimatedMinutes가 길면 40~60분(목표 50분) 단위 세션 여러 개로 쪼갠다.
+// 예: 150분 -> [50, 50, 50], 130분 -> [43, 43, 44]처럼 합이 정확히 원래 값과 같게 나눈다.
+function splitIntoSessions(totalMinutes: number): number[] {
+  if (totalMinutes <= SESSION_SPLIT_THRESHOLD_MINUTES) return [totalMinutes];
+  const sessionCount = Math.ceil(totalMinutes / SESSION_TARGET_MINUTES);
+  const base = Math.floor(totalMinutes / sessionCount);
+  const remainder = totalMinutes % sessionCount;
+  return Array.from({ length: sessionCount }, (_, index) => base + (index < remainder ? 1 : 0));
+}
+
+type BusyInterval = { day: string; start: number; end: number };
+
+function toBusyInterval(startsAt: string, endsAt: string): BusyInterval {
+  return {
+    day: startsAt.slice(0, 10),
+    start: new Date(startsAt).getTime(),
+    end: new Date(endsAt).getTime(),
+  };
+}
+
+function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+// 배치한 빈 시간이 "수업 직후"인지 "수업 사이"인지에 따라 다른 문구를 만든다.
+function describeGap(day: string, slotStart: number, slotEnd: number, busy: BusyInterval[]): string {
+  const sameDay = busy.filter((interval) => interval.day === day);
+  const immediatelyAfterClass = sameDay.some((interval) => interval.end === slotStart);
+  if (immediatelyAfterClass) return "수업 직후 빈 시간을 활용해요";
+
+  const hasEarlier = sameDay.some((interval) => interval.end <= slotStart);
+  const hasLater = sameDay.some((interval) => interval.start >= slotEnd);
+  if (hasEarlier && hasLater) return "수업 사이 빈 시간을 활용해요";
+
+  return "비어 있는 시간을 활용해요";
+}
+
+function buildReasons(
+  task: PlacementTask,
+  today: string,
+  day: string,
+  slotStart: number,
+  slotEnd: number,
+  busy: BusyInterval[]
+): PlacementReason[] {
+  const daysLeft = daysBetweenIso(today, task.dueDate);
+  return [
+    {
+      tag: "마감",
+      description: `마감까지 ${daysLeft}일 남았고 평가 비율 ${task.gradeWeight}%예요`,
+    },
+    {
+      tag: "중요도",
+      description:
+        task.gradeWeight >= 30
+          ? `평가 비중이 ${task.gradeWeight}%로 높은 과목이에요`
+          : `평가 비중 ${task.gradeWeight}%가 반영돼요`,
+    },
+    {
+      tag: "빈시간",
+      description: describeGap(day, slotStart, slotEnd, busy),
+    },
+  ];
+}
+
+export function placeStudyBlocks(input: PlacementInput): PlacementResult {
+  const today = input.today ?? todayIsoInKst();
+  const busy: BusyInterval[] = input.fixedBlocks.map((block) =>
+    toBusyInterval(block.startsAt, block.endsAt)
+  );
+  const dailyUsedMinutes = new Map<string, number>();
+  const placed: PlacedBlock[] = [];
+  const unplaced: UnplacedTask[] = [];
+
+  // 1) 마감일 오름차순 -> 같은 마감일이면 평가 비율(중요도) 내림차순
+  const sortedTasks = [...input.tasks].sort((a, b) => {
+    if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
+    return b.gradeWeight - a.gradeWeight;
+  });
+
+  for (const task of sortedTasks) {
+    // 2) 긴 학습량은 여러 세션으로 분할
+    const sessions = splitIntoSessions(task.estimatedMinutes);
+
+    // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지
+    const searchStart = today > input.semester.startDate ? today : input.semester.startDate;
+    const dueDateEve = addDaysIso(task.dueDate, -1);
+    const searchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
+
+    let unplacedMinutesForTask = 0;
+
+    for (const sessionMinutes of sessions) {
+      let placedThisSession = false;
+
+      for (let day = searchStart; day <= searchEnd; day = addDaysIso(day, 1)) {
+        // 4) 하루 최대 학습량을 넘으면 이 날은 건너뛰고 다음 날로
+        const usedToday = dailyUsedMinutes.get(day) ?? 0;
+        if (usedToday + sessionMinutes > input.dailyMaxMinutes) continue;
+
+        for (
+          let slotStartMin = STUDY_WINDOW_START_MINUTES;
+          slotStartMin + sessionMinutes <= STUDY_WINDOW_END_MINUTES;
+          slotStartMin += SLOT_STEP_MINUTES
+        ) {
+          const slotEndMin = slotStartMin + sessionMinutes;
+          const startsAt = toKstIso(day, slotStartMin);
+          const endsAt = toKstIso(day, slotEndMin);
+          const slotStart = new Date(startsAt).getTime();
+          const slotEnd = new Date(endsAt).getTime();
+
+          const hasConflict = busy.some(
+            (interval) => interval.day === day && overlaps(slotStart, slotEnd, interval.start, interval.end)
+          );
+          if (hasConflict) continue;
+
+          placed.push({
+            taskId: task.id,
+            courseId: task.courseId,
+            title: task.title,
+            startsAt,
+            endsAt,
+            reasons: buildReasons(task, today, day, slotStart, slotEnd, busy),
+          });
+
+          busy.push({ day, start: slotStart, end: slotEnd });
+          dailyUsedMinutes.set(day, usedToday + sessionMinutes);
+          placedThisSession = true;
+          break;
+        }
+
+        if (placedThisSession) break;
+      }
+
+      if (!placedThisSession) {
+        unplacedMinutesForTask += sessionMinutes;
+      }
+    }
+
+    if (unplacedMinutesForTask > 0) {
+      unplaced.push({
+        taskId: task.id,
+        courseId: task.courseId,
+        title: task.title,
+        remainingMinutes: unplacedMinutesForTask,
+      });
+    }
+  }
+
+  return { placed, unplaced };
+}

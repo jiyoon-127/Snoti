@@ -1,6 +1,8 @@
-// supabase/migrations/0001_init.sql, 0002_class_schedule.sql 을 손으로 옮겨 적은 타입.
+// supabase/migrations/0001_init.sql, 0002_class_schedule.sql, 0003_placement_reasons.sql 을 손으로 옮겨 적은 타입.
 // 실제 프로젝트를 연결한 뒤에는 아래 명령으로 자동 생성된 파일로 통째로 교체하면 된다:
 //   npx supabase gen types typescript --project-id <project-id> > src/lib/supabase/types.ts
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   public: {
@@ -108,6 +110,7 @@ export type Database = {
           id: string;
           user_id: string;
           course_id: string | null;
+          assignment_id: string | null;
           title: string;
           tone: "class" | "study" | "personal" | "routine";
           starts_at: string;
@@ -116,12 +119,14 @@ export type Database = {
           status: "scheduled" | "completed" | "incomplete";
           estimated_minutes: number | null;
           actual_minutes: number | null;
+          placement_reasons: Json | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
           course_id?: string | null;
+          assignment_id?: string | null;
           title: string;
           tone: "class" | "study" | "personal" | "routine";
           starts_at: string;
@@ -130,12 +135,14 @@ export type Database = {
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
+          placement_reasons?: Json | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
           course_id?: string | null;
+          assignment_id?: string | null;
           title?: string;
           tone?: "class" | "study" | "personal" | "routine";
           starts_at?: string;
@@ -144,6 +151,7 @@ export type Database = {
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
+          placement_reasons?: Json | null;
           created_at?: string;
         };
         Relationships: [
@@ -152,6 +160,13 @@ export type Database = {
             columns: ["course_id"];
             isOneToOne: false;
             referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "schedule_blocks_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
             referencedColumns: ["id"];
           },
         ];
