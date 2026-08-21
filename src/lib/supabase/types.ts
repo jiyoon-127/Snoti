@@ -11,16 +11,19 @@ export type Database = {
         Row: {
           id: string;
           display_name: string;
+          friend_code: string;
           created_at: string;
         };
         Insert: {
           id: string;
           display_name?: string;
+          friend_code?: string;
           created_at?: string;
         };
         Update: {
           id?: string;
           display_name?: string;
+          friend_code?: string;
           created_at?: string;
         };
         Relationships: [];
@@ -275,6 +278,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      cheers: {
+        Row: {
+          id: string;
+          from_user_id: string;
+          to_user_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          from_user_id: string;
+          to_user_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          from_user_id?: string;
+          to_user_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       quick_tasks: {
         Row: {
           id: string;
@@ -327,7 +351,16 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      get_friend_streak_activity: {
+        Args: { friend_ids: string[]; since_date: string };
+        Returns: { user_id: string; activity_date: string }[];
+      };
+      get_friend_focus_status: {
+        Args: { friend_ids: string[] };
+        Returns: { user_id: string; started_at: string }[];
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

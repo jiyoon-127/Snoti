@@ -27,6 +27,29 @@ export type StreakInfo = {
 // 예시로 검증: 활동일 = 5/10, 5/11, 5/13, 오늘 = 5/14
 //  -> 오늘(5/14) 활동 안 함, 어제(5/13) 활동함 -> 5/13부터 거꾸로: 5/13(o), 5/12(x) -> 스트릭 1
 //  (5/12에 한 번 끊겼기 때문에 5/10~5/11의 기록은 지금 스트릭에 포함되지 않음)
+//
+// DB 조회 없는 순수 함수로 분리해둬서, 내 스트릭과 친구 스트릭(friends.ts) 계산에 그대로 재사용한다.
+export function calculateStreakDays(activeDates: Set<string>, today: string): StreakInfo {
+  const yesterday = addDaysIso(today, -1);
+  const streakAnchor = activeDates.has(today) ? today : activeDates.has(yesterday) ? yesterday : null;
+
+  let currentStreakDays = 0;
+  if (streakAnchor) {
+    let cursor = streakAnchor;
+    while (activeDates.has(cursor)) {
+      currentStreakDays += 1;
+      cursor = addDaysIso(cursor, -1);
+    }
+  }
+
+  const last7Days: StreakDay[] = Array.from({ length: 7 }, (_, index) => {
+    const date = addDaysIso(today, index - 6); // 6일 전 ~ 오늘
+    return { date, active: activeDates.has(date), isToday: date === today };
+  });
+
+  return { currentStreakDays, last7Days };
+}
+
 export async function loadStreakInfo(supabase: TypedClient): Promise<StreakInfo> {
   const {
     data: { user },
@@ -51,25 +74,7 @@ export async function loadStreakInfo(supabase: TypedClient): Promise<StreakInfo>
   }
 
   const activeDates = new Set((data ?? []).map((row) => row.activity_date));
-
-  const yesterday = addDaysIso(today, -1);
-  const streakAnchor = activeDates.has(today) ? today : activeDates.has(yesterday) ? yesterday : null;
-
-  let currentStreakDays = 0;
-  if (streakAnchor) {
-    let cursor = streakAnchor;
-    while (activeDates.has(cursor)) {
-      currentStreakDays += 1;
-      cursor = addDaysIso(cursor, -1);
-    }
-  }
-
-  const last7Days: StreakDay[] = Array.from({ length: 7 }, (_, index) => {
-    const date = addDaysIso(today, index - 6); // 6일 전 ~ 오늘
-    return { date, active: activeDates.has(date), isToday: date === today };
-  });
-
-  return { currentStreakDays, last7Days };
+  return calculateStreakDays(activeDates, today);
 }
 
 export type StreakRecordData = {

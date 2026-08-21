@@ -1,38 +1,158 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
-import {
-  FRIENDS,
-  LIVE_FOCUS_FRIEND_ID,
-  LIVE_FOCUS_DETAIL,
-  SHARED_GOAL,
-} from "@/components/features/friends/mockFriends";
 import { UserPlusIcon } from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import { loadProfile } from "@/lib/supabase/profile";
+import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
+import {
+  findUserIdByFriendCode,
+  sendFriendRequest,
+  loadIncomingRequests,
+  acceptFriendRequest,
+  rejectFriendRequest,
+  loadFriends,
+  sendCheer,
+  type IncomingRequest,
+  type FriendListResult,
+} from "@/lib/supabase/friends";
 
 // `/friends` — 친구 (ui_designs/15_friends.png)
-const MY_STREAK_DAYS = 12;
+
+function focusingMinutes(startedAt: string): number {
+  return Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000));
+}
 
 export default function FriendsPage() {
   const router = useRouter();
-  const [friends, setFriends] = useState(FRIENDS);
-  const [showAddNotice, setShowAddNotice] = useState(false);
 
-  const liveFriend = friends.find((friend) => friend.id === LIVE_FOCUS_FRIEND_ID);
+  const [myStreak, setMyStreak] = useState<StreakInfo | null>(null);
+  const [friendCode, setFriendCode] = useState<string | null>(null);
+  const [friendData, setFriendData] = useState<FriendListResult | null>(null);
+  const [incomingRequests, setIncomingRequests] = useState<IncomingRequest[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  function toggleCheer(id: string) {
-    setFriends((current) =>
-      current.map((friend) =>
-        friend.id === id ? { ...friend, hasCheered: !friend.hasCheered } : friend
-      )
-    );
+  const [showAddPanel, setShowAddPanel] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [isSendingRequest, setIsSendingRequest] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+
+  async function refreshFriendData() {
+    const supabase = createClient();
+    const [friendResult, requestsResult] = await Promise.all([
+      loadFriends(supabase),
+      loadIncomingRequests(supabase),
+    ]);
+    setFriendData(friendResult);
+    setIncomingRequests(requestsResult);
   }
 
-  function handleAddFriend() {
-    setShowAddNotice(true);
-    setTimeout(() => setShowAddNotice(false), 2000);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const [streak, profile] = await Promise.all([
+          loadStreakInfo(supabase),
+          loadProfile(supabase),
+        ]);
+        if (cancelled) return;
+        setMyStreak(streak);
+        setFriendCode(profile?.friendCode ?? null);
+        await refreshFriendData();
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "불러오지 못했어요.");
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleCopyCode() {
+    if (!friendCode) return;
+    try {
+      await navigator.clipboard.writeText(friendCode);
+      setCopyNotice("복사했어요");
+    } catch {
+      setCopyNotice("복사에 실패했어요");
+    }
+    setTimeout(() => setCopyNotice(null), 1500);
+  }
+
+  async function handleSendRequest() {
+    if (!codeInput.trim()) return;
+
+    setIsSendingRequest(true);
+    setRequestError(null);
+    setRequestNotice(null);
+    try {
+      const supabase = createClient();
+      const foundId = await findUserIdByFriendCode(supabase, codeInput);
+      if (!foundId) {
+        setRequestError("코드를 다시 확인해주세요.");
+        return;
+      }
+      await sendFriendRequest(supabase, foundId);
+      setRequestNotice("친구 요청을 보냈어요!");
+      setCodeInput("");
+    } catch (error) {
+      setRequestError(error instanceof Error ? error.message : "요청을 보내지 못했어요.");
+    } finally {
+      setIsSendingRequest(false);
+    }
+  }
+
+  async function handleAccept(friendshipId: string) {
+    try {
+      const supabase = createClient();
+      await acceptFriendRequest(supabase, friendshipId);
+      await refreshFriendData();
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "수락하지 못했어요.");
+    }
+  }
+
+  async function handleReject(friendshipId: string) {
+    try {
+      const supabase = createClient();
+      await rejectFriendRequest(supabase, friendshipId);
+      setIncomingRequests((current) =>
+        current.filter((request) => request.friendshipId !== friendshipId)
+      );
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "거절하지 못했어요.");
+    }
+  }
+
+  async function handleCheer(friendId: string) {
+    try {
+      const supabase = createClient();
+      await sendCheer(supabase, friendId);
+      setFriendData((current) => {
+        if (!current) return current;
+        const friends = current.friends.map((friend) =>
+          friend.id === friendId ? { ...friend, hasCheered: true } : friend
+        );
+        const liveFocus =
+          current.liveFocus && current.liveFocus.friend.id === friendId
+            ? { ...current.liveFocus, friend: { ...current.liveFocus.friend, hasCheered: true } }
+            : current.liveFocus;
+        return { friends, liveFocus };
+      });
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "응원을 보내지 못했어요.");
+    }
   }
 
   return (
@@ -46,57 +166,136 @@ export default function FriendsPage() {
         </div>
         <button
           type="button"
-          onClick={handleAddFriend}
+          onClick={() => setShowAddPanel((current) => !current)}
           aria-label="친구 추가"
           className="text-sky-500"
         >
           <UserPlusIcon className="h-6 w-6" />
         </button>
       </div>
-      {showAddNotice && (
-        <p className="px-6 pt-2 text-right text-xs text-slate-400">
-          친구 추가 기능은 준비 중이에요
-        </p>
+
+      {showAddPanel && (
+        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4">
+          <div>
+            <p className="text-sm text-slate-400">내 친구 코드</p>
+            <div className="mt-1 flex items-center gap-2">
+              <span className="text-lg font-bold tracking-widest text-slate-900">
+                {friendCode ?? "..."}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500"
+              >
+                복사
+              </button>
+              {copyNotice && <span className="text-xs text-emerald-600">{copyNotice}</span>}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm text-slate-400">친구 코드로 추가하기</p>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                value={codeInput}
+                onChange={(event) => setCodeInput(event.target.value)}
+                placeholder="6자리 코드"
+                className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-sky-400"
+              />
+              <button
+                type="button"
+                onClick={handleSendRequest}
+                disabled={isSendingRequest || !codeInput.trim()}
+                className="rounded-xl bg-sky-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isSendingRequest ? "보내는 중..." : "요청 보내기"}
+              </button>
+            </div>
+            {requestError && <p className="mt-1 text-xs text-rose-600">{requestError}</p>}
+            {requestNotice && <p className="mt-1 text-xs text-emerald-600">{requestNotice}</p>}
+          </div>
+
+          {incomingRequests.length > 0 && (
+            <div>
+              <p className="text-sm text-slate-400">받은 친구 요청</p>
+              <div className="mt-1 flex flex-col gap-2">
+                {incomingRequests.map((request) => (
+                  <div
+                    key={request.friendshipId}
+                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
+                  >
+                    <span className="text-sm font-semibold text-slate-700">
+                      {request.requesterName}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAccept(request.friendshipId)}
+                        className="rounded-full bg-sky-500 px-3 py-1 text-xs font-bold text-white"
+                      >
+                        수락
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReject(request.friendshipId)}
+                        className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-500"
+                      >
+                        거절
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-4">
-          <div>
-            <p className="text-sm text-emerald-600">내 상태</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">
-              {MY_STREAK_DAYS}일 스트릭 · 오늘 완료
-            </p>
+        {loadError && (
+          <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {loadError}
           </div>
-          <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-600">
-            공유 중
-          </span>
-        </div>
+        )}
 
-        {liveFriend && (
+        {myStreak && (
+          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-4">
+            <div>
+              <p className="text-sm text-emerald-600">내 상태</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">
+                {myStreak.currentStreakDays}일 스트릭
+                {myStreak.last7Days.at(-1)?.active ? " · 오늘 완료" : ""}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-600">
+              공유 중
+            </span>
+          </div>
+        )}
+
+        {friendData?.liveFocus && (
           <div className="mt-4">
             <LiveFocusCard
-              friend={liveFriend}
-              detail={LIVE_FOCUS_DETAIL}
+              friend={friendData.liveFocus.friend}
+              detail={`${focusingMinutes(friendData.liveFocus.startedAt)}분째 집중 중 · 과목명 비공개`}
               onJoin={() => router.push("/focus")}
             />
           </div>
         )}
 
         <p className="mt-6 text-sm font-semibold text-slate-500">친구 목록</p>
+        {friendData === null && !loadError && (
+          <p className="mt-2 text-sm text-slate-400">불러오는 중...</p>
+        )}
+        {friendData && friendData.friends.length === 0 && (
+          <p className="mt-2 text-sm text-slate-400">
+            아직 친구가 없어요. 오른쪽 위 버튼으로 친구 코드를 공유해보세요.
+          </p>
+        )}
         <div className="mt-1 flex flex-col divide-y divide-slate-100">
-          {friends.map((friend) => (
-            <FriendRow key={friend.id} friend={friend} onToggleCheer={toggleCheer} />
+          {friendData?.friends.map((friend) => (
+            <FriendRow key={friend.id} friend={friend} onCheer={handleCheer} />
           ))}
-        </div>
-
-        <div className="mt-6 rounded-2xl bg-amber-50 p-4">
-          <p className="text-sm font-semibold text-amber-600">공동 목표</p>
-          <p className="mt-1 text-lg font-bold text-slate-900">
-            {SHARED_GOAL.title}
-          </p>
-          <p className="mt-1 text-sm text-amber-600">
-            {SHARED_GOAL.withNames} · {SHARED_GOAL.daysLeftLabel}
-          </p>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
-import type { Friend } from "@/components/features/friends/mockFriends";
+import type { Friend } from "@/lib/supabase/friends";
 
 export function LiveFocusCard({
   friend,
