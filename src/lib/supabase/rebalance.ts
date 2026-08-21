@@ -1,0 +1,127 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/types";
+import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
+import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { loadSemester } from "@/lib/supabase/semesters";
+import { todayDateOnly } from "@/lib/scheduling/format";
+
+type TypedClient = SupabaseClient<Database>;
+type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
+
+// 재배치 대상은 이미 확정된 개별 학습 블록이라 과목 평가 비율이 없으므로, quickTasks.ts와 같은 중간값을 쓴다.
+const DEFAULT_GRADE_WEIGHT = 50;
+const DUE_DAYS_AHEAD = 3;
+const DAILY_MAX_MINUTES = 180;
+
+function fallbackDueDate(): string {
+  const date = new Date(`${todayDateOnly()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + DUE_DAYS_AHEAD);
+  return date.toISOString().slice(0, 10);
+}
+
+export type RebalancePlacement = { placed: PlacedBlock[]; unplaced: boolean };
+
+// 미완료/충돌로 다시 배치해야 하는 블록 하나를 위해 "빈 시간 어디에 들어갈지"만 미리 계산한다 (DB에 쓰지 않음).
+// 재배치 대상 블록 자기 자신은 "이미 확정된 시간"에서 빼야 자기 자신과 겹친다고 오판하지 않는다.
+export async function previewRebalance(
+  supabase: TypedClient,
+  input: { blockId: string; remainingMinutes: number }
+): Promise<RebalancePlacement> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data: original, error: originalError } = await supabase
+    .from("schedule_blocks")
+    .select("title")
+    .eq("id", input.blockId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (originalError) {
+    throw new Error(originalError.message);
+  }
+  if (!original) {
+    throw new Error("원래 일정을 찾을 수 없어요.");
+  }
+
+  const semester = await loadSemester(supabase);
+  if (!semester) {
+    throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
+  }
+
+  const { data: existingBlocks, error: blocksError } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at")
+    .eq("user_id", user.id)
+    .neq("id", input.blockId);
+
+  if (blocksError) {
+    throw new Error(blocksError.message);
+  }
+
+  const remainingMinutes = Math.max(Math.round(input.remainingMinutes), 1);
+
+  const result = placeStudyBlocks({
+    semester,
+    fixedBlocks: (existingBlocks ?? []).map((block) => ({
+      startsAt: block.starts_at,
+      endsAt: block.ends_at,
+    })),
+    tasks: [
+      {
+        id: "rebalance-preview",
+        courseId: "",
+        courseName: original.title,
+        title: original.title,
+        dueDate: fallbackDueDate(),
+        gradeWeight: DEFAULT_GRADE_WEIGHT,
+        estimatedMinutes: remainingMinutes,
+      },
+    ],
+    dailyMaxMinutes: DAILY_MAX_MINUTES,
+  });
+
+  return { placed: result.placed, unplaced: result.unplaced.length > 0 };
+}
+
+// "확인하고 재배치"/"이대로 확정" 시: 새 블록들을 저장한다.
+// 원래 블록은 지우지 않고 그대로 둔다 (status='incomplete' 기록이 리포트에 남아있어야 하므로).
+export async function confirmRebalance(
+  supabase: TypedClient,
+  input: { originalBlockId: string; placed: PlacedBlock[] }
+): Promise<void> {
+  if (input.placed.length === 0) return;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data: original } = await supabase
+    .from("schedule_blocks")
+    .select("course_id")
+    .eq("id", input.originalBlockId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const inserts: ScheduleBlockInsert[] = input.placed.map((block) => ({
+    user_id: user.id,
+    course_id: original?.course_id ?? null,
+    title: block.title,
+    tone: "study",
+    starts_at: block.startsAt,
+    ends_at: block.endsAt,
+    is_ai_placed: true,
+    placement_reasons: block.reasons,
+  }));
+
+  await saveScheduleBlocks(supabase, inserts);
+}

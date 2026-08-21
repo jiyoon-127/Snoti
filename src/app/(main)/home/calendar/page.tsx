@@ -9,7 +9,7 @@ import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
-import { buildCurrentWeekMonToFri, todayDateOnly } from "@/lib/scheduling/format";
+import { buildCurrentWeekMonToFri, todayDateOnly, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
 type ViewMode = "day" | "week" | "month";
@@ -23,6 +23,27 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
 const REBALANCE_ROUTE = "/home/calendar/rebalance";
 const weekDays = buildCurrentWeekMonToFri();
 
+// 오늘 일정 중 실제로 시간이 겹치는 쌍을 찾는다. study 블록만 옮길 수 있으니(수업/개인 일정은 고정),
+// 겹치는 쌍 중 study 쪽이 있는 첫 번째 쌍만 처리한다 (3개 이상 겹치는 복잡한 경우는 이번 범위 밖).
+function findConflict(
+  blocks: UiScheduleBlock[]
+): { studyBlock: UiScheduleBlock; otherBlock: UiScheduleBlock } | null {
+  for (let i = 0; i < blocks.length; i++) {
+    for (let j = i + 1; j < blocks.length; j++) {
+      const a = blocks[i];
+      const b = blocks[j];
+      const overlaps =
+        new Date(a.startsAt).getTime() < new Date(b.endsAt).getTime() &&
+        new Date(b.startsAt).getTime() < new Date(a.endsAt).getTime();
+      if (!overlaps) continue;
+
+      if (a.tone === "study") return { studyBlock: a, otherBlock: b };
+      if (b.tone === "study") return { studyBlock: b, otherBlock: a };
+    }
+  }
+  return null;
+}
+
 export default function CalendarPage({
   searchParams,
 }: {
@@ -31,8 +52,7 @@ export default function CalendarPage({
   const router = useRouter();
   const { resolved } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
-  // TODO: 지금은 항상 고정 배너를 보여주고 resolved=1로만 숨긴다. 실제 충돌 감지 로직은 다음 라운드에서 교체 예정.
-  const [showConflict, setShowConflict] = useState(resolved !== "1");
+  const [dismissedConflict, setDismissedConflict] = useState(resolved === "1");
 
   const [dayItems, setDayItems] = useState<UiScheduleBlock[] | null>(null);
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
@@ -120,15 +140,21 @@ export default function CalendarPage({
           ) : (
             <div className="flex flex-col gap-4">
               <DayAgenda items={dayItems} />
-              {showConflict && (
-                <ConflictBanner
-                  newEventText="저녁 약속 18:00 — 20:00"
-                  conflictText="자료구조 과제 (16:00 — 18:00)"
-                  aiSuggestion="D-4까지 남은 빈 시간에 2회로 분할 가능"
-                  onCancel={() => setShowConflict(false)}
-                  onConfirm={() => router.push(REBALANCE_ROUTE)}
-                />
-              )}
+              {(() => {
+                const conflict = findConflict(dayItems);
+                if (!conflict || dismissedConflict) return null;
+                return (
+                  <ConflictBanner
+                    newEventText={`${conflict.otherBlock.title} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
+                    conflictText={`${conflict.studyBlock.title} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
+                    aiSuggestion="AI가 빈 시간에 다시 배치할 수 있어요"
+                    onCancel={() => setDismissedConflict(true)}
+                    onConfirm={() =>
+                      router.push(`${REBALANCE_ROUTE}?blockId=${conflict.studyBlock.id}`)
+                    }
+                  />
+                );
+              })()}
             </div>
           ))}
 

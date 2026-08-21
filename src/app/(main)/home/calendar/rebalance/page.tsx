@@ -1,29 +1,128 @@
 "use client";
 
-import { useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
+import {
+  toDateOnly,
+  toTimeRangeLabel,
+  toMinutes,
+  todayDateOnly,
+  weekdayLabel,
+} from "@/lib/scheduling/format";
+import { formatMinutesKorean } from "@/lib/duration";
 
 // `/home/calendar/rebalance` — 일정 재배치 (ui_designs/18_rebalance.png)
-const TASK_LABEL = "자료구조 과제";
-const DAYS_LEFT = 4;
 const CALENDAR_ROUTE = "/home/calendar";
 const RESOLVED_CALENDAR_ROUTE = "/home/calendar?resolved=1";
-const REGENERATE_DELAY_MS = 900;
 
-const NEW_SESSIONS = [
-  { dateLabel: "5/14 목", relativeLabel: "내일", title: "자료구조 과제 1차 · 1h", timeRangeLabel: "16:00 — 17:00" },
-  { dateLabel: "5/15 금", relativeLabel: "모레", title: "자료구조 과제 2차 · 1h", timeRangeLabel: "15:00 — 16:00" },
-];
+function relativeDayLabel(iso: string): string {
+  const dateOnly = toDateOnly(iso);
+  const today = todayDateOnly();
+  if (dateOnly === today) return "오늘";
+  const diffDays = Math.round(
+    (new Date(`${dateOnly}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) /
+      (24 * 60 * 60 * 1000)
+  );
+  if (diffDays === 1) return "내일";
+  if (diffDays === 2) return "모레";
+  return `${weekdayLabel(iso)}요일`;
+}
 
-export default function CalendarRebalancePage() {
+export default function CalendarRebalancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ blockId?: string }>;
+}) {
   const router = useRouter();
-  const [isRegenerating, setIsRegenerating] = useState(false);
+  const { blockId } = use(searchParams);
+
+  const [original, setOriginal] = useState<UiScheduleBlock | null>(null);
+  const [placement, setPlacement] = useState<RebalancePlacement | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isPlacing, setIsPlacing] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+
+  async function runPreview(currentBlockId: string, remainingMinutes: number) {
+    setIsPlacing(true);
+    setLoadError(null);
+    try {
+      const supabase = createClient();
+      const result = await previewRebalance(supabase, {
+        blockId: currentBlockId,
+        remainingMinutes,
+      });
+      setPlacement(result);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "재배치안을 계산하지 못했어요."
+      );
+    } finally {
+      setIsPlacing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!blockId) return;
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const block = await loadScheduleBlockById(supabase, blockId!);
+        if (cancelled) return;
+        if (!block) {
+          setLoadError("원래 일정을 찾을 수 없어요.");
+          return;
+        }
+        setOriginal(block);
+        await runPreview(blockId!, toMinutes(block.startsAt, block.endsAt));
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "불러오지 못했어요.");
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [blockId]);
 
   function handleRegenerate() {
-    setIsRegenerating(true);
-    setTimeout(() => setIsRegenerating(false), REGENERATE_DELAY_MS);
+    if (!blockId || !original) return;
+    runPreview(blockId, toMinutes(original.startsAt, original.endsAt));
   }
+
+  async function handleConfirm() {
+    if (!blockId || !placement || placement.placed.length === 0) {
+      router.push(CALENDAR_ROUTE);
+      return;
+    }
+
+    setIsConfirming(true);
+    setConfirmError(null);
+    try {
+      const supabase = createClient();
+      await confirmRebalance(supabase, {
+        originalBlockId: blockId,
+        placed: placement.placed,
+      });
+      router.push(RESOLVED_CALENDAR_ROUTE);
+    } catch (error) {
+      setConfirmError(
+        error instanceof Error ? error.message : "저장하지 못했어요."
+      );
+      setIsConfirming(false);
+    }
+  }
+
+  const remainingMinutes = original ? toMinutes(original.startsAt, original.endsAt) : null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -39,87 +138,120 @@ export default function CalendarRebalancePage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">일정 재배치</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            {TASK_LABEL} · D-{DAYS_LEFT}
+            {original ? original.title : "불러오는 중..."}
           </p>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <p className="text-sm font-semibold text-slate-500">기존 일정</p>
-        <div className="mt-2 rounded-2xl border border-dashed border-slate-200 p-4">
-          <div className="flex items-center gap-4">
-            <span className="w-14 shrink-0 text-sm text-slate-300">
-              오늘
-              <br />
-              16:00
-            </span>
-            <div>
-              <p className="text-base text-slate-400 line-through">
-                {TASK_LABEL} · 2시간
-              </p>
-              <p className="text-sm font-semibold text-rose-400">
-                저녁 약속과 충돌
-              </p>
-            </div>
+        {loadError && (
+          <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            {loadError}
           </div>
-        </div>
+        )}
 
-        <div className="my-3 flex justify-center text-sky-400">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-50">
-            <ArrowDownIcon className="h-4 w-4" />
-          </span>
-        </div>
-
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
-          <SparkleIcon className="h-4 w-4" />
-          AI 재배치안
-        </p>
-        <div className="mt-2 flex flex-col gap-2">
-          {NEW_SESSIONS.map((session) => (
-            <div
-              key={session.dateLabel}
-              className="flex items-center gap-4 rounded-2xl bg-sky-50 p-4"
-            >
-              <span className="w-14 shrink-0 text-center">
-                <span className="block text-sm font-bold text-sky-600">
-                  {session.dateLabel}
+        {original && (
+          <>
+            <p className="text-sm font-semibold text-slate-500">기존 일정</p>
+            <div className="mt-2 rounded-2xl border border-dashed border-slate-200 p-4">
+              <div className="flex items-center gap-4">
+                <span className="w-14 shrink-0 text-sm text-slate-300">
+                  {relativeDayLabel(original.startsAt)}
+                  <br />
+                  {toTimeRangeLabel(original.startsAt, original.endsAt).split(" — ")[0]}
                 </span>
-                <span className="block text-xs text-slate-400">
-                  {session.relativeLabel}
-                </span>
-              </span>
-              <div>
-                <p className="text-base font-bold text-slate-900">
-                  {session.title}
-                </p>
-                <p className="text-sm text-slate-500">{session.timeRangeLabel}</p>
+                <div>
+                  <p className="text-base text-slate-400 line-through">
+                    {original.title} · {formatMinutesKorean(remainingMinutes ?? 0)}
+                  </p>
+                  <p className="text-sm font-semibold text-rose-400">
+                    다른 일정과 충돌
+                  </p>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
 
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          <CheckIcon className="h-4 w-4 shrink-0" />
-          마감일까지 {DAYS_LEFT}일 남음. 빈 시간 활용
-        </div>
+            <div className="my-3 flex justify-center text-sky-400">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-50">
+                <ArrowDownIcon className="h-4 w-4" />
+              </span>
+            </div>
+
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+              <SparkleIcon className="h-4 w-4" />
+              AI 재배치안
+            </p>
+
+            {isPlacing && (
+              <p className="mt-2 text-sm text-slate-400">계산 중...</p>
+            )}
+
+            {!isPlacing && placement && placement.placed.length === 0 && (
+              <p className="mt-2 text-sm text-slate-500">
+                지금은 넣을 수 있는 빈 시간을 찾지 못했어요.
+              </p>
+            )}
+
+            {!isPlacing && placement && placement.placed.length > 0 && (
+              <div className="mt-2 flex flex-col gap-2">
+                {placement.placed.map((session, index) => (
+                  <div
+                    key={`${session.startsAt}-${index}`}
+                    className="flex items-center gap-4 rounded-2xl bg-sky-50 p-4"
+                  >
+                    <span className="w-14 shrink-0 text-center">
+                      <span className="block text-sm font-bold text-sky-600">
+                        {toDateOnly(session.startsAt).slice(5).replace("-", "/")}
+                      </span>
+                      <span className="block text-xs text-slate-400">
+                        {relativeDayLabel(session.startsAt)}
+                      </span>
+                    </span>
+                    <div>
+                      <p className="text-base font-bold text-slate-900">
+                        {session.title}
+                        {placement.placed.length > 1 ? ` · ${index + 1}차` : ""}
+                      </p>
+                      <p className="text-sm text-slate-500">
+                        {toTimeRangeLabel(session.startsAt, session.endsAt)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              <CheckIcon className="h-4 w-4 shrink-0" />
+              빈 시간을 찾아서 배치했어요
+            </div>
+
+            {confirmError && (
+              <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+                {confirmError}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 px-6 pb-8 pt-4">
         <button
           type="button"
-          onClick={() => router.push(RESOLVED_CALENDAR_ROUTE)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          onClick={handleConfirm}
+          disabled={isConfirming || isPlacing}
+          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
-          이대로 확정
+          {isConfirming ? "저장 중..." : "이대로 확정"}
         </button>
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={handleRegenerate}
-            disabled={isRegenerating}
+            disabled={isPlacing || isConfirming}
             className="flex-1 rounded-2xl bg-slate-100 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
           >
-            {isRegenerating ? "재배치 중..." : "다시 배치"}
+            {isPlacing ? "재배치 중..." : "다시 배치"}
           </button>
           <button
             type="button"

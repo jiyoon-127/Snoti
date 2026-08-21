@@ -116,9 +116,19 @@ export async function loadScheduleBlocks(
   supabase: TypedClient,
   range: { from: string; to: string }
 ): Promise<UiScheduleBlock[]> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  // RLS가 이미 "내 것만" 걸러주지만, 실수로 정책이 바뀌어도 안전하도록 명시적으로도 걸러둔다.
   const { data, error } = await supabase
     .from("schedule_blocks")
     .select(SCHEDULE_BLOCK_WITH_COURSE_SELECT)
+    .eq("user_id", user.id)
     .gte("starts_at", toKstIso(range.from, "00:00"))
     .lte("starts_at", toKstIso(range.to, "23:59"))
     .order("starts_at", { ascending: true });
@@ -135,10 +145,19 @@ export async function loadScheduleBlockById(
   supabase: TypedClient,
   id: string
 ): Promise<UiScheduleBlock | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
   const { data, error } = await supabase
     .from("schedule_blocks")
     .select(SCHEDULE_BLOCK_WITH_COURSE_SELECT)
     .eq("id", id)
+    .eq("user_id", user.id)
     .maybeSingle();
 
   if (error) {

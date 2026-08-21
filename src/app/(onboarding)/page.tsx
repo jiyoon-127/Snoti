@@ -18,13 +18,14 @@ export default function IntroPage() {
   const [slideIndex, setSlideIndex] = useState(0);
 
   function goToNext() {
-    setSlideIndex((current) => {
-      if (current >= SLIDES.length - 1) {
-        router.replace(NEXT_ROUTE);
-        return current;
-      }
-      return current + 1;
-    });
+    // 라우터 이동(router.replace)은 setState 업데이터 함수 안에서 호출하면 안 된다 —
+    // React가 이걸 "다른 컴포넌트(Router)를 렌더링 도중에 업데이트했다"고 보고 에러를 낸다.
+    // 그래서 이동 여부 판단과 실제 setSlideIndex 호출을 분리한다.
+    if (slideIndex >= SLIDES.length - 1) {
+      router.replace(NEXT_ROUTE);
+      return;
+    }
+    setSlideIndex((current) => current + 1);
   }
 
   useEffect(() => {

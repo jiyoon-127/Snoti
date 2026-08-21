@@ -109,6 +109,7 @@ export default function FocusPage({
       await markScheduleBlockIncomplete(supabase, blockId, totalElapsedMinutes);
 
       const query = new URLSearchParams({
+        blockId,
         block: blockLabel,
         estimated: String(estimatedMinutes),
         actual: String(totalElapsedMinutes),

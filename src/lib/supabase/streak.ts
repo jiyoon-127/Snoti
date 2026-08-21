@@ -28,12 +28,21 @@ export type StreakInfo = {
 //  -> 오늘(5/14) 활동 안 함, 어제(5/13) 활동함 -> 5/13부터 거꾸로: 5/13(o), 5/12(x) -> 스트릭 1
 //  (5/12에 한 번 끊겼기 때문에 5/10~5/11의 기록은 지금 스트릭에 포함되지 않음)
 export async function loadStreakInfo(supabase: TypedClient): Promise<StreakInfo> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
   const today = todayDateOnly();
   const rangeStart = addDaysIso(today, -LOOKBACK_DAYS);
 
   const { data, error } = await supabase
     .from("streak_activity")
     .select("activity_date")
+    .eq("user_id", user.id)
     .gte("activity_date", rangeStart)
     .lte("activity_date", today);
 
@@ -114,9 +123,18 @@ export async function loadStreakRecord(
   supabase: TypedClient,
   semester: { startDate: string; endDate: string }
 ): Promise<StreakRecordData> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
   const { data, error } = await supabase
     .from("streak_activity")
     .select("activity_date")
+    .eq("user_id", user.id)
     .gte("activity_date", semester.startDate)
     .lte("activity_date", semester.endDate)
     .order("activity_date", { ascending: true });
