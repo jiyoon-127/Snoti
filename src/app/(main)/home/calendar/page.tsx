@@ -105,7 +105,7 @@ export default function CalendarPage({
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">캘린더</h1>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
         <div className="mt-4 flex gap-2">
           {VIEW_OPTIONS.map((option) => {
             const selected = option.key === view;
@@ -116,8 +116,8 @@ export default function CalendarPage({
                 onClick={() => setView(option.key)}
                 className={
                   selected
-                    ? "flex-1 rounded-full bg-sky-100 py-2.5 text-sm font-bold text-sky-700"
-                    : "flex-1 rounded-full border border-slate-200 py-2.5 text-sm font-semibold text-slate-500"
+                    ? "flex-1 rounded-full bg-sky-100 dark:bg-sky-500/15 py-2.5 text-sm font-bold text-sky-700 dark:text-sky-300"
+                    : "flex-1 rounded-full border border-slate-200 dark:border-slate-700 py-2.5 text-sm font-semibold text-slate-500 dark:text-slate-400"
                 }
               >
                 {option.label}
@@ -129,14 +129,14 @@ export default function CalendarPage({
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {view === "day" &&
           (dayItems === null ? (
-            <p className="text-sm text-slate-400">불러오는 중...</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           ) : (
             <div className="flex flex-col gap-4">
               <DayAgenda items={dayItems} />
@@ -160,14 +160,14 @@ export default function CalendarPage({
 
         {view === "week" &&
           (weekBlocks === null ? (
-            <p className="text-sm text-slate-400">불러오는 중...</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           ) : (
             <WeekGrid weekDays={weekDays} blocks={weekBlocks} onSelectBlock={handleSelectBlock} />
           ))}
 
         {view === "month" &&
           (monthWeeks === null ? (
-            <p className="text-sm text-slate-400">불러오는 중...</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           ) : (
             <MonthCalendar
               monthLabel={monthLabel}

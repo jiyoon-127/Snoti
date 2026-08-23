@@ -53,7 +53,7 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex items-center justify-around border-t border-slate-100 bg-white px-2 py-2">
+    <nav className="flex items-center justify-around border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-2">
       {TABS.map((tab) => {
         const active = tab.isActive(pathname);
         const Icon = tab.icon;
@@ -62,7 +62,7 @@ export function BottomNav() {
             key={tab.key}
             href={tab.href}
             className={`flex flex-col items-center gap-1 px-4 py-1.5 ${
-              active ? "text-sky-500" : "text-slate-400"
+              active ? "text-sky-500 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"
             }`}
           >
             <Icon className="h-6 w-6" />

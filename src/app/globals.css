@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* 클래스 기반 다크모드 — <html class="dark">가 있을 때 dark: 유틸리티가 적용된다.
+   (기본값은 브라우저 시스템 설정을 따르지만, 설정 화면에서 사용자가 직접 라이트/다크로 고정할 수도 있다) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -12,11 +16,9 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.dark {
+  --background: #020617;
+  --foreground: #f1f5f9;
 }
 
 body {

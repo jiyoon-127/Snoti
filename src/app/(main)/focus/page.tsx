@@ -141,14 +141,14 @@ export default function FocusPage({
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">집중 모드</h1>
-          <p className="mt-1 text-sm text-slate-500">{blockLabel}</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
         </div>
         <span
           className={
             phase === "overtime"
-              ? "shrink-0 rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-600"
-              : "shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-600"
+              ? "shrink-0 rounded-full bg-rose-100 dark:bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-600 dark:text-rose-400"
+              : "shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400"
           }
         >
           {phase === "overtime" ? "시간 초과" : "스트릭 유지 중"}
@@ -167,14 +167,14 @@ export default function FocusPage({
           >
             {phase === "active" ? (
               <div className="text-center">
-                <p className="text-4xl font-bold text-slate-900">
+                <p className="text-4xl font-bold text-slate-900 dark:text-slate-50">
                   {formatMMSS(remainingSeconds)}
                 </p>
-                <p className="mt-1 text-sm text-slate-400">남은 집중 시간</p>
+                <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">남은 집중 시간</p>
               </div>
             ) : (
               <div className="text-center">
-                <p className="text-4xl font-bold text-rose-600">
+                <p className="text-4xl font-bold text-rose-600 dark:text-rose-400">
                   {formatMinutesEnglish(totalElapsedMinutes)}
                 </p>
                 <p className="mt-1 text-sm text-rose-400">
@@ -188,18 +188,18 @@ export default function FocusPage({
         {phase === "active" ? (
           <div className="mt-8 flex flex-col gap-4">
             <div>
-              <p className="text-lg font-bold text-slate-900">{taskTitle}</p>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
+              <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
                 AI가 {formatMinutesKorean(estimatedMinutes)}을 추천했어요
               </p>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl border border-slate-100 p-4">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
               <div>
-                <p className="text-base font-semibold text-slate-900">
+                <p className="text-base font-semibold text-slate-900 dark:text-slate-50">
                   방해금지 모드
                 </p>
-                <p className="text-sm text-slate-400">허용: LMS · 계산기</p>
+                <p className="text-sm text-slate-400 dark:text-slate-500">허용: LMS · 계산기</p>
               </div>
               <ToggleSwitch
                 checked={doNotDisturb}
@@ -215,7 +215,7 @@ export default function FocusPage({
               <StatTile label="실제" value={formatMinutesEnglish(totalElapsedMinutes)} />
               <StatTile label="상태" value="미완료" />
             </div>
-            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
               예상 시간이 끝났지만 진행 중이에요. 어떻게 마무리할까요?
             </div>
@@ -223,7 +223,7 @@ export default function FocusPage({
         )}
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
@@ -236,7 +236,7 @@ export default function FocusPage({
               type="button"
               onClick={() => setIsPaused((paused) => !paused)}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isPaused ? "재개" : "일시정지"}
             </button>
@@ -255,7 +255,7 @@ export default function FocusPage({
               type="button"
               onClick={handleExtend}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               15분 더
             </button>

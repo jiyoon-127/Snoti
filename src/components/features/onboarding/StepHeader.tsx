@@ -9,13 +9,13 @@ export function StepHeader({
 }) {
   return (
     <div className="px-6 pt-6">
-      <p className="text-xs font-bold tracking-wide text-sky-500">
+      <p className="text-xs font-bold tracking-wide text-sky-500 dark:text-sky-400">
         {eyebrow}
       </p>
-      <h1 className="mt-2 whitespace-pre-line text-3xl font-bold leading-tight text-slate-900">
+      <h1 className="mt-2 whitespace-pre-line text-3xl font-bold leading-tight text-slate-900 dark:text-slate-50">
         {title}
       </h1>
-      {subtitle && <p className="mt-2 text-sm text-slate-500">{subtitle}</p>}
+      {subtitle && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
     </div>
   );
 }

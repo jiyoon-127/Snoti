@@ -5,7 +5,7 @@ export function Step08Rebuild() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500">기존 계획</p>
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">기존 계획</p>
         <BlockGrid
           rows={[
             ["study", "studyLight", "study", "muted", "study"],
@@ -19,7 +19,7 @@ export function Step08Rebuild() {
       <FlowArrow sparkles="single" label="AI 자동 재배치" />
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500">재배치 후</p>
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">재배치 후</p>
         <BlockGrid
           rows={[
             ["study", "newAppointment", "study", "studyLight", "study"],

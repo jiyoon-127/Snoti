@@ -11,9 +11,9 @@ import type { ComponentType, SVGProps } from "react";
 type Tone = "sky" | "emerald" | "amber";
 
 const TONE_STYLES: Record<Tone, { bg: string; text: string }> = {
-  sky: { bg: "bg-sky-50", text: "text-sky-500" },
-  emerald: { bg: "bg-emerald-50", text: "text-emerald-500" },
-  amber: { bg: "bg-amber-50", text: "text-amber-500" },
+  sky: { bg: "bg-sky-50 dark:bg-sky-500/10", text: "text-sky-500 dark:text-sky-400" },
+  emerald: { bg: "bg-emerald-50 dark:bg-emerald-500/10", text: "text-emerald-500 dark:text-emerald-400" },
+  amber: { bg: "bg-amber-50 dark:bg-amber-500/10", text: "text-amber-500" },
 };
 
 const STEPS: {
@@ -35,8 +35,8 @@ const STEPS: {
 export function IntroSlide2() {
   return (
     <div className="flex flex-1 flex-col overflow-y-auto px-6 pt-6">
-      <p className="text-sm font-semibold text-sky-500">Snoti의 작동 방식</p>
-      <h1 className="mt-1 text-3xl font-bold leading-tight text-slate-900">
+      <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">Snoti의 작동 방식</p>
+      <h1 className="mt-1 text-3xl font-bold leading-tight text-slate-900 dark:text-slate-50">
         한 학기를 다시 잇는
         <br />
         6단계
@@ -55,22 +55,22 @@ export function IntroSlide2() {
                   <Icon className="h-5 w-5" />
                 </span>
                 {index < STEPS.length - 1 && (
-                  <span className="w-px flex-1 bg-slate-100" />
+                  <span className="w-px flex-1 bg-slate-100 dark:bg-slate-800" />
                 )}
               </div>
               <div className={index < STEPS.length - 1 ? "pb-6" : "pb-2"}>
                 <p className={`text-xs font-bold ${style.text}`}>
                   {step.number}
                 </p>
-                <p className="text-lg font-bold text-slate-900">{step.title}</p>
-                <p className="text-sm text-slate-400">{step.subtitle}</p>
+                <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{step.title}</p>
+                <p className="text-sm text-slate-400 dark:text-slate-500">{step.subtitle}</p>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mb-6 mt-2 rounded-full bg-sky-50 px-5 py-4 text-center text-sm text-slate-700">
+      <div className="mb-6 mt-2 rounded-full bg-sky-50 dark:bg-sky-500/10 px-5 py-4 text-center text-sm text-slate-700 dark:text-slate-200">
         계획을 만드는 것보다 <span className="font-bold">이어가는 것</span>이
         중요해요
       </div>

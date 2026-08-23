@@ -1,10 +1,10 @@
 const CELL_COLOR: Record<string, string> = {
-  muted: "bg-slate-100",
-  class: "bg-amber-200",
-  appointment: "bg-violet-200",
+  muted: "bg-slate-100 dark:bg-slate-800",
+  class: "bg-amber-200 dark:bg-amber-500/20",
+  appointment: "bg-violet-200 dark:bg-violet-500/20",
   newAppointment: "bg-violet-400",
   study: "bg-sky-400",
-  studyLight: "bg-sky-200",
+  studyLight: "bg-sky-200 dark:bg-sky-500/20",
 };
 
 export type BlockCell = keyof typeof CELL_COLOR;
@@ -19,7 +19,7 @@ export function BlockGrid({
   badgeCell?: [row: number, col: number];
 }) {
   return (
-    <div className="relative flex flex-col gap-1.5 rounded-2xl bg-slate-50 p-3">
+    <div className="relative flex flex-col gap-1.5 rounded-2xl bg-slate-50 dark:bg-slate-800 p-3">
       {badgeCell && (
         <span className="absolute -top-2 right-3 z-10 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">
           충돌!
@@ -34,7 +34,7 @@ export function BlockGrid({
               <span
                 key={colIndex}
                 className={`h-6 flex-1 rounded-md ${CELL_COLOR[cell]} ${
-                  isHighlighted ? "ring-2 ring-rose-300 ring-offset-1" : ""
+                  isHighlighted ? "ring-2 ring-rose-300 dark:ring-rose-500/50 ring-offset-1" : ""
                 }`}
               />
             );
@@ -55,7 +55,7 @@ export function BlockLegend({
       {items.map((item) => (
         <span
           key={item.label}
-          className="flex items-center gap-1.5 text-xs text-slate-500"
+          className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
         >
           <span className={`h-2.5 w-2.5 rounded-full ${CELL_COLOR[item.color]}`} />
           {item.label}

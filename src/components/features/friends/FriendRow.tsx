@@ -13,8 +13,8 @@ export function FriendRow({
     <div className="flex items-center gap-3 py-3">
       <FriendAvatar initials={friend.initials} colorClass={friend.avatarColor} />
       <div className="flex-1">
-        <p className="text-base font-bold text-slate-900">{friend.name}</p>
-        <p className="flex items-center gap-1 text-sm text-slate-400">
+        <p className="text-base font-bold text-slate-900 dark:text-slate-50">{friend.name}</p>
+        <p className="flex items-center gap-1 text-sm text-slate-400 dark:text-slate-500">
           <FlameIcon className="h-3.5 w-3.5 text-orange-400" />
           {friend.streakDays}일 · {friend.status}
         </p>
@@ -28,7 +28,7 @@ export function FriendRow({
         <button
           type="button"
           onClick={() => onCheer(friend.id)}
-          className="rounded-full bg-sky-50 px-3 py-1.5 text-sm font-bold text-sky-600"
+          className="rounded-full bg-sky-50 dark:bg-sky-500/10 px-3 py-1.5 text-sm font-bold text-sky-600 dark:text-sky-400"
         >
           응원
         </button>

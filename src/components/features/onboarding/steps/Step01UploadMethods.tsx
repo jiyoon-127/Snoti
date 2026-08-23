@@ -19,7 +19,7 @@ export function Step01UploadMethods() {
         title="화면 캡처"
         subtitle="학교 웹사이트 캡처"
       />
-      <p className="pt-2 text-center text-sm text-slate-400">
+      <p className="pt-2 text-center text-sm text-slate-400 dark:text-slate-500">
         여러 형식 동시 업로드 OK
       </p>
     </div>

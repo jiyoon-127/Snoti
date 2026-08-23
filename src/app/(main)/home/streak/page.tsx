@@ -65,7 +65,7 @@ export default function StreakDetailPage() {
   if (loadError) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <p className="text-sm text-rose-600">{loadError}</p>
+        <p className="text-sm text-rose-600 dark:text-rose-400">{loadError}</p>
       </div>
     );
   }
@@ -91,17 +91,17 @@ export default function StreakDetailPage() {
         <span className="flex h-24 w-24 items-center justify-center rounded-full bg-emerald-400 text-white">
           <FlameIcon className="h-11 w-11" />
         </span>
-        <p className="mt-4 text-base text-emerald-700">연속 학습</p>
-        <p className="mt-1 text-6xl font-bold text-slate-900">
+        <p className="mt-4 text-base text-emerald-700 dark:text-emerald-300">연속 학습</p>
+        <p className="mt-1 text-6xl font-bold text-slate-900 dark:text-slate-50">
           {streak.currentStreakDays}
-          <span className="text-3xl text-emerald-600">일</span>
+          <span className="text-3xl text-emerald-600 dark:text-emerald-400">일</span>
         </p>
         {todayActive ? (
-          <p className="mt-2 text-sm text-emerald-700">
+          <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
             +1일 — 어제({yesterdayStreakDays}일)보다 1일 더
           </p>
         ) : (
-          <p className="mt-2 text-sm text-emerald-700">
+          <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
             오늘 학습을 완료하면 {streak.currentStreakDays + 1}일이 돼요
           </p>
         )}
@@ -116,7 +116,7 @@ export default function StreakDetailPage() {
           />
         </div>
 
-        <div className="mt-4 w-full rounded-2xl bg-sky-50 px-4 py-3 text-left text-sm text-slate-700">
+        <div className="mt-4 w-full rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-left text-sm text-slate-700 dark:text-slate-200">
           <span className="mr-1 inline-flex align-middle text-sky-400">
             <SparkleIcon className="h-4 w-4" />
           </span>
@@ -127,13 +127,13 @@ export default function StreakDetailPage() {
         <button
           type="button"
           onClick={() => router.push(STREAK_RECORD_ROUTE)}
-          className="mt-4 text-sm font-semibold text-emerald-700"
+          className="mt-4 text-sm font-semibold text-emerald-700 dark:text-emerald-300"
         >
           전체 기록 보기 →
         </button>
 
         {shareNotice && (
-          <p className="mt-3 text-xs text-slate-400">{shareNotice}</p>
+          <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">{shareNotice}</p>
         )}
       </div>
 
@@ -141,7 +141,7 @@ export default function StreakDetailPage() {
         <button
           type="button"
           onClick={handleShare}
-          className="rounded-2xl bg-white/70 px-6 py-4 text-base font-bold text-slate-600"
+          className="rounded-2xl bg-white dark:bg-slate-900/70 px-6 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
         >
           친구에게 공유
         </button>

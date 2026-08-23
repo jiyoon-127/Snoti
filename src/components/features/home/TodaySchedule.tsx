@@ -32,15 +32,15 @@ export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500">오늘의 시간</p>
-        <p className="px-1 text-sm text-slate-400">오늘은 등록된 일정이 없어요</p>
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
+        <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-slate-500">오늘의 시간</p>
+      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
       {items.map((item) => {
         const style = TONE_CARD_STYLES[item.tone];
         const href = item.tone === "study" ? focusHref(item) : undefined;
@@ -50,10 +50,10 @@ export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
               {formatTimeKst(item.startsAt)}
             </span>
             <span className="flex flex-col">
-              <span className="text-base font-bold text-slate-900">
+              <span className="text-base font-bold text-slate-900 dark:text-slate-50">
                 {item.title}
               </span>
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-slate-500 dark:text-slate-400">
                 {TONE_SUBTITLES[item.tone]}
               </span>
             </span>

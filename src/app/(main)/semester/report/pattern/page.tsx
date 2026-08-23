@@ -32,21 +32,21 @@ export default function StudyPatternPage() {
           type="button"
           onClick={() => router.push(REPORT_ROUTE)}
           aria-label="뒤로"
-          className="text-slate-400"
+          className="text-slate-400 dark:text-slate-500"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">학습 패턴 분석</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">학습 패턴 분석</h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {USER_NAME} 님의 한 학기 데이터
           </p>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <p className="text-sm font-semibold text-slate-500">시간대별 집중도</p>
-        <div className="mt-2 rounded-2xl bg-slate-50 p-4">
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 집중도</p>
+        <div className="mt-2 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
           <div
             className="flex items-end gap-2"
             style={{ height: CHART_HEIGHT_PX }}
@@ -55,7 +55,7 @@ export default function StudyPatternPage() {
               <div key={hour.label} className="flex flex-1 flex-col items-center">
                 <div
                   className={
-                    hour.highlight ? "w-full rounded-md bg-sky-400" : "w-full rounded-md bg-sky-100"
+                    hour.highlight ? "w-full rounded-md bg-sky-400" : "w-full rounded-md bg-sky-100 dark:bg-sky-500/15"
                   }
                   style={{ height: `${(hour.value / 100) * CHART_HEIGHT_PX}px` }}
                 />
@@ -68,8 +68,8 @@ export default function StudyPatternPage() {
                 key={hour.label}
                 className={
                   hour.highlight
-                    ? "flex-1 text-center text-xs font-bold text-sky-600"
-                    : "flex-1 text-center text-xs text-slate-400"
+                    ? "flex-1 text-center text-xs font-bold text-sky-600 dark:text-sky-400"
+                    : "flex-1 text-center text-xs text-slate-400 dark:text-slate-500"
                 }
               >
                 {hour.label}
@@ -78,20 +78,20 @@ export default function StudyPatternPage() {
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-sky-50 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+        <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
             AI 인사이트
           </p>
-          <p className="mt-1.5 text-lg font-bold text-slate-900">
+          <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-slate-50">
             가장 집중이 잘 된 시간대 · 오후 2시 — 5시
           </p>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             완료율 92% · 평균 집중 1h 15m
           </p>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+        <div className="mt-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
           💡 다음 학기 <span className="font-bold">어려운 과목을 오후</span>에
           우선 배치
         </div>

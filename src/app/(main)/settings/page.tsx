@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ChevronLeftIcon, LogOutIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile, updateDisplayName } from "@/lib/supabase/profile";
@@ -135,26 +136,27 @@ export default function SettingsPage() {
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
           aria-label="뒤로"
-          className="text-slate-400"
+          className="text-slate-400 dark:text-slate-500"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900">설정</h1>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">설정</h1>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {!account && !loadError && (
-          <p className="text-sm text-slate-400">불러오는 중...</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {account && displayName !== null && (
           <div className="flex flex-col gap-4">
+            <ThemeToggle />
             <EditableField
               label="표시 이름"
               value={displayName}
@@ -163,9 +165,9 @@ export default function SettingsPage() {
 
             {account.isAnonymous ? (
               <>
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-sm font-semibold text-slate-600">게스트로 사용 중</p>
-                  <p className="mt-1 text-sm text-slate-500">
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">게스트로 사용 중</p>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                     지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
                     지금까지 등록한 과목·일정·스트릭 기록을 그대로 이어서 쓸 수 있어요.
                   </p>
@@ -177,21 +179,21 @@ export default function SettingsPage() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="이메일"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
                   />
                   <input
                     type="password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder={`비밀번호 (${MIN_PASSWORD_LENGTH}자 이상)`}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
                   />
 
                   {createError && (
-                    <p className="text-sm text-rose-600">{createError}</p>
+                    <p className="text-sm text-rose-600 dark:text-rose-400">{createError}</p>
                   )}
                   {createNotice && (
-                    <p className="text-sm text-emerald-600">{createNotice}</p>
+                    <p className="text-sm text-emerald-600 dark:text-emerald-400">{createNotice}</p>
                   )}
 
                   <button
@@ -206,19 +208,19 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => router.push(LOGIN_ROUTE)}
-                  className="text-sm font-semibold text-sky-600"
+                  className="text-sm font-semibold text-sky-600 dark:text-sky-400"
                 >
                   이미 계정이 있으신가요? 로그인
                 </button>
               </>
             ) : (
               <>
-                <div className="rounded-2xl bg-slate-50 p-4">
-                  <p className="text-sm text-slate-400">이메일</p>
-                  <p className="mt-1 text-base font-bold text-slate-900">{account.email}</p>
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                  <p className="text-sm text-slate-400 dark:text-slate-500">이메일</p>
+                  <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{account.email}</p>
                 </div>
 
-                <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
                   로그아웃하면 다음 방문 때 새 게스트 계정으로 자동 로그인돼요. 이 계정으로
                   다시 들어오려면 로그인 화면에서 이메일/비밀번호를 입력해야 해요.
                 </div>
@@ -227,7 +229,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={handleLogout}
                   disabled={isLoggingOut}
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 py-4 text-base font-bold text-slate-600 disabled:opacity-60"
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
                 >
                   <LogOutIcon className="h-4 w-4" />
                   {isLoggingOut ? "로그아웃 중..." : "로그아웃"}

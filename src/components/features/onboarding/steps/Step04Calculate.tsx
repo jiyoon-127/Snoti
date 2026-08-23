@@ -35,9 +35,9 @@ export function Step04Calculate() {
 
       <FlowArrow sparkles="single" />
 
-      <div className="rounded-2xl bg-sky-50 p-5 text-center">
-        <p className="text-xs font-bold text-sky-500">결과</p>
-        <p className="mt-1 text-base font-bold text-slate-900">
+      <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5 text-center">
+        <p className="text-xs font-bold text-sky-500 dark:text-sky-400">결과</p>
+        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
           시험 전까지 필요한
           <br />
           학습량 자동 산출
@@ -46,8 +46,8 @@ export function Step04Calculate() {
           <span className="h-2 w-8 rounded-full bg-sky-400" />
           <span className="h-2 w-8 rounded-full bg-sky-400" />
           <span className="h-2 w-8 rounded-full bg-sky-400" />
-          <span className="h-2 w-8 rounded-full bg-sky-200" />
-          <span className="h-2 w-8 rounded-full bg-sky-200" />
+          <span className="h-2 w-8 rounded-full bg-sky-200 dark:bg-sky-500/20" />
+          <span className="h-2 w-8 rounded-full bg-sky-200 dark:bg-sky-500/20" />
         </div>
       </div>
     </div>

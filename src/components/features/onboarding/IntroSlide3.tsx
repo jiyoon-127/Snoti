@@ -9,7 +9,7 @@ export function IntroSlide3() {
         background: "linear-gradient(to bottom, #7dd3fc 0%, #38a5e0 100%)",
       }}
     >
-      <span className="flex h-28 w-28 items-center justify-center rounded-[28px] bg-white/20">
+      <span className="flex h-28 w-28 items-center justify-center rounded-[28px] bg-white dark:bg-slate-900/20">
         <CalendarStarIcon className="h-12 w-12 text-white" />
       </span>
 
@@ -23,7 +23,7 @@ export function IntroSlide3() {
         Snoti가 정리해드릴게요.
       </p>
 
-      <span className="mt-6 rounded-full bg-white/20 px-5 py-2.5 text-sm font-medium text-white">
+      <span className="mt-6 rounded-full bg-white dark:bg-slate-900/20 px-5 py-2.5 text-sm font-medium text-white">
         대학생을 위한 AI 학습 플래너
       </span>
     </div>

@@ -56,13 +56,13 @@ export function WeekGrid({
           <div className="w-8 shrink-0" />
           {weekDays.map((day) => (
             <div key={day.dateIso} className="flex-1 text-center">
-              <p className="text-xs text-slate-400">{day.label}</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">{day.label}</p>
               {day.isToday ? (
                 <span className="mx-auto mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-xs font-bold text-white">
                   {day.date}
                 </span>
               ) : (
-                <p className="mt-0.5 text-sm font-bold text-slate-900">
+                <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-50">
                   {day.date}
                 </p>
               )}
@@ -73,7 +73,7 @@ export function WeekGrid({
         <div className="mt-3 flex flex-col gap-1.5">
           {TIME_SLOTS.map((hour) => (
             <div key={hour} className="flex items-center gap-1">
-              <div className="w-8 shrink-0 text-xs text-slate-300">{hour}</div>
+              <div className="w-8 shrink-0 text-xs text-slate-300 dark:text-slate-600">{hour}</div>
               {weekDays.map((day) => (
                 <div key={day.dateIso} className="flex-1">
                   <GridCell

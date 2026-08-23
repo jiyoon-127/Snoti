@@ -15,7 +15,7 @@ const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
 
-const CARD_COLORS = ["bg-rose-100", "bg-amber-100", "bg-emerald-100", "bg-violet-100"];
+const CARD_COLORS = ["bg-rose-100 dark:bg-rose-500/15", "bg-amber-100 dark:bg-amber-500/15", "bg-emerald-100 dark:bg-emerald-500/15", "bg-violet-100 dark:bg-violet-500/15"];
 
 export default function SemesterOverviewPage() {
   const router = useRouter();
@@ -61,8 +61,8 @@ export default function SemesterOverviewPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">{SEMESTER_LABEL}</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : "불러오는 중..."}
         </p>
       </div>
@@ -78,14 +78,14 @@ export default function SemesterOverviewPage() {
         )}
 
         {loadError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {courses && courses.length === 0 && (
-          <div className="mt-4 rounded-2xl border border-dashed border-slate-200 p-6 text-center">
-            <p className="text-sm text-slate-500">아직 등록된 과목이 없어요.</p>
+          <div className="mt-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
+            <p className="text-sm text-slate-500 dark:text-slate-400">아직 등록된 과목이 없어요.</p>
             <div className="mt-4 flex items-center gap-2">
               <button
                 type="button"
@@ -97,7 +97,7 @@ export default function SemesterOverviewPage() {
               <button
                 type="button"
                 onClick={() => router.push(SETUP_ROUTE)}
-                className="flex-1 rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-600"
+                className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
               >
                 직접 입력하기 →
               </button>
@@ -121,7 +121,7 @@ export default function SemesterOverviewPage() {
         <button
           type="button"
           onClick={() => router.push(REPORT_ROUTE)}
-          className="mt-4 text-sm font-semibold text-sky-600"
+          className="mt-4 text-sm font-semibold text-sky-600 dark:text-sky-400"
         >
           한 학기 리포트 보기 →
         </button>

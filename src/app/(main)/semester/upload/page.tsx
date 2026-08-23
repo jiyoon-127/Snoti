@@ -50,10 +50,10 @@ export default function SyllabusUploadPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
           강의계획서 업로드
         </h1>
-        <p className="mt-1 text-sm text-slate-500">한 학기 흐름을 자동 정리</p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">한 학기 흐름을 자동 정리</p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
@@ -78,28 +78,28 @@ export default function SyllabusUploadPage() {
           />
         </div>
 
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
           여러 파일 동시 업로드 가능
         </div>
 
         {files.length > 0 && (
           <div className="mt-6 flex flex-col gap-2">
-            <p className="text-sm font-semibold text-slate-500">
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
               첨부된 파일 {files.length}개
             </p>
             {files.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3"
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3"
               >
-                <span className="truncate text-sm text-slate-700">
+                <span className="truncate text-sm text-slate-700 dark:text-slate-200">
                   {entry.file.name}
                 </span>
                 <button
                   type="button"
                   onClick={() => removeFile(entry.id)}
-                  className="shrink-0 text-slate-300"
+                  className="shrink-0 text-slate-300 dark:text-slate-600"
                   aria-label={`${entry.file.name} 삭제`}
                 >
                   <XIcon className="h-4 w-4" />
@@ -118,7 +118,7 @@ export default function SyllabusUploadPage() {
           className={
             canAnalyze
               ? "w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
-              : "w-full cursor-not-allowed rounded-2xl bg-slate-100 py-4 text-base font-bold text-slate-400"
+              : "w-full cursor-not-allowed rounded-2xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-400 dark:text-slate-500"
           }
         >
           분석 시작하기

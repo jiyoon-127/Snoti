@@ -105,8 +105,8 @@ export default function SyllabusAnalyzingPage() {
   if (fetchState === "error") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-        <p className="text-lg font-bold text-slate-900">분석에 실패했어요</p>
-        <p className="mt-2 text-sm text-slate-500">{errorMessage}</p>
+        <p className="text-lg font-bold text-slate-900 dark:text-slate-50">분석에 실패했어요</p>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{errorMessage}</p>
         <button
           type="button"
           onClick={() => router.replace(UPLOAD_ROUTE)}
@@ -122,11 +122,11 @@ export default function SyllabusAnalyzingPage() {
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">분석 중</h1>
-          <p className="mt-1 text-sm text-slate-500">강의계획서를 읽고 있어요</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">분석 중</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">강의계획서를 읽고 있어요</p>
         </div>
         {isMockMode && (
-          <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-500">
+          <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1 text-xs font-bold text-slate-500 dark:text-slate-400">
             테스트 모드
           </span>
         )}
@@ -134,7 +134,7 @@ export default function SyllabusAnalyzingPage() {
 
       <div className="flex justify-center px-6 py-10">
         <ProgressRing percent={percent}>
-          <span className="text-3xl font-bold text-slate-900">{percent}%</span>
+          <span className="text-3xl font-bold text-slate-900 dark:text-slate-50">{percent}%</span>
         </ProgressRing>
       </div>
 
@@ -145,7 +145,7 @@ export default function SyllabusAnalyzingPage() {
       </div>
 
       <div className="mt-auto px-6 pb-8 pt-6">
-        <div className="flex items-center gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+        <div className="flex items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
           Snoti AI가 분석 중
         </div>

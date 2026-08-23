@@ -61,26 +61,26 @@ export default function SchedulePreviewPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">AI 배치 결과</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">AI 배치 결과</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {first.month}월 {first.day}일 — {last.day}일 · 학습 {studyCount}개
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {blocks === null ? (
-          <p className="text-sm text-slate-400">배치하는 중...</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">배치하는 중...</p>
         ) : (
           <>
             <WeekGrid weekDays={weekDays} blocks={blocks} onSelectBlock={handleSelectBlock} />
 
-            <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               <CheckIcon className="h-4 w-4 shrink-0" />
               충돌 없이 빈 시간에만 배치했어요
             </div>

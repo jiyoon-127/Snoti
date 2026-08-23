@@ -103,42 +103,42 @@ export default function FocusIncompletePage({
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">미완료 처리</h1>
-          <p className="mt-1 text-sm text-slate-500">{blockLabel}</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">미완료 처리</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
         </div>
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
           aria-label="닫기"
-          className="text-slate-300"
+          className="text-slate-300 dark:text-slate-600"
         >
           <XIcon className="h-5 w-5" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="grid grid-cols-2 gap-4 rounded-2xl bg-amber-50 p-4">
+        <div className="grid grid-cols-2 gap-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 p-4">
           <div>
-            <p className="text-sm text-amber-600">예상 시간</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
+            <p className="text-sm text-amber-600 dark:text-amber-400">예상 시간</p>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(estimatedMinutes)}
             </p>
           </div>
           <div>
-            <p className="text-sm text-amber-600">진행 시간</p>
-            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900">
+            <p className="text-sm text-amber-600 dark:text-amber-400">진행 시간</p>
+            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesEnglish(actualMinutes)}
               {overMinutes > 0 && <span className="text-amber-500">↑</span>}
             </p>
           </div>
           {overMinutes > 0 && (
-            <p className="col-span-2 text-sm text-amber-600">
+            <p className="col-span-2 text-sm text-amber-600 dark:text-amber-400">
               예상보다 {overMinutes}분 더 걸렸어요
             </p>
           )}
         </div>
 
-        <p className="mt-6 text-sm font-semibold text-slate-500">
+        <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
           왜 다 못 했나요?
         </p>
         <div className="mt-2 flex flex-col gap-2">
@@ -151,57 +151,57 @@ export default function FocusIncompletePage({
                 onClick={() => setReason(option)}
                 className={
                   selected
-                    ? "flex items-center gap-3 rounded-2xl border border-sky-400 bg-sky-50 p-4 text-left"
-                    : "flex items-center gap-3 rounded-2xl border border-slate-200 p-4 text-left"
+                    ? "flex items-center gap-3 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
+                    : "flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 text-left"
                 }
               >
                 <span
                   className={
                     selected
                       ? "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-sky-500"
-                      : "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-slate-300"
+                      : "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 dark:border-slate-600"
                   }
                 >
                   {selected && (
                     <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
                   )}
                 </span>
-                <span className="text-base text-slate-900">{option}</span>
+                <span className="text-base text-slate-900 dark:text-slate-50">{option}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="mt-6 rounded-2xl bg-sky-50 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+        <div className="mt-6 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
             남은 작업 자동 재배치
           </p>
 
           {!blockId && (
-            <p className="mt-1.5 text-sm text-slate-700">
+            <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
               남은 <span className="font-bold">{formatMinutesKorean(remainingMinutes)}</span>을
               빈 시간에 재배치할 수 있어요. (이전 링크로 들어와 실제 저장은 건너뛰어요)
             </p>
           )}
 
           {blockId && loadError && (
-            <p className="mt-1.5 text-sm text-rose-600">{loadError}</p>
+            <p className="mt-1.5 text-sm text-rose-600 dark:text-rose-400">{loadError}</p>
           )}
 
           {blockId && !loadError && !placement && (
-            <p className="mt-1.5 text-sm text-slate-500">계산 중...</p>
+            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">계산 중...</p>
           )}
 
           {blockId && placement && placement.placed.length === 0 && (
-            <p className="mt-1.5 text-sm text-slate-700">
+            <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
               지금은 남은 <span className="font-bold">{formatMinutesKorean(remainingMinutes)}</span>을
               넣을 빈 시간을 찾지 못했어요.
             </p>
           )}
 
           {blockId && firstSession && (
-            <p className="mt-1.5 text-sm text-slate-700">
+            <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
               남은 <span className="font-bold">{formatMinutesKorean(remainingMinutes)}</span>을{" "}
               <span className="font-bold">
                 {toDateLabel(firstSession.startsAt)} {toTimeRangeLabel(firstSession.startsAt, firstSession.endsAt)}
@@ -212,7 +212,7 @@ export default function FocusIncompletePage({
           )}
 
           {confirmError && (
-            <p className="mt-1.5 text-sm text-rose-600">{confirmError}</p>
+            <p className="mt-1.5 text-sm text-rose-600 dark:text-rose-400">{confirmError}</p>
           )}
         </div>
       </div>

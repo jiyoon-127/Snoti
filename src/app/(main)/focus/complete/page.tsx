@@ -70,36 +70,36 @@ export default function FocusCompletePage({
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">완료했어요 🎉</h1>
-          <p className="mt-1 text-sm text-slate-500">{BLOCK_LABEL}</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">완료했어요 🎉</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{BLOCK_LABEL}</p>
         </div>
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
           aria-label="닫기"
-          className="text-slate-300"
+          className="text-slate-300 dark:text-slate-600"
         >
           <XIcon className="h-5 w-5" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl bg-emerald-50 p-6 text-center">
-          <p className="text-sm font-semibold text-emerald-600">
+        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
+          <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
             오늘 스트릭 유지 완료
           </p>
 
-          {loadError && <p className="mt-3 text-sm text-rose-600">{loadError}</p>}
+          {loadError && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{loadError}</p>}
 
           {!loadError && streakAfter === null && (
-            <p className="mt-3 text-sm text-emerald-600">불러오는 중...</p>
+            <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">불러오는 중...</p>
           )}
 
           {!loadError && streakAfter !== null && (
             <div className="mt-3 flex items-center justify-center gap-3">
               {streakBeforeValue !== null && (
                 <>
-                  <span className="text-3xl font-bold text-emerald-700">
+                  <span className="text-3xl font-bold text-emerald-700 dark:text-emerald-300">
                     {streakBeforeValue}일
                   </span>
                   <span className="text-emerald-400">→</span>
@@ -111,25 +111,25 @@ export default function FocusCompletePage({
             </div>
           )}
 
-          <p className="mt-3 text-sm text-emerald-600">
+          <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">
             AI 일정 1개 완료 조건 충족
           </p>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-slate-50 p-4">
-            <p className="text-sm text-slate-400">예상 시간</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+            <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
+            <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(estimatedMinutes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-50 p-4">
-            <p className="text-sm text-slate-400">실제 시간</p>
-            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900">
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+            <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
+            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(actualMinutes)}
               {diffMinutes !== 0 && (
                 <span
-                  className={diffMinutes > 0 ? "text-emerald-500" : "text-rose-500"}
+                  className={diffMinutes > 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"}
                 >
                   {diffMinutes > 0 ? "↓" : "↑"}
                 </span>
@@ -138,19 +138,19 @@ export default function FocusCompletePage({
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-sky-50 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+        <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
             다음부터 이렇게 반영할게요
           </p>
-          <p className="mt-1.5 text-sm leading-6 text-slate-700">
+          <p className="mt-1.5 text-sm leading-6 text-slate-700 dark:text-slate-200">
             비슷한 계산 과제는{" "}
             {diffMinutes > 0 ? "예상 시간보다 조금 짧게" : "예상 시간보다 여유 있게"},{" "}
             <span className="font-bold">오후 4시대 배치</span> 우선
           </p>
         </div>
 
-        <p className="mt-6 text-sm font-semibold text-slate-500">
+        <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
           오늘 집중 난이도
         </p>
         <div className="mt-2 flex gap-2">
@@ -163,8 +163,8 @@ export default function FocusCompletePage({
                 onClick={() => setDifficulty(option)}
                 className={
                   selected
-                    ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 py-3 text-sm font-bold text-sky-600"
-                    : "flex-1 rounded-2xl border border-slate-200 py-3 text-sm font-semibold text-slate-500"
+                    ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
+                    : "flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
                 }
               >
                 {option}

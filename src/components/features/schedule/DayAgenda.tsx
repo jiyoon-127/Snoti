@@ -12,7 +12,7 @@ function formatTimeKst(iso: string): string {
 
 export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
   if (items.length === 0) {
-    return <p className="px-1 text-sm text-slate-400">오늘은 등록된 일정이 없어요</p>;
+    return <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>;
   }
 
   return (
@@ -27,7 +27,7 @@ export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
             <span className={`w-14 shrink-0 text-sm font-semibold ${style.time}`}>
               {formatTimeKst(item.startsAt)}
             </span>
-            <span className="text-base text-slate-700">{item.title}</span>
+            <span className="text-base text-slate-700 dark:text-slate-200">{item.title}</span>
           </div>
         );
       })}

@@ -42,8 +42,8 @@ export default function LoginPage() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6">
       <AppMark />
-      <h1 className="mt-4 text-2xl font-bold text-slate-900">로그인</h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-slate-50">로그인</h1>
+      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         다른 기기에서 만든 계정으로 이어서 사용해요
       </p>
 
@@ -54,7 +54,7 @@ export default function LoginPage() {
           onChange={(event) => setEmail(event.target.value)}
           placeholder="이메일"
           autoComplete="email"
-          className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
         <input
           type="password"
@@ -62,10 +62,10 @@ export default function LoginPage() {
           onChange={(event) => setPassword(event.target.value)}
           placeholder="비밀번호"
           autoComplete="current-password"
-          className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
 
-        {error && <p className="text-sm text-rose-600">{error}</p>}
+        {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 
         <button
           type="submit"

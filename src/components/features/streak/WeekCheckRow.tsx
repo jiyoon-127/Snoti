@@ -4,13 +4,13 @@ export type WeekCheckDay = { label: string; active: boolean; isToday: boolean };
 
 export function WeekCheckRow({ days }: { days: WeekCheckDay[] }) {
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm">
-      <p className="text-sm text-slate-400">최근 7일</p>
+    <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 shadow-sm">
+      <p className="text-sm text-slate-400 dark:text-slate-500">최근 7일</p>
       <div className="mt-3 flex justify-between">
         {days.map((day, index) => {
           const circleClass = day.active
             ? "flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500 text-white"
-            : "flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-300";
+            : "flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-300 dark:text-slate-600";
           return (
             <div key={index} className="flex flex-col items-center gap-1.5">
               <span
@@ -25,8 +25,8 @@ export function WeekCheckRow({ days }: { days: WeekCheckDay[] }) {
               <span
                 className={
                   day.isToday
-                    ? "text-xs font-bold text-emerald-600"
-                    : "text-xs text-slate-400"
+                    ? "text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                    : "text-xs text-slate-400 dark:text-slate-500"
                 }
               >
                 {day.isToday ? "오늘" : day.label}

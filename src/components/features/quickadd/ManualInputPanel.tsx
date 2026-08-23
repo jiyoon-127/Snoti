@@ -30,33 +30,33 @@ export function ManualInputPanel({
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <label className="text-sm text-slate-500">과목 / 할 일</label>
+        <label className="text-sm text-slate-500 dark:text-slate-400">과목 / 할 일</label>
         <input
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
           placeholder="예: 자료구조 과제"
-          className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+          className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
       </div>
       <div>
-        <label className="text-sm text-slate-500">마감일</label>
+        <label className="text-sm text-slate-500 dark:text-slate-400">마감일</label>
         <input
           type="date"
           value={dueDate}
           onChange={(event) => setDueDate(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+          className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
       </div>
       <div>
-        <p className="text-sm text-slate-500">수행 방식</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">수행 방식</p>
         <div className="mt-1 flex gap-2">
           <button
             type="button"
             onClick={() => setSplitCount(1)}
             className={
               splitCount === 1
-                ? "flex-1 rounded-xl bg-sky-100 py-3 text-sm font-bold text-sky-700"
-                : "flex-1 rounded-xl border border-slate-200 py-3 text-sm font-semibold text-slate-500"
+                ? "flex-1 rounded-xl bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
+                : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
             }
           >
             한 번에
@@ -66,8 +66,8 @@ export function ManualInputPanel({
             onClick={() => setSplitCount(2)}
             className={
               splitCount > 1
-                ? "flex-1 rounded-xl bg-sky-100 py-3 text-sm font-bold text-sky-700"
-                : "flex-1 rounded-xl border border-slate-200 py-3 text-sm font-semibold text-slate-500"
+                ? "flex-1 rounded-xl bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
+                : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
             }
           >
             나눠서
@@ -79,7 +79,7 @@ export function ManualInputPanel({
         type="button"
         disabled={!subject.trim()}
         onClick={handleSubmit}
-        className="mt-1 w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 disabled:text-slate-400"
+        className="mt-1 w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
       >
         확인
       </button>

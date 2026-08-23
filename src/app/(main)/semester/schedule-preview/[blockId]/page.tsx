@@ -13,9 +13,9 @@ const REGENERATE_DELAY_MS = 900;
 
 // placement_reasons의 tag는 "마감"|"중요도"|"빈시간" (src/lib/scheduling/placeStudyBlocks.ts 참고)
 const REASON_TONE_CLASS: Record<string, string> = {
-  마감: "bg-rose-50 text-rose-500",
-  중요도: "bg-sky-50 text-sky-500",
-  빈시간: "bg-emerald-50 text-emerald-600",
+  마감: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  중요도: "bg-sky-50 dark:bg-sky-500/10 text-sky-500 dark:text-sky-400",
+  빈시간: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
 };
 
 export default function ScheduleReasoningPage({
@@ -60,7 +60,7 @@ export default function ScheduleReasoningPage({
   if (loadError) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <p className="text-sm text-rose-600">{loadError}</p>
+        <p className="text-sm text-rose-600 dark:text-rose-400">{loadError}</p>
       </div>
     );
   }
@@ -88,28 +88,28 @@ export default function ScheduleReasoningPage({
           type="button"
           onClick={() => router.push(GRID_ROUTE)}
           aria-label="뒤로"
-          className="text-slate-400"
+          className="text-slate-400 dark:text-slate-500"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{block.title}</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">{block.title}</h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
           </p>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl bg-sky-50 p-5">
-          <p className="text-xs font-bold text-sky-500">학습 블록</p>
-          <p className="mt-1 text-lg font-bold text-slate-900">
+        <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5">
+          <p className="text-xs font-bold text-sky-500 dark:text-sky-400">학습 블록</p>
+          <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
             {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
-          <p className="mt-1 text-sm text-slate-500">{placementNote}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>
         </div>
 
-        <p className="mt-6 flex items-center gap-1.5 text-sm font-semibold text-slate-600">
+        <p className="mt-6 flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <SparkleIcon className="h-4 w-4 text-sky-400" />
           AI는 이렇게 배치했어요
         </p>
@@ -118,16 +118,16 @@ export default function ScheduleReasoningPage({
           {block.reasons.map((reason, index) => (
             <div
               key={`${reason.tag}-${index}`}
-              className="flex items-center gap-3 rounded-2xl border border-slate-100 p-4"
+              className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 p-4"
             >
               <span
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-                  REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 text-slate-500"
+                  REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                 }`}
               >
                 {reason.tag}
               </span>
-              <span className="text-sm text-slate-700">
+              <span className="text-sm text-slate-700 dark:text-slate-200">
                 {reason.description}
               </span>
             </div>
@@ -140,7 +140,7 @@ export default function ScheduleReasoningPage({
           type="button"
           onClick={handleRegenerate}
           disabled={isRegenerating}
-          className="rounded-2xl bg-slate-100 px-6 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
+          className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
         >
           {isRegenerating ? "재배치 중..." : "다시 배치"}
         </button>

@@ -69,7 +69,7 @@ export default function SchedulePreviewConfirmPage() {
   if (loadError) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <p className="text-sm text-rose-600">{loadError}</p>
+        <p className="text-sm text-rose-600 dark:text-rose-400">{loadError}</p>
       </div>
     );
   }
@@ -86,15 +86,15 @@ export default function SchedulePreviewConfirmPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">학습 일정 확인</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학습 일정 확인</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           총 {blocks.length}개 블록 · {distinctDayCount}일 분산
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {blocks.length === 0 && (
-          <p className="text-sm text-slate-400">아직 배치된 학습 블록이 없어요.</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">아직 배치된 학습 블록이 없어요.</p>
         )}
 
         <div className="flex flex-col gap-3">
@@ -108,21 +108,21 @@ export default function SchedulePreviewConfirmPage() {
                 onClick={() => router.push(`/semester/schedule-preview/${block.id}`)}
                 className={
                   isToday
-                    ? "flex items-center gap-4 rounded-2xl bg-sky-50 p-4 text-left"
-                    : "flex items-center gap-4 rounded-2xl border border-slate-100 bg-white p-4 text-left"
+                    ? "flex items-center gap-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
+                    : "flex items-center gap-4 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-left"
                 }
               >
                 <div className="w-12 shrink-0 text-center">
-                  <p className="text-sm font-bold text-slate-900">{dateOnly}</p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-50">{dateOnly}</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">
                     {isToday ? "오늘" : weekdayLabel}
                   </p>
                 </div>
                 <div className="flex-1">
-                  <p className="text-base font-bold text-slate-900">
+                  <p className="text-base font-bold text-slate-900 dark:text-slate-50">
                     {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
                   </p>
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-slate-400 dark:text-slate-500">
                     {toTimeRangeLabel(block.startsAt, block.endsAt)}
                   </p>
                 </div>
@@ -138,13 +138,13 @@ export default function SchedulePreviewConfirmPage() {
           <button
             type="button"
             onClick={() => setShowAll(true)}
-            className="mt-3 w-full text-center text-sm text-slate-400"
+            className="mt-3 w-full text-center text-sm text-slate-400 dark:text-slate-500"
           >
             + {hiddenCount}개 더
           </button>
         )}
 
-        <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
           <FlameIcon className="h-4 w-4 shrink-0" />
           오늘 첫 블록 완료 시 스트릭 시작
         </div>
@@ -163,14 +163,14 @@ export default function SchedulePreviewConfirmPage() {
             type="button"
             onClick={handleRegenerate}
             disabled={isRegenerating}
-            className="flex-1 rounded-2xl bg-slate-100 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
+            className="flex-1 rounded-2xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
           >
             {isRegenerating ? "재배치 중..." : "다시 배치"}
           </button>
           <button
             type="button"
             onClick={() => router.push(MANUAL_EDIT_ROUTE)}
-            className="flex-1 rounded-2xl border border-slate-200 py-4 text-base font-bold text-slate-600"
+            className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
           >
             직접 수정
           </button>

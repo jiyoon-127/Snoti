@@ -44,14 +44,14 @@ export function GradeWeightsField({
     <div
       className={
         needsReview
-          ? "rounded-2xl border border-amber-200 bg-amber-50 p-4"
-          : "rounded-2xl border border-slate-100 bg-white p-4"
+          ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
+          : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
       }
     >
       <div className="flex items-center justify-between">
         <span
           className={
-            needsReview ? "text-sm text-amber-600" : "text-sm text-slate-400"
+            needsReview ? "text-sm text-amber-600 dark:text-amber-400" : "text-sm text-slate-400 dark:text-slate-500"
           }
         >
           평가 비율{needsReview ? " · 수정됨" : ""}
@@ -59,7 +59,7 @@ export function GradeWeightsField({
         <button
           type="button"
           onClick={() => (editing ? commit() : startEditing())}
-          className={needsReview ? "text-amber-500" : "text-sky-500"}
+          className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
           aria-label={editing ? "평가 비율 저장" : "평가 비율 수정"}
         >
           {editing ? (
@@ -74,9 +74,9 @@ export function GradeWeightsField({
         {cells.map((cell) => (
           <div
             key={cell.key}
-            className="rounded-xl bg-white p-3 text-center shadow-sm"
+            className="rounded-xl bg-white dark:bg-slate-900 p-3 text-center shadow-sm"
           >
-            <p className="text-xs text-slate-400">{cell.label}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">{cell.label}</p>
             {editing ? (
               <input
                 type="number"
@@ -89,10 +89,10 @@ export function GradeWeightsField({
                     [cell.key]: Number(event.target.value),
                   }))
                 }
-                className="mt-1 w-full border-b border-sky-300 bg-transparent text-center text-lg font-bold text-slate-900 outline-none"
+                className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
               />
             ) : (
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
                 {weights[cell.key]}%
               </p>
             )}
@@ -101,7 +101,7 @@ export function GradeWeightsField({
       </div>
 
       {editing && error && (
-        <p className="mt-2 text-xs font-semibold text-rose-500">{error}</p>
+        <p className="mt-2 text-xs font-semibold text-rose-500 dark:text-rose-400">{error}</p>
       )}
     </div>
   );

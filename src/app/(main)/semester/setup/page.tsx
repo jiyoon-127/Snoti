@@ -102,44 +102,44 @@ export default function SemesterSetupPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">학기 직접 입력</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학기 직접 입력</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           강의계획서 없이 학기와 과목을 직접 등록해요
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl border border-slate-100 bg-white p-4">
-          <p className="text-sm text-slate-400">학기 기간 (필수)</p>
+        <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+          <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간 (필수)</p>
           <div className="mt-2 flex items-center gap-2">
             <input
               type="date"
               value={semesterStart}
               onChange={(event) => setSemesterStart(event.target.value)}
-              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm"
             />
-            <span className="text-slate-400">—</span>
+            <span className="text-slate-400 dark:text-slate-500">—</span>
             <input
               type="date"
               value={semesterEnd}
               onChange={(event) => setSemesterEnd(event.target.value)}
-              className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-sm"
+              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm"
             />
           </div>
         </div>
 
         <div className="mt-4 flex flex-col gap-4">
           {courses.map((course, index) => (
-            <div key={course.id} className="rounded-2xl border border-slate-200 p-4">
+            <div key={course.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-500">
+                <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                   과목 {index + 1}
                 </p>
                 <button
                   type="button"
                   onClick={() => removeCourse(course.id)}
                   aria-label={`${course.name} 삭제`}
-                  className="text-slate-300"
+                  className="text-slate-300 dark:text-slate-600"
                 >
                   <XIcon className="h-4 w-4" />
                 </button>
@@ -183,7 +183,7 @@ export default function SemesterSetupPage() {
           <button
             type="button"
             onClick={addCourse}
-            className="flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 py-4 text-sm font-semibold text-slate-500"
+            className="flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
           >
             <PlusIcon className="h-4 w-4" />
             과목 추가
@@ -191,7 +191,7 @@ export default function SemesterSetupPage() {
         </div>
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}

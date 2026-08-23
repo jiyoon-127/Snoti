@@ -11,10 +11,10 @@ export function IntroSlide1() {
       }}
     >
       <AppMark />
-      <h1 className="mt-6 text-4xl font-bold tracking-tight text-slate-900">
+      <h1 className="mt-6 text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
         Snoti
       </h1>
-      <p className="mt-3 text-base leading-7 text-slate-500">
+      <p className="mt-3 text-base leading-7 text-slate-500 dark:text-slate-400">
         대학생을 위한
         <br />
         AI 학습 플래너

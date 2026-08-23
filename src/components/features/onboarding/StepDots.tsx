@@ -14,9 +14,9 @@ export function StepDots({
       {Array.from({ length: total }).map((_, index) => {
         const isActive = index === activeIndex;
         const activeClass =
-          variant === "light" ? "bg-white" : "bg-sky-500";
+          variant === "light" ? "bg-white dark:bg-slate-900" : "bg-sky-500";
         const inactiveClass =
-          variant === "light" ? "bg-white/40" : "bg-sky-200";
+          variant === "light" ? "bg-white dark:bg-slate-900/40" : "bg-sky-200 dark:bg-sky-500/20";
         return (
           <button
             key={index}

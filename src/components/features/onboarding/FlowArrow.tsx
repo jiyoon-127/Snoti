@@ -13,7 +13,7 @@ export function FlowArrow({
       <ArrowDownIcon className="h-5 w-5" />
       {sparkles === "double" && <SparkleIcon className="h-3.5 w-3.5" />}
       {label && (
-        <span className="text-sm font-semibold text-slate-600">{label}</span>
+        <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{label}</span>
       )}
     </div>
   );

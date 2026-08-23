@@ -24,8 +24,8 @@ export function MethodTabs({
             onClick={() => onChange(method.key)}
             className={
               selected
-                ? "flex flex-1 items-center justify-center gap-1.5 rounded-full bg-sky-100 py-3 text-sm font-bold text-sky-700"
-                : "flex-1 rounded-full border border-slate-200 py-3 text-sm font-semibold text-slate-500"
+                ? "flex flex-1 items-center justify-center gap-1.5 rounded-full bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
+                : "flex-1 rounded-full border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
             }
           >
             {selected && <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />}

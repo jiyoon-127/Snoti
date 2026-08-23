@@ -77,14 +77,14 @@ export default function HomePage() {
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <p className="text-sm text-slate-500">{greeting}</p>
-          <h1 className="text-2xl font-bold text-slate-900">{userName}님 👋</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{greeting}</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님 👋</h1>
         </div>
         <button
           type="button"
           onClick={() => router.push(SETTINGS_ROUTE)}
           aria-label="설정"
-          className="shrink-0 text-slate-400"
+          className="shrink-0 text-slate-400 dark:text-slate-500"
         >
           <SettingsIcon className="h-5 w-5" />
         </button>
@@ -106,12 +106,12 @@ export default function HomePage() {
           />
 
           {loadError && (
-            <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {loadError}
             </div>
           )}
           {!loadError && todayItems === null && (
-            <p className="px-1 text-sm text-slate-400">불러오는 중...</p>
+            <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
           {!loadError && todayItems !== null && <TodaySchedule items={todayItems} />}
         </div>

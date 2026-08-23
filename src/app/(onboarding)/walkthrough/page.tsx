@@ -54,7 +54,7 @@ export default function WalkthroughPage() {
             <button
               type="button"
               onClick={goToPrevious}
-              className="rounded-2xl border border-slate-200 px-5 py-4 text-sm font-semibold text-slate-500"
+              className="rounded-2xl border border-slate-200 dark:border-slate-700 px-5 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
             >
               이전
             </button>
@@ -72,7 +72,7 @@ export default function WalkthroughPage() {
           <button
             type="button"
             onClick={() => router.push(NEXT_ROUTE_AFTER_WALKTHROUGH)}
-            className="text-center text-sm text-slate-400"
+            className="text-center text-sm text-slate-400 dark:text-slate-500"
           >
             건너뛰기
           </button>

@@ -159,8 +159,8 @@ export default function FriendsPage() {
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">친구</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             스트릭 · 완료율 · 같이 집중
           </p>
         </div>
@@ -168,39 +168,39 @@ export default function FriendsPage() {
           type="button"
           onClick={() => setShowAddPanel((current) => !current)}
           aria-label="친구 추가"
-          className="text-sky-500"
+          className="text-sky-500 dark:text-sky-400"
         >
           <UserPlusIcon className="h-6 w-6" />
         </button>
       </div>
 
       {showAddPanel && (
-        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4">
+        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div>
-            <p className="text-sm text-slate-400">내 친구 코드</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">내 친구 코드</p>
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-lg font-bold tracking-widest text-slate-900">
+              <span className="text-lg font-bold tracking-widest text-slate-900 dark:text-slate-50">
                 {friendCode ?? "..."}
               </span>
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500"
+                className="rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400"
               >
                 복사
               </button>
-              {copyNotice && <span className="text-xs text-emerald-600">{copyNotice}</span>}
+              {copyNotice && <span className="text-xs text-emerald-600 dark:text-emerald-400">{copyNotice}</span>}
             </div>
           </div>
 
           <div>
-            <p className="text-sm text-slate-400">친구 코드로 추가하기</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">친구 코드로 추가하기</p>
             <div className="mt-1 flex items-center gap-2">
               <input
                 value={codeInput}
                 onChange={(event) => setCodeInput(event.target.value)}
                 placeholder="6자리 코드"
-                className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-sky-400"
+                className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm uppercase outline-none focus:border-sky-400"
               />
               <button
                 type="button"
@@ -211,20 +211,20 @@ export default function FriendsPage() {
                 {isSendingRequest ? "보내는 중..." : "요청 보내기"}
               </button>
             </div>
-            {requestError && <p className="mt-1 text-xs text-rose-600">{requestError}</p>}
-            {requestNotice && <p className="mt-1 text-xs text-emerald-600">{requestNotice}</p>}
+            {requestError && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{requestError}</p>}
+            {requestNotice && <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">{requestNotice}</p>}
           </div>
 
           {incomingRequests.length > 0 && (
             <div>
-              <p className="text-sm text-slate-400">받은 친구 요청</p>
+              <p className="text-sm text-slate-400 dark:text-slate-500">받은 친구 요청</p>
               <div className="mt-1 flex flex-col gap-2">
                 {incomingRequests.map((request) => (
                   <div
                     key={request.friendshipId}
-                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
+                    className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2"
                   >
-                    <span className="text-sm font-semibold text-slate-700">
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                       {request.requesterName}
                     </span>
                     <div className="flex items-center gap-2">
@@ -238,7 +238,7 @@ export default function FriendsPage() {
                       <button
                         type="button"
                         onClick={() => handleReject(request.friendshipId)}
-                        className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-500"
+                        className="rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400"
                       >
                         거절
                       </button>
@@ -253,21 +253,21 @@ export default function FriendsPage() {
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {myStreak && (
-          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 p-4">
+          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
             <div>
-              <p className="text-sm text-emerald-600">내 상태</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p className="text-sm text-emerald-600 dark:text-emerald-400">내 상태</p>
+              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
                 {myStreak.currentStreakDays}일 스트릭
                 {myStreak.last7Days.at(-1)?.active ? " · 오늘 완료" : ""}
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-600">
+            <span className="shrink-0 rounded-full bg-white dark:bg-slate-900 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
               공유 중
             </span>
           </div>
@@ -283,16 +283,16 @@ export default function FriendsPage() {
           </div>
         )}
 
-        <p className="mt-6 text-sm font-semibold text-slate-500">친구 목록</p>
+        <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">친구 목록</p>
         {friendData === null && !loadError && (
-          <p className="mt-2 text-sm text-slate-400">불러오는 중...</p>
+          <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
         {friendData && friendData.friends.length === 0 && (
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
             아직 친구가 없어요. 오른쪽 위 버튼으로 친구 코드를 공유해보세요.
           </p>
         )}
-        <div className="mt-1 flex flex-col divide-y divide-slate-100">
+        <div className="mt-1 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
           {friendData?.friends.map((friend) => (
             <FriendRow key={friend.id} friend={friend} onCheer={handleCheer} />
           ))}

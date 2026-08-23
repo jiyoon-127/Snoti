@@ -110,7 +110,7 @@ export function VoiceInputPanel({
   if (status === "unsupported") {
     return (
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
           이 브라우저에서는 음성 인식이 지원되지 않아요. 텍스트로 입력해주세요.
         </div>
         <textarea
@@ -118,14 +118,14 @@ export function VoiceInputPanel({
           onChange={(event) => setFallbackText(event.target.value)}
           placeholder="예: 심리학 발표 준비, 이번 주 금요일까지, 2시간 정도"
           rows={3}
-          className="w-full rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none focus:border-sky-400"
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
-        {errorMessage && <p className="text-sm text-rose-600">{errorMessage}</p>}
+        {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
         <button
           type="button"
           disabled={!fallbackText.trim()}
           onClick={() => analyzeText(fallbackText.trim())}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 disabled:text-slate-400"
+          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
         >
           분석하기
         </button>
@@ -139,24 +139,24 @@ export function VoiceInputPanel({
         <button
           type="button"
           onClick={startListening}
-          className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 py-10"
+          className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-10"
         >
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
             <MicIcon className="h-6 w-6" />
           </span>
-          <span className="text-sm font-semibold text-slate-500">
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
             탭하여 녹음 시작
           </span>
         </button>
-        {errorMessage && <p className="text-sm text-rose-600">{errorMessage}</p>}
+        {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
       </div>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+        <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <span
             className={
               status === "listening"
@@ -168,14 +168,14 @@ export function VoiceInputPanel({
         </span>
         {status === "listening" && (
           <span className="flex items-end gap-0.5">
-            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 [animation-delay:0ms]" />
+            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 dark:bg-sky-500/25 [animation-delay:0ms]" />
             <span className="h-3 w-1 animate-pulse rounded-full bg-sky-400 [animation-delay:100ms]" />
             <span className="h-4 w-1 animate-pulse rounded-full bg-sky-500 [animation-delay:200ms]" />
-            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 [animation-delay:300ms]" />
+            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 dark:bg-sky-500/25 [animation-delay:300ms]" />
           </span>
         )}
       </div>
-      <p className="mt-3 text-base leading-7 text-slate-900">
+      <p className="mt-3 text-base leading-7 text-slate-900 dark:text-slate-50">
         {status === "listening" ? "말씀해주세요..." : `"${transcript}"`}
       </p>
     </div>

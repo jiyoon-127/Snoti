@@ -14,16 +14,16 @@ export function ParsedFieldsCard({
   ];
 
   return (
-    <div className="rounded-2xl bg-sky-50 p-4">
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600">
+    <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
         AI가 이렇게 이해했어요
       </p>
       <div className="mt-3 flex flex-col gap-2">
         {rows.map((row) => (
           <div key={row.label} className="flex items-center justify-between">
-            <span className="text-sm text-slate-500">{row.label}</span>
-            <span className="text-sm font-bold text-slate-900">{row.value}</span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">{row.label}</span>
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-50">{row.value}</span>
           </div>
         ))}
       </div>

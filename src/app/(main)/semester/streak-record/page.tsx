@@ -52,51 +52,51 @@ export default function StreakRecordPage() {
           type="button"
           onClick={() => router.push(BACK_ROUTE)}
           aria-label="뒤로"
-          className="text-slate-400"
+          className="text-slate-400 dark:text-slate-500"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">스트릭 기록</h1>
-          <p className="mt-0.5 text-sm text-slate-500">{SEMESTER_LABEL}</p>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">스트릭 기록</h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{SEMESTER_LABEL}</p>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {!loadError && record === null && (
-          <p className="text-sm text-slate-400">불러오는 중...</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {record && (
           <>
-            <div className="relative overflow-hidden rounded-2xl bg-emerald-50 p-6 text-center">
+            <div className="relative overflow-hidden rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
               <FlameIcon className="absolute -right-2 -top-2 h-24 w-24 text-emerald-100" />
-              <p className="relative text-sm font-semibold text-emerald-600">
+              <p className="relative text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                 최대 연속 학습
               </p>
-              <p className="relative mt-1 text-5xl font-bold text-slate-900">
+              <p className="relative mt-1 text-5xl font-bold text-slate-900 dark:text-slate-50">
                 {record.maxStreakDays}
-                <span className="text-2xl text-emerald-600">일</span>
+                <span className="text-2xl text-emerald-600 dark:text-emerald-400">일</span>
               </p>
-              <p className="relative mt-2 text-sm text-emerald-700">
+              <p className="relative mt-2 text-sm text-emerald-700 dark:text-emerald-300">
                 총 {record.totalActiveDays}일 활동 · 끊긴 횟수 {record.breakCount}회
               </p>
             </div>
 
-            <p className="mt-6 text-sm font-semibold text-slate-500">
+            <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
               한 학기 학습 활동
             </p>
             <div className="mt-2">
               <StreakHeatmap weeks={record.weeks} />
             </div>
 
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-slate-700">
+            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
               <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
               중간에 끊긴 적도 있지만 다시 이어갔어요.{" "}
               <span className="font-bold">{record.totalActiveDays}일</span> 활동했어요.

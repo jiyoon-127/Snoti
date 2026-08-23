@@ -56,18 +56,18 @@ export default function ExamStepsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900">{COURSE_LABEL}</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{COURSE_LABEL}</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           D-{DAYS_LEFT} · 단계별 학습
         </p>
 
-        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className="h-1.5 rounded-full bg-sky-400"
             style={{ width: `${PROGRESS_PERCENT}%` }}
           />
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400">
+        <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
           <span>{PROGRESS_PERCENT}% 진행</span>
           <span>{ACTIVE_STAGE_INDEX}단계 진행 중</span>
         </div>

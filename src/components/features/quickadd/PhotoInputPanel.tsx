@@ -67,16 +67,16 @@ export function PhotoInputPanel({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={status === "analyzing"}
-        className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 py-10 disabled:opacity-60"
+        className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-10 disabled:opacity-60"
       >
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
           <CameraIcon className="h-6 w-6" />
         </span>
-        <span className="text-sm font-semibold text-slate-500">
+        <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
           {status === "analyzing" ? "분석 중..." : "사진으로 인식하기"}
         </span>
       </button>
-      {errorMessage && <p className="text-sm text-rose-600">{errorMessage}</p>}
+      {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
       <input
         ref={inputRef}
         type="file"

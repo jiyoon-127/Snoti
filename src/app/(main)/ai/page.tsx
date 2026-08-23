@@ -125,8 +125,8 @@ export default function QuickAddPage() {
     return (
       <div className="flex flex-1 flex-col">
         <div className="px-6 pt-6">
-          <h1 className="text-2xl font-bold text-slate-900">AI 배치 결과</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">AI 배치 결과</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {parsedRequest.title} · {durationLabel} → {parsedRequest.sessions.length}회
           </p>
         </div>
@@ -135,35 +135,35 @@ export default function QuickAddPage() {
           {parsedRequest.sessions.length > 0 ? (
             <SplitTimelineCard sessions={parsedRequest.sessions} />
           ) : (
-            <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               아직 배치할 빈 시간을 찾지 못했어요.
             </div>
           )}
 
-          <p className="mt-6 text-sm font-semibold text-slate-500">배치 이유</p>
+          <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">배치 이유</p>
           <div className="mt-3 flex flex-col gap-3">
             {parsedRequest.reasons.map((reason) => (
               <div
                 key={reason.tag}
-                className="flex items-center gap-3 rounded-2xl border border-slate-100 p-4"
+                className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 p-4"
               >
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${reason.toneClass}`}
                 >
                   {reason.tag}
                 </span>
-                <span className="text-sm text-slate-700">{reason.description}</span>
+                <span className="text-sm text-slate-700 dark:text-slate-200">{reason.description}</span>
               </div>
             ))}
           </div>
 
           {placeError && (
-            <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {placeError}
             </div>
           )}
           {saveError && (
-            <div className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+            <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {saveError}
             </div>
           )}
@@ -174,7 +174,7 @@ export default function QuickAddPage() {
             type="button"
             onClick={runPlacementPreview}
             disabled={isPlacing || isSaving}
-            className="rounded-2xl bg-slate-100 px-6 py-4 text-base font-bold text-slate-500 disabled:opacity-60"
+            className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
           >
             {isPlacing ? "재배치 중..." : "다시 배치"}
           </button>
@@ -198,11 +198,11 @@ export default function QuickAddPage() {
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
           aria-label="닫기"
-          className="text-slate-400"
+          className="text-slate-400 dark:text-slate-500"
         >
           <XIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900">일정 추가</h1>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">일정 추가</h1>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
@@ -220,12 +220,12 @@ export default function QuickAddPage() {
           )}
 
           {captured?.transcript && activeMethod === "voice" && (
-            <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-              <span className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
+              <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 인식 완료
               </span>
-              <p className="mt-3 text-base leading-7 text-slate-900">
+              <p className="mt-3 text-base leading-7 text-slate-900 dark:text-slate-50">
                 &quot;{captured.transcript}&quot;
               </p>
             </div>
@@ -234,7 +234,7 @@ export default function QuickAddPage() {
           {captured && (
             <>
               {captured.task.mockMode && (
-                <span className="w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-600">
+                <span className="w-fit rounded-full bg-amber-100 dark:bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
                   테스트 모드(목 데이터)
                 </span>
               )}
@@ -242,7 +242,7 @@ export default function QuickAddPage() {
               <DurationChips value={duration} onChange={setDuration} />
 
               {placeError && (
-                <div className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
                   {placeError}
                 </div>
               )}

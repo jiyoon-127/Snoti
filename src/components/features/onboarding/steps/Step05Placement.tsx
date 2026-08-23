@@ -5,7 +5,7 @@ export function Step05Placement() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500">
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
           먼저 — 고정된 일정
         </p>
         <BlockGrid
@@ -25,7 +25,7 @@ export function Step05Placement() {
       <FlowArrow sparkles="single" />
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500">
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
           그 다음 — 빈 시간에 학습 블록
         </p>
         <BlockGrid
