@@ -112,7 +112,7 @@ export default function FocusCompletePage({
           )}
 
           <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">
-            AI 일정 1개 완료 조건 충족
+            자동 배치 일정 1개 완료
           </p>
         </div>
 

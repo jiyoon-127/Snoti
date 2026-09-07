@@ -42,7 +42,7 @@ const TABS: Tab[] = [
   },
   {
     key: "ai",
-    label: "AI",
+    label: "추가",
     href: "/ai",
     icon: SparkleIcon,
     isActive: (p) => p.startsWith("/ai") || p.startsWith("/exam"),

@@ -6,7 +6,7 @@ export function SplitTimelineCard({ sessions }: { sessions: SplitSession[] }) {
     <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
-        AI가 나눠 배치했어요
+        빈 시간을 나눠 배치했어요
       </p>
       <div className="mt-3 flex flex-col">
         {sessions.map((session, index) => (

@@ -17,7 +17,7 @@ export function ParsedFieldsCard({
     <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
-        AI가 이렇게 이해했어요
+        이렇게 정리했어요
       </p>
       <div className="mt-3 flex flex-col gap-2">
         {rows.map((row) => (

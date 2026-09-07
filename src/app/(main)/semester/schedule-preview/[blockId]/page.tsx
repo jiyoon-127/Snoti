@@ -111,7 +111,7 @@ export default function ScheduleReasoningPage({
 
         <p className="mt-6 flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <SparkleIcon className="h-4 w-4 text-sky-400" />
-          AI는 이렇게 배치했어요
+          마감일과 평가비중을 따져 이렇게 배치했어요
         </p>
 
         <div className="mt-3 flex flex-col gap-3">

@@ -47,9 +47,17 @@ export type UnplacedTask = {
   remainingMinutes: number; // 빈 시간이 부족해서 못 넣은 시간
 };
 
+// "AI가 실제로 뭘 계산했는지"를 숫자로 보여주기 위한 통계 (화면의 AI 작업 요약 카드에서 사용).
+export type PlacementStats = {
+  consideredTasks: number; // 이번에 배치를 시도한 과제/할일 개수
+  candidateSlots: number; // 탐색한 빈 시간 후보 슬롯 총 개수 (busy와 안 겹치는지 확인한 횟수)
+  conflictsAvoided: number; // 겹쳐서 건너뛴 슬롯 개수 (= 이미 있는 일정과 충돌 안 나게 피한 횟수)
+};
+
 export type PlacementResult = {
   placed: PlacedBlock[];
   unplaced: UnplacedTask[];
+  stats: PlacementStats;
 };
 
 const SESSION_SPLIT_THRESHOLD_MINUTES = 90; // 이보다 길면 여러 세션으로 쪼갠다
@@ -171,6 +179,8 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   const dailyUsedMinutes = new Map<string, number>();
   const placed: PlacedBlock[] = [];
   const unplaced: UnplacedTask[] = [];
+  let candidateSlots = 0;
+  let conflictsAvoided = 0;
 
   // 1) 마감일 오름차순 -> 같은 마감일이면 평가 비율(중요도) 내림차순
   const sortedTasks = [...input.tasks].sort((a, b) => {
@@ -208,10 +218,14 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
           const slotStart = new Date(startsAt).getTime();
           const slotEnd = new Date(endsAt).getTime();
 
+          candidateSlots += 1;
           const hasConflict = busy.some(
             (interval) => interval.day === day && overlaps(slotStart, slotEnd, interval.start, interval.end)
           );
-          if (hasConflict) continue;
+          if (hasConflict) {
+            conflictsAvoided += 1;
+            continue;
+          }
 
           placed.push({
             taskId: task.id,
@@ -246,5 +260,13 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     }
   }
 
-  return { placed, unplaced };
+  return {
+    placed,
+    unplaced,
+    stats: {
+      consideredTasks: sortedTasks.length,
+      candidateSlots,
+      conflictsAvoided,
+    },
+  };
 }

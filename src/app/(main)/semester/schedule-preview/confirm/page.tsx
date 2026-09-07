@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import type { PlacementStats } from "@/lib/scheduling/placeStudyBlocks";
+import { AIWorkSummaryCard } from "@/components/features/schedule/AIWorkSummaryCard";
 import {
   toDateLabel,
   toDateOnly,
@@ -27,8 +29,31 @@ function addDaysIso(dateIso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export default function SchedulePreviewConfirmPage() {
+function parseStats(raw: string | undefined): PlacementStats | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.consideredTasks === "number" &&
+      typeof parsed?.candidateSlots === "number" &&
+      typeof parsed?.conflictsAvoided === "number"
+    ) {
+      return parsed;
+    }
+  } catch {
+    // 잘못된 값이면 그냥 카드 없이 보여준다
+  }
+  return null;
+}
+
+export default function SchedulePreviewConfirmPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ stats?: string }>;
+}) {
   const router = useRouter();
+  const { stats: statsParam } = use(searchParams);
+  const stats = parseStats(statsParam);
   const [showAll, setShowAll] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [blocks, setBlocks] = useState<UiScheduleBlock[] | null>(null);
@@ -93,6 +118,12 @@ export default function SchedulePreviewConfirmPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
+        {stats && (
+          <div className="mb-4">
+            <AIWorkSummaryCard stats={stats} />
+          </div>
+        )}
+
         {blocks.length === 0 && (
           <p className="text-sm text-slate-400 dark:text-slate-500">아직 배치된 학습 블록이 없어요.</p>
         )}

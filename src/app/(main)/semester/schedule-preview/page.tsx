@@ -3,18 +3,21 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
+import { AIWorkSummaryCard } from "@/components/features/schedule/AIWorkSummaryCard";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import type { PlacementStats } from "@/lib/scheduling/placeStudyBlocks";
 import { buildCurrentWeekMonToFri, toMonthDay } from "@/lib/scheduling/format";
 import { CheckIcon } from "@/components/ui/icons";
 
-// `/semester/schedule-preview` — AI 배치 결과 (ui_designs/06_auto_schedule.png)
+// `/semester/schedule-preview` — 자동 배치 결과 (ui_designs/06_auto_schedule.png)
 const CONFIRM_ROUTE = "/semester/schedule-preview/confirm";
 const weekDays = buildCurrentWeekMonToFri();
 
 export default function SchedulePreviewPage() {
   const router = useRouter();
   const [blocks, setBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [stats, setStats] = useState<PlacementStats | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,6 +32,8 @@ export default function SchedulePreviewPage() {
           const body = await generateResponse.json().catch(() => null);
           throw new Error(body?.error ?? "자동 배치에 실패했어요.");
         }
+        const generateBody = await generateResponse.json();
+        if (!cancelled) setStats(generateBody.stats ?? null);
 
         const supabase = createClient();
         const from = weekDays[0].dateIso;
@@ -61,7 +66,7 @@ export default function SchedulePreviewPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">AI 배치 결과</h1>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {first.month}월 {first.day}일 — {last.day}일 · 학습 {studyCount}개
         </p>
@@ -78,11 +83,17 @@ export default function SchedulePreviewPage() {
           <p className="text-sm text-slate-400 dark:text-slate-500">배치하는 중...</p>
         ) : (
           <>
+            {stats && (
+              <div className="mb-4">
+                <AIWorkSummaryCard stats={stats} />
+              </div>
+            )}
+
             <WeekGrid weekDays={weekDays} blocks={blocks} onSelectBlock={handleSelectBlock} />
 
             <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               <CheckIcon className="h-4 w-4 shrink-0" />
-              충돌 없이 빈 시간에만 배치했어요
+              마감 임박순으로 빈 시간에 자동 배치했어요
             </div>
           </>
         )}
@@ -91,7 +102,10 @@ export default function SchedulePreviewPage() {
       <div className="px-6 pb-8 pt-4">
         <button
           type="button"
-          onClick={() => router.push(CONFIRM_ROUTE)}
+          onClick={() => {
+            const query = stats ? `?stats=${encodeURIComponent(JSON.stringify(stats))}` : "";
+            router.push(`${CONFIRM_ROUTE}${query}`);
+          }}
           className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           이대로 시작하기

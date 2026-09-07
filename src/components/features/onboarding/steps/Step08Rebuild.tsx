@@ -16,7 +16,7 @@ export function Step08Rebuild() {
         />
       </div>
 
-      <FlowArrow sparkles="single" label="AI 자동 재배치" />
+      <FlowArrow sparkles="single" label="자동 재배치" />
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">재배치 후</p>

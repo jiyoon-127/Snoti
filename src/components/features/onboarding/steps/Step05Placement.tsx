@@ -34,7 +34,7 @@ export function Step05Placement() {
             ["study", "study", "appointment", "study", "study"],
           ]}
         />
-        <BlockLegend items={[{ color: "study", label: "AI 학습 블록" }]} />
+        <BlockLegend items={[{ color: "study", label: "학습 블록" }]} />
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ export function StudyLoadResultCard({
     <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
-        AI 계산 결과
+        분산 학습 계산 결과
       </p>
       <p className="mt-3 text-lg text-slate-900 dark:text-slate-50">
         하루{" "}

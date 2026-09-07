@@ -179,7 +179,7 @@ export default function CalendarRebalancePage({
 
             <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
               <SparkleIcon className="h-4 w-4" />
-              AI 재배치안
+              빈 시간을 찾아 다시 짤 일정
             </p>
 
             {isPlacing && (

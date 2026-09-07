@@ -147,7 +147,7 @@ export default function SyllabusAnalyzingPage() {
       <div className="mt-auto px-6 pb-8 pt-6">
         <div className="flex items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
-          Snoti AI가 분석 중
+          강의계획서에서 시험일·과제·평가비율 뽑는 중
         </div>
       </div>
     </div>

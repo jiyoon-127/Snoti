@@ -8,7 +8,7 @@ export function Step07Choice() {
         selected
         icon={<CheckIcon className="h-5 w-5" />}
         title="이대로 확정"
-        subtitle="AI 제안 그대로 진행"
+        subtitle="자동 배치대로 진행"
       />
       <OptionCard
         icon={<RefreshIcon className="h-5 w-5" />}

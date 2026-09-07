@@ -110,7 +110,11 @@ export async function POST() {
       await saveScheduleBlocks(supabase, inserts);
     }
 
-    return NextResponse.json({ placed: result.placed, unplaced: result.unplaced });
+    return NextResponse.json({
+      placed: result.placed,
+      unplaced: result.unplaced,
+      stats: result.stats,
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "자동 배치 중 오류가 발생했어요." },

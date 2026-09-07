@@ -147,7 +147,7 @@ export default function CalendarPage({
                   <ConflictBanner
                     newEventText={`${conflict.otherBlock.title} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
                     conflictText={`${conflict.studyBlock.title} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
-                    aiSuggestion="AI가 빈 시간에 다시 배치할 수 있어요"
+                    aiSuggestion="빈 시간에 다시 배치할 수 있어요"
                     onCancel={() => setDismissedConflict(true)}
                     onConfirm={() =>
                       router.push(`${REBALANCE_ROUTE}?blockId=${conflict.studyBlock.id}`)

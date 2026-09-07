@@ -81,7 +81,7 @@ export default function StudyPatternPage() {
         <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
-            AI 인사이트
+            학습 패턴 분석
           </p>
           <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-slate-50">
             가장 집중이 잘 된 시간대 · 오후 2시 — 5시

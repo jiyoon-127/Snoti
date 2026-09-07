@@ -190,7 +190,7 @@ export default function FocusPage({
             <div>
               <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
               <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
-                AI가 {formatMinutesKorean(estimatedMinutes)}을 추천했어요
+                예상 시간 {formatMinutesKorean(estimatedMinutes)}으로 계산했어요
               </p>
             </div>
 

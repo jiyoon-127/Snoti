@@ -13,7 +13,7 @@ export function Step03Review() {
         <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3">
           <SparkleIcon className="h-4 w-4 text-sky-400" />
           <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-            AI가 이렇게 이해했어요
+            이렇게 정리했어요
           </span>
         </div>
         {ROWS.map((row) => (

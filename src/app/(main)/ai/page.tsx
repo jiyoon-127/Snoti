@@ -125,7 +125,7 @@ export default function QuickAddPage() {
     return (
       <div className="flex flex-1 flex-col">
         <div className="px-6 pt-6">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">AI 배치 결과</h1>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {parsedRequest.title} · {durationLabel} → {parsedRequest.sessions.length}회
           </p>
@@ -253,7 +253,7 @@ export default function QuickAddPage() {
                 disabled={isPlacing}
                 className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
               >
-                {isPlacing ? "배치 계산 중..." : "AI 배치 결과 보기 →"}
+                {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
               </button>
             </>
           )}

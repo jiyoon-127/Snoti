@@ -22,7 +22,7 @@ export function Step06Explanation() {
         <div className="flex-1 rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
           <p className="flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-3.5 w-3.5" />
-            AI 배치 이유
+            배치 이유
           </p>
           <p className="mt-1.5 text-sm leading-6 text-slate-700 dark:text-slate-200">
             마감까지 시간이 짧고, 비어 있는 시간이라 우선 배치했어요
@@ -32,7 +32,7 @@ export function Step06Explanation() {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-          AI는 이런 것들을 같이 봐요
+          마감일·평가비율·빈 시간을 같이 봐요
         </p>
         <div className="grid grid-cols-2 gap-3">
           {FACTORS.map((factor) => (

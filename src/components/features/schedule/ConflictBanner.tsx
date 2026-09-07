@@ -29,7 +29,7 @@ export function ConflictBanner({
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-700 dark:text-slate-200">
         <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
         <span>
-          <span className="font-semibold text-sky-600 dark:text-sky-400">AI 재배치 가능</span>
+          <span className="font-semibold text-sky-600 dark:text-sky-400">빈 시간에 재배치 가능</span>
           <br />
           {aiSuggestion}
         </span>
