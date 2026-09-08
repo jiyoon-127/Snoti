@@ -10,7 +10,7 @@ import {
   preferredWindowsToBuckets,
   type PreferredBucketKey,
 } from "@/components/features/settings/PreferredWindowsField";
-import { ChevronLeftIcon, LogOutIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile, updateDisplayName, updatePreferences } from "@/lib/supabase/profile";
 
@@ -219,6 +219,23 @@ export default function SettingsPage() {
             {preferencesError && (
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}
+
+            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                캘린더 앱으로 내보내기
+              </p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                지금까지의 일정을 파일로 내려받아 Google 캘린더 등에서 가져오기 하실 수 있어요
+              </p>
+              <a
+                href="/api/calendar/export.ics"
+                download
+                className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-600 dark:text-slate-300"
+              >
+                <ArrowDownIcon className="h-4 w-4" />
+                .ics 파일 다운로드
+              </a>
+            </div>
 
             {account.isAnonymous ? (
               <>
