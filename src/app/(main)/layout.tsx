@@ -1,4 +1,5 @@
 import { BottomNav } from "@/components/layout/BottomNav";
+import { GlobalFab } from "@/components/layout/GlobalFab";
 import { SyllabusUploadProvider } from "@/components/features/syllabus/SyllabusUploadContext";
 
 export default function MainLayout({
@@ -10,6 +11,7 @@ export default function MainLayout({
     <SyllabusUploadProvider>
       <div className="flex flex-1 flex-col">
         <div className="flex-1 overflow-y-auto">{children}</div>
+        <GlobalFab />
         <BottomNav />
       </div>
     </SyllabusUploadProvider>

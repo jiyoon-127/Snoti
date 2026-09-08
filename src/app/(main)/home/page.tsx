@@ -6,8 +6,7 @@ import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
-import { FloatingActionButton } from "@/components/ui/FloatingActionButton";
-import { PlusIcon, SettingsIcon } from "@/components/ui/icons";
+import { SettingsIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -130,10 +129,6 @@ export default function HomePage() {
           {!loadError && todayItems !== null && <TodaySchedule items={todayItems} />}
         </div>
       </div>
-
-      <FloatingActionButton onClick={() => router.push("/ai")} label="빠른 추가">
-        <PlusIcon className="h-6 w-6" />
-      </FloatingActionButton>
     </div>
   );
 }

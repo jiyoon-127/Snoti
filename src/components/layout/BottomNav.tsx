@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChartIcon,
   GraduationCapIcon,
   HomeIcon,
-  SparkleIcon,
   UsersIcon,
 } from "@/components/ui/icons";
 import type { ComponentType, SVGProps } from "react";
@@ -38,14 +38,22 @@ const TABS: Tab[] = [
     label: "학기",
     href: "/semester",
     icon: GraduationCapIcon,
-    isActive: (p) => p.startsWith("/semester"),
+    // /semester/report, /semester/streak-record는 "리포트" 탭 쪽으로 넘겨줘야 해서 제외한다
+    // (안 그러면 두 탭이 동시에 활성화된 것처럼 보임).
+    isActive: (p) =>
+      p.startsWith("/semester") &&
+      !p.startsWith("/semester/report") &&
+      !p.startsWith("/semester/streak-record"),
   },
   {
-    key: "ai",
-    label: "추가",
-    href: "/ai",
-    icon: SparkleIcon,
-    isActive: (p) => p.startsWith("/ai") || p.startsWith("/exam"),
+    key: "report",
+    label: "리포트",
+    href: "/report",
+    icon: BarChartIcon,
+    isActive: (p) =>
+      p.startsWith("/report") ||
+      p.startsWith("/semester/report") ||
+      p.startsWith("/semester/streak-record"),
   },
 ];
 

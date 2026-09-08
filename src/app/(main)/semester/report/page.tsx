@@ -7,7 +7,7 @@ import { StatTile } from "@/components/features/schedule/StatTile";
 import { SparkleIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadSemesterReport, type SemesterReport } from "@/lib/supabase/report";
+import { loadSemesterReport, semesterProgressLabel, type SemesterReport } from "@/lib/supabase/report";
 import { formatMinutesEnglish } from "@/lib/duration";
 
 // `/semester/report` — 한 학기 리포트 (ui_designs/21_report.png)
@@ -22,14 +22,6 @@ const SUBJECT_COLORS = [
   { bg: "bg-emerald-400", text: "text-emerald-500 dark:text-emerald-400" },
   { bg: "bg-sky-400", text: "text-sky-500 dark:text-sky-400" },
 ];
-
-// 한국 학기 관행(3~8월=1학기, 9~2월=2학기)으로 대략 라벨을 만든다 — 실제 "학기명"을 따로 저장하진 않기 때문.
-function semesterLabel(startDate: string): string {
-  const year = Number(startDate.slice(0, 4));
-  const month = Number(startDate.slice(5, 7));
-  const term = month >= 3 && month <= 8 ? "1학기" : "2학기";
-  return `${year}년 ${term} 마감`;
-}
 
 function minutesToHoursLabel(minutes: number): string {
   const hours = Math.round(minutes / 6) / 10; // 소수 첫째 자리까지
@@ -58,7 +50,7 @@ export default function SemesterReportPage() {
 
         if (!cancelled) {
           setHasSemester(true);
-          setHeaderLabel(semesterLabel(semester.startDate));
+          setHeaderLabel(semesterProgressLabel(semester));
         }
 
         const result = await loadSemesterReport(supabase, semester);
