@@ -4,9 +4,15 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
+import {
+  PreferredWindowsField,
+  bucketsToPreferredWindows,
+  preferredWindowsToBuckets,
+  type PreferredBucketKey,
+} from "@/components/features/settings/PreferredWindowsField";
 import { ChevronLeftIcon, LogOutIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadProfile, updateDisplayName } from "@/lib/supabase/profile";
+import { loadProfile, updateDisplayName, updatePreferences } from "@/lib/supabase/profile";
 
 // `/settings` — 계정 상태 확인, 이메일 계정 만들기, 로그아웃, 닉네임 수정
 const HOME_ROUTE = "/home";
@@ -22,6 +28,9 @@ export default function SettingsPage() {
   const router = useRouter();
   const [account, setAccount] = useState<AccountState | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
+  const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
@@ -49,6 +58,14 @@ export default function SettingsPage() {
             email: userResult.user?.email ?? null,
           });
           setDisplayName(profile?.displayName ?? "");
+          if (profile) {
+            setPreferredBuckets(preferredWindowsToBuckets(profile.preferredWindows));
+            setDailyMaxMinutesInput(
+              profile.preferredDailyMaxMinutes !== null
+                ? String(profile.preferredDailyMaxMinutes)
+                : ""
+            );
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -75,6 +92,37 @@ export default function SettingsPage() {
         error instanceof Error ? error.message : "표시 이름을 저장하지 못했어요."
       );
     }
+  }
+
+  async function persistPreferences(nextBuckets: Set<PreferredBucketKey>, nextDailyMaxInput: string) {
+    try {
+      const supabase = createClient();
+      const parsedDailyMax = Number(nextDailyMaxInput);
+      await updatePreferences(supabase, {
+        preferredWindows: bucketsToPreferredWindows(nextBuckets),
+        preferredDailyMaxMinutes:
+          nextDailyMaxInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
+      });
+    } catch (error) {
+      setPreferencesError(
+        error instanceof Error ? error.message : "선호 설정을 저장하지 못했어요."
+      );
+    }
+  }
+
+  function handleToggleBucket(key: PreferredBucketKey) {
+    setPreferredBuckets((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      persistPreferences(next, dailyMaxMinutesInput);
+      return next;
+    });
+  }
+
+  function handleDailyMaxMinutesChange(value: string) {
+    setDailyMaxMinutesInput(value);
+    persistPreferences(preferredBuckets, value);
   }
 
   async function handleCreateAccount(event: React.FormEvent) {
@@ -162,6 +210,15 @@ export default function SettingsPage() {
               value={displayName}
               onChange={handleSaveDisplayName}
             />
+            <PreferredWindowsField
+              selectedBuckets={preferredBuckets}
+              onToggleBucket={handleToggleBucket}
+              dailyMaxMinutes={dailyMaxMinutesInput}
+              onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
+            />
+            {preferencesError && (
+              <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
+            )}
 
             {account.isAnonymous ? (
               <>

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { loadProfile } from "@/lib/supabase/profile";
+import { loadRecentAvgFatigue } from "@/lib/supabase/checkins";
 import type { Database } from "@/lib/supabase/types";
 
 export const runtime = "nodejs";
@@ -58,6 +60,11 @@ export async function POST() {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
     }
 
+    const [profile, recentAvgFatigue] = await Promise.all([
+      loadProfile(supabase),
+      loadRecentAvgFatigue(supabase),
+    ]);
+
     // 이 화면(배치 결과)에 다시 들어올 때마다 이 API가 재호출될 수 있어서,
     // 이미 study 블록이 배치된 과제는 또 배치하지 않도록 건너뛴다 (중복 생성 방지).
     const alreadyPlacedAssignmentIds = new Set(
@@ -91,7 +98,9 @@ export async function POST() {
         endsAt: block.ends_at,
       })),
       tasks,
-      dailyMaxMinutes: DAILY_MAX_MINUTES,
+      dailyMaxMinutes: profile?.preferredDailyMaxMinutes ?? DAILY_MAX_MINUTES,
+      preferredWindows: profile?.preferredWindows,
+      recentAvgFatigue,
     });
 
     if (result.placed.length > 0) {

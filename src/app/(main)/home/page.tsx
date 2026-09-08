@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
+import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
 import { FloatingActionButton } from "@/components/ui/FloatingActionButton";
 import { PlusIcon, SettingsIcon } from "@/components/ui/icons";
@@ -11,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
+import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
@@ -33,6 +35,7 @@ export default function HomePage() {
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasCheckedInToday, setHasCheckedInToday] = useState(false);
 
   useEffect(() => {
     // 서버 렌더 시점과 사용자의 실제 로컬 시각이 다를 수 있어, 하이드레이션 불일치를 피하려고
@@ -48,15 +51,17 @@ export default function HomePage() {
       try {
         const supabase = createClient();
         const today = todayDateOnly();
-        const [scheduleResult, streakResult, profile] = await Promise.all([
+        const [scheduleResult, streakResult, profile, todayCheckin] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
           loadStreakInfo(supabase),
           loadProfile(supabase),
+          loadTodayCheckin(supabase),
         ]);
         if (!cancelled) {
           setTodayItems(scheduleResult);
           setStreak(streakResult);
           if (profile?.displayName) setUserName(profile.displayName);
+          setHasCheckedInToday(todayCheckin !== null);
         }
       } catch (error) {
         if (!cancelled) {
@@ -104,6 +109,15 @@ export default function HomePage() {
             contextLabel="수업 직후 알림"
             question="새 과제 있나요?"
           />
+          {!hasCheckedInToday && (
+            <FatigueCheckinCard
+              onSubmit={async (score) => {
+                const supabase = createClient();
+                await saveTodayCheckin(supabase, score);
+                setHasCheckedInToday(true);
+              }}
+            />
+          )}
 
           {loadError && (
             <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">

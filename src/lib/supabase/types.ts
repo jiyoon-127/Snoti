@@ -12,18 +12,24 @@ export type Database = {
           id: string;
           display_name: string;
           friend_code: string;
+          preferred_study_windows: Json | null;
+          preferred_daily_max_minutes: number | null;
           created_at: string;
         };
         Insert: {
           id: string;
           display_name?: string;
           friend_code?: string;
+          preferred_study_windows?: Json | null;
+          preferred_daily_max_minutes?: number | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           display_name?: string;
           friend_code?: string;
+          preferred_study_windows?: Json | null;
+          preferred_daily_max_minutes?: number | null;
           created_at?: string;
         };
         Relationships: [];
@@ -348,6 +354,33 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      fatigue_checkins: {
+        Row: {
+          id: string;
+          user_id: string;
+          checkin_date: string;
+          fatigue_score: number;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          checkin_date: string;
+          fatigue_score: number;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          checkin_date?: string;
+          fatigue_score?: number;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
       };
     };
     Views: Record<string, never>;

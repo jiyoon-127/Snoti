@@ -10,6 +10,12 @@ import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { updatePreferences } from "@/lib/supabase/profile";
+import {
+  PreferredWindowsField,
+  bucketsToPreferredWindows,
+  type PreferredBucketKey,
+} from "@/components/features/settings/PreferredWindowsField";
 import { PlusIcon, XIcon } from "@/components/ui/icons";
 
 // `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
@@ -37,8 +43,19 @@ export default function SemesterSetupPage() {
   const [semesterStart, setSemesterStart] = useState("");
   const [semesterEnd, setSemesterEnd] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
+  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  function toggleBucket(key: PreferredBucketKey) {
+    setPreferredBuckets((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   function patchCourse(id: string, patch: Partial<Course>) {
     setCourses((current) =>
@@ -90,6 +107,14 @@ export default function SemesterSetupPage() {
       );
       await saveScheduleBlocks(supabase, classBlocks);
 
+      // 4) 선호 학습 시간대 · 하루 최대 학습 시간 저장
+      const parsedDailyMax = Number(dailyMaxMinutesInput);
+      await updatePreferences(supabase, {
+        preferredWindows: bucketsToPreferredWindows(preferredBuckets),
+        preferredDailyMaxMinutes:
+          dailyMaxMinutesInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
+      });
+
       router.push(SEMESTER_ROUTE);
     } catch (error) {
       setSaveError(
@@ -126,6 +151,15 @@ export default function SemesterSetupPage() {
               className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm"
             />
           </div>
+        </div>
+
+        <div className="mt-4">
+          <PreferredWindowsField
+            selectedBuckets={preferredBuckets}
+            onToggleBucket={toggleBucket}
+            dailyMaxMinutes={dailyMaxMinutesInput}
+            onDailyMaxMinutesChange={setDailyMaxMinutesInput}
+          />
         </div>
 
         <div className="mt-4 flex flex-col gap-4">

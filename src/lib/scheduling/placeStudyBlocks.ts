@@ -7,6 +7,8 @@
 // 3) 이미 확정된 일정(수업 등)과 절대 겹치지 않게, 빈 시간에만 배치
 // 4) 긴 학습량은 하루에 몰아넣지 않고 여러 세션(약 50분 단위)으로 쪼갬
 // 5) 하루 총 학습 배치량이 dailyMaxMinutes를 넘지 않게 다음 날로 넘김
+// 6) 선호 시간대(preferredWindows)가 있으면 그 시간대를 먼저 훑고, 못 채우면 전체 범위로 확장
+// 7) 최근 평균 피로도(recentAvgFatigue)가 높으면 "오늘"의 배치량 상한만 낮춤 (다른 날은 그대로)
 
 export type PlacementTask = {
   id: string; // assignments 테이블의 실제 id — schedule_blocks.assignment_id로 그대로 저장된다
@@ -18,16 +20,25 @@ export type PlacementTask = {
   estimatedMinutes: number; // 필요한 총 학습 시간
 };
 
+// 선호 학습 시간대 하나. weekday가 null이면 "매일" 적용된다 (0=일 ... 6=토).
+export type PreferredWindow = {
+  weekday: number | null;
+  startTime: string; // "HH:mm"
+  endTime: string; // "HH:mm"
+};
+
 export type PlacementInput = {
   semester: { startDate: string; endDate: string };
   fixedBlocks: { startsAt: string; endsAt: string }[]; // 이미 확정된 수업/개인 일정 — 겹치면 안 됨
   tasks: PlacementTask[];
   dailyMaxMinutes: number; // 하루 최대 학습 배치량
   today?: string; // 테스트에서 날짜를 고정하고 싶을 때만 지정. 생략하면 한국 시간 기준 오늘.
+  preferredWindows?: PreferredWindow[]; // 등록해둔 선호 학습 시간대 — 있으면 이 시간대를 먼저 탐색
+  recentAvgFatigue?: number; // 최근 3일 평균 피로도(1~5). 4 이상이면 "오늘"의 배치량 상한을 20% 낮춘다
 };
 
 export type PlacementReason = {
-  tag: "마감" | "중요도" | "빈시간";
+  tag: "마감" | "중요도" | "빈시간" | "선호시간";
   description: string;
 };
 
@@ -65,6 +76,8 @@ const SESSION_TARGET_MINUTES = 50; // 세션 하나의 목표 길이 (40~60분 �
 const STUDY_WINDOW_START_MINUTES = 8 * 60; // 하루 중 08:00부터
 const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는다
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
+const FATIGUE_THRESHOLD = 4; // 이 값 이상이면 "많이 지쳤다"고 본다
+const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상한을 20% 낮춘다
 
 // DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(우리가 저장할 때 쓴 +09:00 표시가 남아있지 않음),
 // "그 날짜"를 구할 때 문자열을 그냥 자르면 안 되고 Asia/Seoul 기준으로 다시 변환해야 한다.
@@ -95,10 +108,20 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
   return Math.round((to - from) / (24 * 60 * 60 * 1000));
 }
 
+// 요일은 시각과 무관하게 "그 날짜" 하나로 정해지므로, UTC 자정에 앵커링해도 안전하다 (0=일 ... 6=토).
+function weekdayOfDay(dateIso: string): number {
+  return new Date(`${dateIso}T00:00:00Z`).getUTCDay();
+}
+
 function minutesToTime(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function timeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
 }
 
 // 한국 시간(KST, UTC+9) 고정 오프셋으로 날짜+분(0~1439)을 timestamptz 문자열로 만든다.
@@ -130,6 +153,28 @@ function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): b
   return aStart < bEnd && bStart < aEnd;
 }
 
+// 그날 적용되는 선호 시간대들을 분 단위 [시작, 끝] 범위로 변환한다. 전체 탐색 범위(08:00~23:00) 밖으로
+// 나가지 않게 잘라내고, 등록된 선호 시간대가 없는 날이면 빈 배열을 돌려준다(그 날은 그냥 건너뛰게 됨).
+function preferredRangesForDay(day: string, preferredWindows: PreferredWindow[]): [number, number][] {
+  const weekday = weekdayOfDay(day);
+  return preferredWindows
+    .filter((window) => window.weekday === null || window.weekday === weekday)
+    .map((window): [number, number] => [
+      Math.max(timeToMinutes(window.startTime), STUDY_WINDOW_START_MINUTES),
+      Math.min(timeToMinutes(window.endTime), STUDY_WINDOW_END_MINUTES),
+    ])
+    .filter(([start, end]) => start < end);
+}
+
+// 선호 시간대의 시작 시각을 보고 "아침/오후/저녁/새벽" 중 하나로 대략 이름 붙인다 (배치 이유 문구용).
+function labelForWindowStart(startMinutes: number): string {
+  const hour = Math.floor(startMinutes / 60);
+  if (hour < 6) return "새벽";
+  if (hour < 12) return "아침";
+  if (hour < 18) return "오후";
+  return "저녁";
+}
+
 // 배치한 빈 시간이 "수업 직후"인지 "수업 사이"인지에 따라 다른 문구를 만든다.
 function describeGap(day: string, slotStart: number, slotEnd: number, busy: BusyInterval[]): string {
   const sameDay = busy.filter((interval) => interval.day === day);
@@ -149,10 +194,11 @@ function buildReasons(
   day: string,
   slotStart: number,
   slotEnd: number,
-  busy: BusyInterval[]
+  busy: BusyInterval[],
+  preferredWindowStartMinutes: number | null
 ): PlacementReason[] {
   const daysLeft = daysBetweenIso(today, task.dueDate);
-  return [
+  const reasons: PlacementReason[] = [
     {
       tag: "마감",
       description: `마감까지 ${daysLeft}일 남았고 평가 비율 ${task.gradeWeight}%예요`,
@@ -169,6 +215,69 @@ function buildReasons(
       description: describeGap(day, slotStart, slotEnd, busy),
     },
   ];
+
+  if (preferredWindowStartMinutes !== null) {
+    reasons.push({
+      tag: "선호시간",
+      description: `평소 선호하시는 ${labelForWindowStart(preferredWindowStartMinutes)} 시간대에 배치했어요`,
+    });
+  }
+
+  return reasons;
+}
+
+type FoundSlot = {
+  day: string;
+  slotStart: number;
+  slotEnd: number;
+  startsAt: string;
+  endsAt: string;
+  rangeStart: number;
+};
+
+// 하루씩 훑으면서(day 루프) 그 날 허용된 시간 범위들(ranges) 안에서 30분 단위로 빈 슬롯을 찾는다.
+// 실제로 상태를 바꾸진 않고(부수효과 없음) 찾은 자리만 돌려준다 — 커밋은 호출부에서 한다.
+function findAvailableSlot(
+  sessionMinutes: number,
+  searchStart: string,
+  searchEnd: string,
+  dailyUsedMinutes: Map<string, number>,
+  dailyMaxMinutesForDay: (day: string) => number,
+  busy: BusyInterval[],
+  rangesForDay: (day: string) => [number, number][],
+  onCandidate: () => void,
+  onConflict: () => void
+): FoundSlot | null {
+  for (let day = searchStart; day <= searchEnd; day = addDaysIso(day, 1)) {
+    const usedToday = dailyUsedMinutes.get(day) ?? 0;
+    if (usedToday + sessionMinutes > dailyMaxMinutesForDay(day)) continue;
+
+    for (const [rangeStart, rangeEnd] of rangesForDay(day)) {
+      for (
+        let slotStartMin = rangeStart;
+        slotStartMin + sessionMinutes <= rangeEnd;
+        slotStartMin += SLOT_STEP_MINUTES
+      ) {
+        const slotEndMin = slotStartMin + sessionMinutes;
+        const startsAt = toKstIso(day, slotStartMin);
+        const endsAt = toKstIso(day, slotEndMin);
+        const slotStart = new Date(startsAt).getTime();
+        const slotEnd = new Date(endsAt).getTime();
+
+        onCandidate();
+        const hasConflict = busy.some(
+          (interval) => interval.day === day && overlaps(slotStart, slotEnd, interval.start, interval.end)
+        );
+        if (hasConflict) {
+          onConflict();
+          continue;
+        }
+
+        return { day, slotStart, slotEnd, startsAt, endsAt, rangeStart };
+      }
+    }
+  }
+  return null;
 }
 
 export function placeStudyBlocks(input: PlacementInput): PlacementResult {
@@ -181,6 +290,15 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   const unplaced: UnplacedTask[] = [];
   let candidateSlots = 0;
   let conflictsAvoided = 0;
+
+  // 최근 평균 피로도가 높으면 "오늘"의 배치량 상한만 낮춘다 (다른 날은 그대로 dailyMaxMinutes).
+  const isFatiguedToday = (input.recentAvgFatigue ?? 0) >= FATIGUE_THRESHOLD;
+  const fatiguedDailyMax = Math.round(input.dailyMaxMinutes * FATIGUE_DAILY_MAX_MULTIPLIER);
+  const dailyMaxMinutesForDay = (day: string) =>
+    isFatiguedToday && day === today ? fatiguedDailyMax : input.dailyMaxMinutes;
+
+  const fullDayRange: [number, number][] = [[STUDY_WINDOW_START_MINUTES, STUDY_WINDOW_END_MINUTES]];
+  const hasPreferredWindows = (input.preferredWindows?.length ?? 0) > 0;
 
   // 1) 마감일 오름차순 -> 같은 마감일이면 평가 비율(중요도) 내림차순
   const sortedTasks = [...input.tasks].sort((a, b) => {
@@ -200,52 +318,66 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     let unplacedMinutesForTask = 0;
 
     for (const sessionMinutes of sessions) {
-      let placedThisSession = false;
+      const onCandidate = () => (candidateSlots += 1);
+      const onConflict = () => (conflictsAvoided += 1);
 
-      for (let day = searchStart; day <= searchEnd; day = addDaysIso(day, 1)) {
-        // 4) 하루 최대 학습량을 넘으면 이 날은 건너뛰고 다음 날로
-        const usedToday = dailyUsedMinutes.get(day) ?? 0;
-        if (usedToday + sessionMinutes > input.dailyMaxMinutes) continue;
-
-        for (
-          let slotStartMin = STUDY_WINDOW_START_MINUTES;
-          slotStartMin + sessionMinutes <= STUDY_WINDOW_END_MINUTES;
-          slotStartMin += SLOT_STEP_MINUTES
-        ) {
-          const slotEndMin = slotStartMin + sessionMinutes;
-          const startsAt = toKstIso(day, slotStartMin);
-          const endsAt = toKstIso(day, slotEndMin);
-          const slotStart = new Date(startsAt).getTime();
-          const slotEnd = new Date(endsAt).getTime();
-
-          candidateSlots += 1;
-          const hasConflict = busy.some(
-            (interval) => interval.day === day && overlaps(slotStart, slotEnd, interval.start, interval.end)
-          );
-          if (hasConflict) {
-            conflictsAvoided += 1;
-            continue;
-          }
-
-          placed.push({
-            taskId: task.id,
-            courseId: task.courseId,
-            title: task.title,
-            startsAt,
-            endsAt,
-            reasons: buildReasons(task, today, day, slotStart, slotEnd, busy),
-          });
-
-          busy.push({ day, start: slotStart, end: slotEnd });
-          dailyUsedMinutes.set(day, usedToday + sessionMinutes);
-          placedThisSession = true;
-          break;
-        }
-
-        if (placedThisSession) break;
+      // 6) 선호 시간대가 있으면 먼저 그 시간대들만 훑는다.
+      let found: FoundSlot | null = null;
+      let placedViaPreferred = false;
+      if (hasPreferredWindows) {
+        found = findAvailableSlot(
+          sessionMinutes,
+          searchStart,
+          searchEnd,
+          dailyUsedMinutes,
+          dailyMaxMinutesForDay,
+          busy,
+          (day) => preferredRangesForDay(day, input.preferredWindows!),
+          onCandidate,
+          onConflict
+        );
+        placedViaPreferred = found !== null;
       }
 
-      if (!placedThisSession) {
+      // 선호 시간대에서 못 찾았으면(또는 애초에 등록 안 했으면) 기존처럼 하루 전체 범위로 확장해서 다시 찾는다.
+      if (!found) {
+        found = findAvailableSlot(
+          sessionMinutes,
+          searchStart,
+          searchEnd,
+          dailyUsedMinutes,
+          dailyMaxMinutesForDay,
+          busy,
+          () => fullDayRange,
+          onCandidate,
+          onConflict
+        );
+      }
+
+      if (found) {
+        placed.push({
+          taskId: task.id,
+          courseId: task.courseId,
+          title: task.title,
+          startsAt: found.startsAt,
+          endsAt: found.endsAt,
+          reasons: buildReasons(
+            task,
+            today,
+            found.day,
+            found.slotStart,
+            found.slotEnd,
+            busy,
+            placedViaPreferred ? found.rangeStart : null
+          ),
+        });
+
+        busy.push({ day: found.day, start: found.slotStart, end: found.slotEnd });
+        dailyUsedMinutes.set(
+          found.day,
+          (dailyUsedMinutes.get(found.day) ?? 0) + sessionMinutes
+        );
+      } else {
         unplacedMinutesForTask += sessionMinutes;
       }
     }
