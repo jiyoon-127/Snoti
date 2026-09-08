@@ -355,6 +355,33 @@ export type Database = {
           },
         ];
       };
+      user_scheduling_stats: {
+        Row: {
+          user_id: string;
+          duration_correction_factor: number;
+          best_completion_weekday: number | null;
+          best_completion_hour: number | null;
+          sample_size: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          duration_correction_factor?: number;
+          best_completion_weekday?: number | null;
+          best_completion_hour?: number | null;
+          sample_size?: number;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          duration_correction_factor?: number;
+          best_completion_weekday?: number | null;
+          best_completion_hour?: number | null;
+          sample_size?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       fatigue_checkins: {
         Row: {
           id: string;
@@ -392,6 +419,15 @@ export type Database = {
       get_friend_focus_status: {
         Args: { friend_ids: string[] };
         Returns: { user_id: string; started_at: string }[];
+      };
+      upsert_user_scheduling_stats: {
+        Args: {
+          p_duration_correction_factor: number;
+          p_best_completion_weekday: number | null;
+          p_best_completion_hour: number | null;
+          p_sample_size: number;
+        };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

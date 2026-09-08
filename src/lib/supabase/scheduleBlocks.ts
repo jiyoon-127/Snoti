@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
-import { todayDateOnly } from "@/lib/scheduling/format";
+import { todayDateOnly, toMinutes } from "@/lib/scheduling/format";
+import { computeUserStats, type CompletedBlockSample } from "@/lib/scheduling/computeUserStats";
 
 type TypedClient = SupabaseClient<Database>;
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
@@ -199,6 +200,49 @@ export async function completeScheduleBlock(
 
   if (streakError) {
     throw new Error(streakError.message);
+  }
+
+  // 완료 기록 기반 개인화 보정 계수 재계산 (명세서 #12) — 부가 기능이라, 여기서 실패해도
+  // "완료 처리" 자체(위의 스트릭 저장까지)는 이미 끝난 상태이므로 사용자에게 에러를 보여주지 않고 조용히 넘어간다.
+  try {
+    await recomputeUserSchedulingStats(supabase, user.id);
+  } catch {
+    // 통계 재계산 실패는 무시 — 다음 완료 시점에 다시 시도하면 된다.
+  }
+}
+
+async function recomputeUserSchedulingStats(supabase: TypedClient, userId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at, actual_minutes")
+    .eq("user_id", userId)
+    .eq("tone", "study")
+    .eq("status", "completed")
+    .not("actual_minutes", "is", null);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const samples: CompletedBlockSample[] = (data ?? [])
+    .filter((row): row is typeof row & { actual_minutes: number } => row.actual_minutes !== null)
+    .map((row) => ({
+      estimatedMinutes: toMinutes(row.starts_at, row.ends_at),
+      actualMinutes: row.actual_minutes,
+      startsAt: row.starts_at,
+    }));
+
+  const stats = computeUserStats(samples);
+
+  const { error: upsertError } = await supabase.rpc("upsert_user_scheduling_stats", {
+    p_duration_correction_factor: stats.durationCorrectionFactor,
+    p_best_completion_weekday: stats.bestCompletionWeekday,
+    p_best_completion_hour: stats.bestCompletionHour,
+    p_sample_size: stats.sampleSize,
+  });
+
+  if (upsertError) {
+    throw new Error(upsertError.message);
   }
 }
 

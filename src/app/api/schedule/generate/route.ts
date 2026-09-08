@@ -11,6 +11,8 @@ export const runtime = "nodejs";
 // 과제 하나에 필요한 학습 시간을 아직 사용자가 직접 입력하는 화면이 없어서 우선 고정값을 쓴다.
 const DEFAULT_ASSIGNMENT_ESTIMATED_MINUTES = 90;
 const DAILY_MAX_MINUTES = 180;
+// 완료 기록 기반 보정 계수(명세서 #12)는 데이터가 이 정도는 쌓여야 신뢰할 만하다고 보고 적용한다.
+const MIN_SAMPLE_SIZE_FOR_CORRECTION = 5;
 
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 
@@ -60,10 +62,22 @@ export async function POST() {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
     }
 
-    const [profile, recentAvgFatigue] = await Promise.all([
+    const [profile, recentAvgFatigue, schedulingStats] = await Promise.all([
       loadProfile(supabase),
       loadRecentAvgFatigue(supabase),
+      supabase
+        .from("user_scheduling_stats")
+        .select("duration_correction_factor, sample_size")
+        .eq("user_id", user.id)
+        .maybeSingle()
+        .then(({ data }) => data),
     ]);
+
+    // 완료 기록이 충분히(5건 이상) 쌓인 사용자만 보정 계수를 반영하고, 그 전까지는 기존 로직 그대로 동작한다.
+    const durationCorrectionFactor =
+      schedulingStats && schedulingStats.sample_size >= MIN_SAMPLE_SIZE_FOR_CORRECTION
+        ? Number(schedulingStats.duration_correction_factor)
+        : 1;
 
     // 이 화면(배치 결과)에 다시 들어올 때마다 이 API가 재호출될 수 있어서,
     // 이미 study 블록이 배치된 과제는 또 배치하지 않도록 건너뛴다 (중복 생성 방지).
@@ -86,7 +100,7 @@ export async function POST() {
           title: assignment.title,
           dueDate: assignment.due_date,
           gradeWeight: course.grade_weight_assignment,
-          estimatedMinutes: DEFAULT_ASSIGNMENT_ESTIMATED_MINUTES,
+          estimatedMinutes: Math.round(DEFAULT_ASSIGNMENT_ESTIMATED_MINUTES * durationCorrectionFactor),
         });
       }
     }
