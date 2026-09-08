@@ -9,7 +9,7 @@ import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUpload
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
-import { saveSemester, loadSemester } from "@/lib/supabase/semesters";
+import { saveSemester, startNewSemester, loadSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
@@ -23,7 +23,12 @@ const DEFAULT_SEMESTER_END = "2026-06-19";
 
 export default function SyllabusReviewPage() {
   const router = useRouter();
-  const { courses: contextCourses, setCourses: setContextCourses } = useSyllabusUpload();
+  const {
+    courses: contextCourses,
+    setCourses: setContextCourses,
+    isNewSemester,
+    setIsNewSemester,
+  } = useSyllabusUpload();
   const [courses, setCourses] = useState<Course[]>(contextCourses ?? []);
   const [courseIndex, setCourseIndex] = useState(0);
   const [semesterStart, setSemesterStart] = useState(DEFAULT_SEMESTER_START);
@@ -40,7 +45,9 @@ export default function SyllabusReviewPage() {
   }, []);
 
   // 이미 등록된 학기가 있으면(예: 강의계획서를 여러 번 업로드하는 경우) 하드코딩된 기본값 대신 그 값을 채운다.
+  // 단, "다음 학기 시작하기"로 들어온 경우엔 지난 학기 날짜를 그대로 채우면 안 되니 기본값을 유지한다.
   useEffect(() => {
+    if (isNewSemester) return;
     let cancelled = false;
 
     async function load() {
@@ -60,6 +67,7 @@ export default function SyllabusReviewPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (courses.length === 0) {
@@ -100,8 +108,12 @@ export default function SyllabusReviewPage() {
       // 1) 과목·과제·수업 시간 저장 (방금 생성된 과목의 실제 DB id를 돌려받는다)
       const savedCourses = await saveCourses(supabase, courses);
 
-      // 2) 학기 시작/종료일 저장
-      await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+      // 2) 학기 시작/종료일 저장 — "다음 학기 시작하기"로 왔으면 지금 학기를 지난 학기로 넘기고 새로 만든다
+      if (isNewSemester) {
+        await startNewSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+      } else {
+        await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+      }
 
       // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
       const {
@@ -123,6 +135,7 @@ export default function SyllabusReviewPage() {
       await saveScheduleBlocks(supabase, classBlocks);
 
       setContextCourses(courses);
+      setIsNewSemester(false);
       router.push(NEXT_ROUTE);
     } catch (error) {
       setSaveError(

@@ -1,80 +1,177 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubjectHoursBar } from "@/components/features/report/SubjectHoursBar";
 import { StatTile } from "@/components/features/schedule/StatTile";
 import { SparkleIcon } from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import { loadSemester } from "@/lib/supabase/semesters";
+import { loadSemesterReport, type SemesterReport } from "@/lib/supabase/report";
+import { formatMinutesEnglish } from "@/lib/duration";
 
 // `/semester/report` — 한 학기 리포트 (ui_designs/21_report.png)
-const TOTAL_HOURS = 214;
-const DAILY_AVERAGE_LABEL = "1h 47m";
-const LAST_SEMESTER_DELTA_LABEL = "+38h";
-const MAX_STREAK_DAYS = 27;
-const COMPLETION_RATE_PERCENT = 87;
 const PATTERN_ROUTE = "/semester/report/pattern";
+const SEMESTER_ROUTE = "/semester";
 
-const SUBJECT_HOURS = [
-  { label: "자료구조", hours: 78, colorClass: "bg-rose-400", textColorClass: "text-rose-500 dark:text-rose-400" },
-  { label: "경제학", hours: 62, colorClass: "bg-orange-400", textColorClass: "text-orange-500 dark:text-orange-400" },
-  { label: "미적분", hours: 44, colorClass: "bg-violet-400", textColorClass: "text-violet-500 dark:text-violet-400" },
-  { label: "심리학", hours: 30, colorClass: "bg-emerald-400", textColorClass: "text-emerald-500 dark:text-emerald-400" },
+// 과목별 막대 색을 순서대로 돌려쓴다 (과목 개수가 고정이 아니라서 미리 4개만 정해둘 수 없음).
+const SUBJECT_COLORS = [
+  { bg: "bg-rose-400", text: "text-rose-500 dark:text-rose-400" },
+  { bg: "bg-orange-400", text: "text-orange-500 dark:text-orange-400" },
+  { bg: "bg-violet-400", text: "text-violet-500 dark:text-violet-400" },
+  { bg: "bg-emerald-400", text: "text-emerald-500 dark:text-emerald-400" },
+  { bg: "bg-sky-400", text: "text-sky-500 dark:text-sky-400" },
 ];
 
-const MAX_SUBJECT_HOURS = Math.max(...SUBJECT_HOURS.map((s) => s.hours));
+// 한국 학기 관행(3~8월=1학기, 9~2월=2학기)으로 대략 라벨을 만든다 — 실제 "학기명"을 따로 저장하진 않기 때문.
+function semesterLabel(startDate: string): string {
+  const year = Number(startDate.slice(0, 4));
+  const month = Number(startDate.slice(5, 7));
+  const term = month >= 3 && month <= 8 ? "1학기" : "2학기";
+  return `${year}년 ${term} 마감`;
+}
+
+function minutesToHoursLabel(minutes: number): string {
+  const hours = Math.round(minutes / 6) / 10; // 소수 첫째 자리까지
+  return Number.isInteger(hours) ? `${hours}` : hours.toFixed(1);
+}
 
 export default function SemesterReportPage() {
   const router = useRouter();
+  const [headerLabel, setHeaderLabel] = useState<string | null>(null);
+  const [report, setReport] = useState<SemesterReport | null>(null);
+  const [hasSemester, setHasSemester] = useState<boolean | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const semester = await loadSemester(supabase);
+
+        if (!semester) {
+          if (!cancelled) setHasSemester(false);
+          return;
+        }
+
+        if (!cancelled) {
+          setHasSemester(true);
+          setHeaderLabel(semesterLabel(semester.startDate));
+        }
+
+        const result = await loadSemesterReport(supabase, semester);
+        if (!cancelled) setReport(result);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "리포트를 불러오지 못했어요.");
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const maxSubjectMinutes = Math.max(1, ...(report?.subjectHours.map((s) => s.minutes) ?? [1]));
 
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-6 pt-6">
-        <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">2026년 1학기 마감</p>
+        <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">한 학기 리포트</h1>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div
-          className="rounded-2xl p-6 text-center"
-          style={{
-            background: "linear-gradient(135deg, #dbeefe 0%, #dcfce7 100%)",
-          }}
-        >
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">총 학습 시간</p>
-          <p className="mt-1 text-5xl font-bold text-slate-900 dark:text-slate-50">
-            {TOTAL_HOURS}
-            <span className="text-2xl text-slate-600 dark:text-slate-300">시간</span>
-          </p>
-          <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
-            하루 평균 {DAILY_AVERAGE_LABEL} · 지난 학기 {LAST_SEMESTER_DELTA_LABEL}
-          </p>
-        </div>
+        {loadError && (
+          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            {loadError}
+          </div>
+        )}
 
-        <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
-          과목별 학습 시간
-        </p>
-        <div className="mt-2 flex flex-col gap-4 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
-          {SUBJECT_HOURS.map((subject) => (
-            <SubjectHoursBar
-              key={subject.label}
-              label={subject.label}
-              hours={subject.hours}
-              maxHours={MAX_SUBJECT_HOURS}
-              colorClass={subject.colorClass}
-              textColorClass={subject.textColorClass}
-            />
-          ))}
-        </div>
+        {!loadError && hasSemester === false && (
+          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
+            <p className="text-sm text-slate-500 dark:text-slate-400">아직 등록된 학기가 없어요.</p>
+            <button
+              type="button"
+              onClick={() => router.push(SEMESTER_ROUTE)}
+              className="mt-4 rounded-xl bg-sky-500 px-4 py-2 text-sm font-bold text-white"
+            >
+              학기 등록하러 가기
+            </button>
+          </div>
+        )}
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <StatTile label="최대 스트릭" value={`${MAX_STREAK_DAYS}일 🔥`} />
-          <StatTile label="완료율" value={`${COMPLETION_RATE_PERCENT}%`} />
-        </div>
+        {!loadError && hasSemester && !report && (
+          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+        )}
 
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
-          <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
-          예상보다 평균 <span className="font-bold">12% 더</span> 걸렸어요. 다음
-          학기에 반영
-        </div>
+        {!loadError && report && (
+          <>
+            <div
+              className="rounded-2xl p-6 text-center"
+              style={{ background: "linear-gradient(135deg, #dbeefe 0%, #dcfce7 100%)" }}
+            >
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">총 학습 시간</p>
+              <p className="mt-1 text-5xl font-bold text-slate-900 dark:text-slate-50">
+                {Math.round(report.totalMinutes / 60)}
+                <span className="text-2xl text-slate-600 dark:text-slate-300">시간</span>
+              </p>
+              <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">
+                하루 평균 {formatMinutesEnglish(report.dailyAverageMinutes)}
+                {report.previousSemesterDeltaMinutes !== null &&
+                  ` · 지난 학기 ${report.previousSemesterDeltaMinutes >= 0 ? "+" : "-"}${Math.round(
+                    Math.abs(report.previousSemesterDeltaMinutes) / 60
+                  )}h`}
+              </p>
+            </div>
+
+            <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
+              과목별 학습 시간
+            </p>
+            <div className="mt-2 flex flex-col gap-4 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+              {report.subjectHours.length === 0 && (
+                <p className="text-sm text-slate-400 dark:text-slate-500">아직 학습 기록이 없어요</p>
+              )}
+              {report.subjectHours.map((subject, index) => {
+                const color = SUBJECT_COLORS[index % SUBJECT_COLORS.length];
+                return (
+                  <SubjectHoursBar
+                    key={subject.courseName}
+                    label={subject.courseName}
+                    hours={Number(minutesToHoursLabel(subject.minutes))}
+                    maxHours={Number(minutesToHoursLabel(maxSubjectMinutes))}
+                    colorClass={color.bg}
+                    textColorClass={color.text}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <StatTile label="최대 스트릭" value={`${report.maxStreakDays}일 🔥`} />
+              <StatTile
+                label="완료율"
+                value={report.completionRatePercent !== null ? `${report.completionRatePercent}%` : "-"}
+              />
+            </div>
+
+            {report.durationCorrectionPercent !== null && report.durationCorrectionPercent !== 0 && (
+              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
+                예상보다 평균{" "}
+                <span className="font-bold">
+                  {Math.abs(report.durationCorrectionPercent)}%{" "}
+                  {report.durationCorrectionPercent > 0 ? "더" : "덜"}
+                </span>{" "}
+                걸렸어요. 다음 학기에 반영
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <div className="px-6 pb-8 pt-4">

@@ -186,6 +186,7 @@ export type Database = {
           user_id: string;
           start_date: string;
           end_date: string;
+          is_current: boolean;
           created_at: string;
         };
         Insert: {
@@ -193,6 +194,7 @@ export type Database = {
           user_id: string;
           start_date: string;
           end_date: string;
+          is_current?: boolean;
           created_at?: string;
         };
         Update: {
@@ -200,6 +202,7 @@ export type Database = {
           user_id?: string;
           start_date?: string;
           end_date?: string;
+          is_current?: boolean;
           created_at?: string;
         };
         Relationships: [];
