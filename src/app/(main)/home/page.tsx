@@ -21,27 +21,13 @@ const SETTINGS_ROUTE = "/settings";
 // 특정 과제에 매이지 않은 일반적인 안내 문구라 실데이터로 대체할 지표가 없어 고정값을 유지한다.
 const DEFAULT_MINUTES_TO_EXTEND = 25;
 
-function greetingForHour(hour: number): string {
-  if (hour < 12) return "좋은 아침이에요";
-  if (hour < 18) return "좋은 오후예요";
-  return "좋은 저녁이에요";
-}
-
 export default function HomePage() {
   const router = useRouter();
-  const [greeting, setGreeting] = useState("안녕하세요");
   const [userName, setUserName] = useState(DEFAULT_USER_NAME);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasCheckedInToday, setHasCheckedInToday] = useState(false);
-
-  useEffect(() => {
-    // 서버 렌더 시점과 사용자의 실제 로컬 시각이 다를 수 있어, 하이드레이션 불일치를 피하려고
-    // 마운트 후 클라이언트에서만 인사말을 계산한다.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setGreeting(greetingForHour(new Date().getHours()));
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,8 +67,7 @@ export default function HomePage() {
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
         <div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{greeting}</p>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님 👋</h1>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
         </div>
         <button
           type="button"
