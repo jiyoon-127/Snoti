@@ -7,18 +7,23 @@
 ## 1. 시스템 구성
 
 ```
-Client (Next.js App Router, PWA)
-   │  fetch
-   ▼
+Client (Next.js App Router, PWA)                    ▲ Web Push (VAPID)
+   │  fetch                                          │
+   ▼                                                  │
 API Routes (src/app/api/**)  ──── Anthropic API (강의계획서/이미지/자연어 분석)
-   │
+   │                     ▲                            │
+   │                     └── 외부 ICS 파일/URL (캘린더 가져오기)
    ▼
 Supabase (PostgreSQL + Auth + Row Level Security)
+   │
+   └── DB 트리거(친구요청/수락/응원) ──▶ notifications 테이블 ──▶ Database Webhook
+                                                              ──▶ /api/notifications/webhook ──▶ web-push 발송
 ```
 
 - 인증: 첫 방문 시 익명 로그인이 자동으로 이루어지고, `/settings`·`/login`에서 이메일/비밀번호로 정식 계정으로 승격할 수 있다. 승격 방식이라 기존 데이터가 그대로 이어진다.
 - 모든 테이블에 RLS(Row Level Security)가 적용되어 있어, 클라이언트에서 직접 Supabase를 호출해도 본인 데이터만 조회/수정된다.
 - AI 호출이 필요한 경로(`/api/syllabus/analyze`, `/api/quickadd/analyze`)는 개발 중 비용 발생을 막기 위한 목(mock) 모드를 지원한다 (`AI_MOCK_MODE` 플래그, `.env.local`의 `MOCK_AI`로 제어).
+- 알림: 친구 요청·수락·응원이 발생하면 Postgres 트리거가 `notifications` 테이블에 행을 남기고, 이 insert를 구독하는 Supabase Database Webhook이 서버 라우트를 호출해 실제 웹 푸시를 보낸다. 클라이언트 코드(`sendFriendRequest`/`sendCheer` 등)는 기존 그대로 DB에 쓰기만 하면 되고, 알림 발송은 DB 레이어에서 자동으로 일어난다 — 푸시 권한이 없는 사용자에게도 `notifications` 행 자체는 남으므로 인앱 알림함은 항상 동작한다.
 
 ---
 
@@ -35,7 +40,10 @@ profiles ──1:N── courses ──1:N── assignments
    ├──1:N── streak_activity
    ├──1:N── fatigue_checkins   (하루 1건)
    ├──1:1── user_scheduling_stats
-   └──N:N── friendships / cheers (friend_code 기반)
+   ├──N:N── friendships / cheers (friend_code 기반)
+   ├──1:N── notifications        (친구요청/수락/응원/리마인더 — 트리거로 자동 생성)
+   ├──1:N── push_subscriptions   (기기별 웹 푸시 구독)
+   └──1:N── calendar_imports     (가져온 외부 캘린더 소스, schedule_blocks.calendar_import_id로 참조됨)
 ```
 
 | 테이블 | 역할 |
@@ -51,6 +59,11 @@ profiles ──1:N── courses ──1:N── assignments
 | `user_scheduling_stats` | 사용자별 소요시간 보정 계수, 완료율 높은 요일/시간대 |
 | `streak_activity` | 하루 1건, 그날 학습했는지 기록 |
 | `friendships`, `cheers` | 친구 관계, 응원 기록 |
+| `notifications` | 인앱 알림함의 원본 데이터. `type`(friend_request/friend_accepted/cheer/daily_reminder), `is_read`, 발생시킨 사용자(`actor_user_id`). 클라이언트가 직접 insert하지 않고 트리거로만 생성됨 |
+| `push_subscriptions` | 사용자별 브라우저 푸시 구독 정보(endpoint, 키). 로그아웃/구독 해제 시 삭제 |
+| `calendar_imports` | 가져온 외부 캘린더 소스(라벨, URL, 마지막 동기화 시각). `schedule_blocks.calendar_import_id`로 어떤 일정이 어느 소스에서 왔는지 추적 |
+
+`schedule_blocks`에는 가져온 외부 일정을 표시하기 위한 컬럼 두 개가 추가됐다: `calendar_import_id`(어느 가져오기에서 왔는지)와 `external_uid`(원본 ICS의 UID — 사용자·UID 조합에 유니크 인덱스를 걸어, 같은 캘린더를 다시 동기화해도 중복 생성 없이 upsert된다).
 
 ---
 
@@ -66,6 +79,12 @@ profiles ──1:N── courses ──1:N── assignments
 | `src/app/api/schedule/generate/route.ts` | 스케줄링 엔진 호출 API — 최초 배치 |
 | `src/app/api/checkins/route.ts` | 컨디션 체크인 저장 |
 | `src/app/api/calendar/export.ics/route.ts` | 표준 캘린더 파일(.ics) 내보내기 |
+| `src/app/api/calendar/import/route.ts` | ICS 파일/URL 파싱 → `calendar_imports` upsert → `schedule_blocks`에 개인 일정으로 upsert |
+| `src/lib/supabase/notifications.ts` | 인앱 알림함 조회/읽음 처리 (`loadNotifications`, `loadUnreadCount`, `markRead`) |
+| `src/app/api/push/subscribe`, `unsubscribe/route.ts` | 웹 푸시 구독 등록/해제 |
+| `src/app/api/notifications/webhook/route.ts` | Supabase Database Webhook 수신 → `web-push`로 실제 발송 (사용자가 직접 호출하지 않음) |
+| `src/app/api/reminders/daily-focus/route.ts` | 선호 시간대 기준 하루 1회 리마인더 생성 (cron 전용) |
+| `public/sw.js` | 웹 푸시 수신 및 알림 표시를 담당하는 서비스워커 |
 
 ---
 
@@ -102,6 +121,8 @@ function placeStudyBlocks(input: PlacementInput): PlacementResult
 4. `recentAvgFatigue`가 높은 날은 그날의 유효 `dailyMaxMinutes`를 낮춰서 계산
 5. 배치마다 `placement_reasons`에 근거를 태깅: `마감`, `중요도`, `빈시간`, `선호시간`
 6. 결과에 `stats`(고려한 과제 수, 검토한 빈 시간 후보 수, 피한 충돌 수)를 함께 반환 — 배치 결과 화면의 "AI 작업 요약"에 그대로 노출된다
+
+이 6단계가 지금 실제로 배포되어 있는 전부다. 알림·리포트·캘린더 연동 같은 주변 기능들이 이번 라운드에서 자리를 잡은 지금, 다음 라운드의 무게중심은 이 엔진 자체를 더 정교하게 만드는 쪽으로 옮겨간다 — Snoti의 핵심 가치가 "언제·얼마나·어떤 순서로"의 계산을 대신해주는 것이라면, 그 계산이 얼마나 정교한지가 곧 제품의 경쟁력이기 때문이다. 아래 4.2~4.6은 지금의 2단 정렬(마감일 → 평가비율)을 다요인 스코어링·다중 모드·간격 복습·탐색 성능까지 확장하는 설계이며, 다음 개발 라운드의 최우선 과제로 잡고 있다.
 
 ### 4.2 우선순위를 다중 요인 스코어로 확장
 
@@ -182,9 +203,9 @@ type UserSchedulingStats = {
 function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 ```
 
-- 완료 기록이 5건 미만이면 보정 없이 기존 로직 그대로 동작한다 (초기 사용자 안전장치)
-- 5건 이상이면 `estimatedMinutes * durationCorrectionFactor`로 보정된 값을 스코어링·슬롯탐색에 사용한다
-- 갱신은 별도 배치job이 아니라, 완료 처리(`focus/complete`) 직후 이벤트 기반으로 일어난다 — 데이터가 실시간으로 반영된다
+- `computeUserStats`는 순수 함수로 이미 구현되어 있고, 완료 처리(`focus/complete`) 직후 이벤트 기반으로 `user_scheduling_stats`를 갱신한다 — 별도 배치job 없이 데이터가 실시간으로 반영되고, 리포트 화면에도 이 값이 노출된다
+- 완료 기록이 5건 미만이면 기본값(보정 없음)을 돌려주는 안전장치가 이미 들어있다
+- 다만 이 보정 계수를 `placeStudyBlocks`의 `estimatedMinutes` 계산에 실제로 곱해 넣는 배선은 아직 남아있다 — 계산과 저장까지는 끝났고, 배치 로직이 그 값을 읽어서 쓰는 마지막 연결이 다음 과제다. 표본이 5건 이상 쌓인 사용자가 파일럿에서 나오는 시점에 맞춰 연결할 계획이다
 
 ### 4.6 빈 시간 탐색 구조 개선
 
@@ -196,7 +217,27 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ---
 
-## 5. API 엔드포인트
+## 5. 알림 · 캘린더 가져오기
+
+3차 개발 라운드에서 추가된 두 모듈. 둘 다 "만들어두는 것"과 "실제로 쓰게 만드는 것"이 다른 문제라는 관찰에서 출발했다 — 응원·캘린더 내보내기 기능 자체는 이미 있었지만, 응원을 받은 사람이 그걸 확인할 방법이 없었고 캘린더는 내보내기만 되고 가져오기는 없었다.
+
+### 5.1 알림 — DB 트리거 기반, 인앱 알림함이 항상 우선
+
+친구 요청/수락/응원이 일어나는 지점(`sendFriendRequest`, `acceptFriendRequest`, `sendCheer`)은 코드를 건드리지 않았다. 대신 `friendships`/`cheers` 테이블에 Postgres 트리거(`security definer`)를 걸어, insert/update가 일어나면 자동으로 `notifications` 행이 생기게 했다. 이렇게 하면 나중에 알림을 발생시키는 경로가 늘어나도(예: 다른 화면에서 응원을 보내는 기능이 추가되어도) 트리거가 알아서 처리한다.
+
+`notifications` insert는 Supabase Database Webhook으로 `/api/notifications/webhook`을 호출하고, 이 라우트가 수신자의 `push_subscriptions`를 조회해 `web-push`로 실제 브라우저 푸시를 보낸다. 푸시 발송이 실패하거나(구독 만료 등) 사용자가 알림 권한을 아예 안 줬어도 `notifications` 행 자체는 이미 존재하므로, `친구` 탭의 안 읽은 배지와 `/notifications` 화면은 항상 정상 동작한다 — 푸시는 "있으면 좋은" 추가 경로이고, 인앱 알림함이 기본 경로다.
+
+하루 1회 리마인더(`daily_reminder`)는 트리거가 아니라 cron(`/api/reminders/daily-focus`)이 각 사용자의 `preferred_study_windows`를 보고 오늘 시작 시각이 지났는데 완료된 학습 블록이 없으면 생성한다.
+
+### 5.2 캘린더 가져오기 — 옵트인, 수동 동기화
+
+내보내기(`/api/calendar/export.ics`)와 동일한 원칙을 따른다: 자동/백그라운드 동기화는 하지 않고, 설정 화면에서 사용자가 "지금 동기화"를 눌렀을 때만 그 시점 기준으로 가져온다. ICS 파싱은 직접 구현하지 않고 `node-ical`을 사용했다 — 반복 이벤트(RRULE) 처리까지 직접 짜는 건 이번 라운드 범위를 넘어선다고 판단했다.
+
+가져온 이벤트는 `schedule_blocks`에 `tone='personal'`, `is_ai_placed=false`로 저장되고, 원본 ICS의 UID를 `external_uid`에 함께 저장한다. `(user_id, external_uid)`에 유니크 인덱스를 걸어두어서, 같은 캘린더를 다시 동기화해도 새 행이 늘어나는 대신 upsert된다. 별도의 "가져온 일정" 화면을 만들지 않고 기존 `personal` 톤 스타일을 그대로 재사용했는데, 이렇게 하면 `placeStudyBlocks`가 빈 시간을 찾을 때 이미 이 일정들을 `fixedBlocks`로 인식해서 자동으로 피해간다 — 스케줄링 엔진 쪽 코드는 한 줄도 바꿀 필요가 없었다.
+
+---
+
+## 6. API 엔드포인트
 
 | 엔드포인트 | 메서드 | 역할 |
 |---|---|---|
@@ -205,10 +246,14 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 | `/api/schedule/generate` | POST | 스케줄링 엔진 호출 — 최초 배치 |
 | `/api/checkins` | POST | 오늘의 컨디션 체크인 저장 |
 | `/api/calendar/export.ics` | GET | 현재 일정을 표준 캘린더 파일로 내보내기 (사용자가 버튼을 눌렀을 때만 호출되는 옵트인 방식) |
+| `/api/calendar/import` | POST | ICS 파일/URL을 개인 일정으로 가져오기 (마찬가지로 옵트인, 수동 동기화) |
+| `/api/push/subscribe`, `/api/push/unsubscribe` | POST | 웹 푸시 구독 등록/해제 |
+| `/api/notifications/webhook` | POST | Supabase Database Webhook 전용 — 사용자가 직접 호출하지 않음, 실제 푸시 발송 트리거 |
+| `/api/reminders/daily-focus` | POST | 하루 1회 리마인더 생성 (cron 전용) |
 
 ---
 
-## 6. 구현 현황
+## 7. 구현 현황
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
@@ -216,32 +261,34 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 | 빠른 입력(음성/사진/텍스트), AI 일정 배치, 배치 확인 | 완료 | 마감일·평가비율·빈 시간 기준 규칙 기반 배치 |
 | 홈 대시보드, 집중 모드, 완료 피드백, 미완료 재구성, 스트릭 | 완료 | |
 | 친구 기능(요청/수락, 스트릭·집중 상태 조회, 응원) | 완료 | |
-| 선호 학습시간대·컨디션 체크인 반영 (4.1절) | 설계 완료, 구현 진행 중 | |
-| AI 작업 요약(배치 근거 수치화), 문구 개편 | 설계 완료, 구현 진행 중 | |
-| 완료 기록 기반 개인화 보정 (4.5절) | 설계 완료, 구현 진행 중 | 파일럿으로 실제 데이터가 쌓여야 효과 검증 가능 |
-| 캘린더 내보내기(.ics) | 설계 완료, 구현 진행 중 | |
-| 다중 모드 스코어링·시험 강화·간격 복습 (4.2~4.4절) | 설계 완료, 착수 예정 | 이번 라운드에서 새로 설계 |
+| 선호 학습시간대·컨디션 체크인 반영 (4.1절) | 완료 | `placeStudyBlocks`가 실제로 소비 |
+| AI 작업 요약(배치 근거 수치화), 문구 개편 | 완료 | |
+| 완료 기록 기반 개인화 보정 (4.5절) | 계산은 완료, 배치 반영은 다음 단계 | `computeUserStats`는 구현·실시간 갱신됨. 배치 로직에서 보정 계수를 읽어 쓰는 배선만 남음 |
+| 캘린더 내보내기(.ics) | 완료 | |
+| 리포트 탭 상시화 (하단 네비게이션 개편 + FAB 공통화) | 완료 | |
+| 알림 인프라 (인앱 알림함 + 웹 푸시), 친구요청·응원·리마인더 알림 (5.1절) | 완료 | 실제 발송은 배포 후(Database Webhook은 공개 도메인 필요) 재확인 예정 |
+| 캘린더 가져오기(import) (5.2절) | 완료 | |
+| 다중 모드 스코어링·시험 강화·간격 복습 (4.2~4.4절) | 설계 완료, 착수 예정 | 다음 라운드 최우선 과제 |
 | 빈 시간 탐색 구조 개선 (4.6절) | 설계 완료, 착수 예정 | |
-| 리포트 탭 상시화 | 설계 완료, 착수 예정 | 기존 학기말 리포트를 상시 진입 가능하게 재배치 |
 
 > 위 상태는 설계 문서 기준이며, 실제 커밋 반영 여부는 저장소 히스토리를 기준으로 확인.
 
 ---
 
-## 7. 검증 방법론
+## 8. 검증 방법론
 
 - **지표 정의**: README의 표(배치 실행률, 2주 재방문율, 배치 이유 노출 효과, 캘린더 통합 사용률)를 실제 쿼리로 집계한다. 배치 이유 노출 효과는 가입 순서 기준으로 실험군을 나눠(`profiles.experiment_group`), 이유가 보이는 그룹과 가려진 그룹의 배치 실행률을 비교하는 A/B 방식으로 측정한다.
 - **파일럿 운영**: 소규모(30~50명) 학생 네트워크를 대상으로 최소 2주 운영한다. 모집은 팀이 이미 관계를 맺고 있는 학생들을 통해 진행하고, 이전에 수행한 학습 습관 설문 결과를 온보딩 기본값(기본 선호 시간대, 기본 하루 학습량) 설계에 참고한다.
-- **다음 설계로의 연결**: 파일럿에서 쌓인 완료율·재구성 빈도·과목별 소요시간 오차를 4.5절의 개인화 보정, 4.2절의 모드별 기본 가중치를 다시 튜닝하는 데 사용한다.
+- **다음 설계로의 연결**: 정식 파일럿 전에도 친구·동료에게 먼저 공유해 받는 사용 후기와 이전에 진행했던 학습 습관 설문 결과를 4.2절의 모드별 기본 가중치 설계에 참고한다. 파일럿에서 쌓인 완료율·재구성 빈도·과목별 소요시간 오차는 이후 4.5절의 개인화 보정, 4.2절의 가중치를 다시 튜닝하는 데 사용한다.
 
 ---
 
-## 8. 다음 단계 (착수 순서 제안)
+## 9. 다음 단계 (착수 순서 제안)
 
-1. 4.1절 선호 시간대·컨디션 체크인 — 배치 로직에 실제로 반영 (온보딩/설정 UI, `fatigue_checkins` 테이블)
-2. AI 작업 요약 카드 + 전체 문구 개편 — 위험이 적고 눈에 바로 보이는 변화
-3. 캘린더 내보내기(.ics) — 통합 관리자 포지셔닝의 직접적인 증거
-4. 4.2~4.4절 스코어링 다중 요인화, 시험 강화 모드, 간격 복습 — 스케줄링 엔진 자체의 고도화
-5. 4.5절 개인화 보정 — 파일럿 운영과 병행 (데이터가 쌓여야 의미가 생김)
-6. 4.6절 빈 시간 탐색 구조 개선 — 성능 이슈가 체감되는 시점에 우선순위 상향
-7. 리포트 탭 상시화, 파일럿 운영 및 지표 집계
+리포트·알림·캘린더 연동까지 자리를 잡은 지금, 남은 과제는 스케줄링 엔진 자체의 고도화에 집중되어 있다.
+
+1. 4.2~4.4절 스코어링 다중 요인화, 모드 다각화(학습강도 상/하), 시험 강화 모드, 간격 복습 — 이번 라운드 최우선 과제
+2. 4.5절 개인화 보정 계수를 `placeStudyBlocks`의 실제 계산에 연결 (표본 5건 이상인 사용자부터)
+3. 4.6절 빈 시간 탐색 구조 개선 — 배치·재배치 요청이 잦아지는 시점에 우선순위 상향
+4. Next.js 보안 패치 반영, `npm run lint`/`npm run build` 통과 확인 후 배포 — 배포 후 웹 푸시(Database Webhook) 실제 발송 재확인
+5. 파일럿 모집·운영, 지표 집계, 그 결과로 스케줄링 엔진 가중치 재조정
