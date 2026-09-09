@@ -129,6 +129,8 @@ export type Database = {
           estimated_minutes: number | null;
           actual_minutes: number | null;
           placement_reasons: Json | null;
+          calendar_import_id: string | null;
+          external_uid: string | null;
           created_at: string;
         };
         Insert: {
@@ -145,6 +147,8 @@ export type Database = {
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
           placement_reasons?: Json | null;
+          calendar_import_id?: string | null;
+          external_uid?: string | null;
           created_at?: string;
         };
         Update: {
@@ -161,6 +165,8 @@ export type Database = {
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
           placement_reasons?: Json | null;
+          calendar_import_id?: string | null;
+          external_uid?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -176,6 +182,13 @@ export type Database = {
             columns: ["assignment_id"];
             isOneToOne: false;
             referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "schedule_blocks_calendar_import_id_fkey";
+            columns: ["calendar_import_id"];
+            isOneToOne: false;
+            referencedRelation: "calendar_imports";
             referencedColumns: ["id"];
           },
         ];
@@ -408,6 +421,90 @@ export type Database = {
           checkin_date?: string;
           fatigue_score?: number;
           note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      notifications: {
+        Row: {
+          id: string;
+          user_id: string;
+          actor_user_id: string | null;
+          type: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder";
+          payload: Json | null;
+          is_read: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          actor_user_id?: string | null;
+          type: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder";
+          payload?: Json | null;
+          is_read?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          actor_user_id?: string | null;
+          type?: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder";
+          payload?: Json | null;
+          is_read?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth_key?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      calendar_imports: {
+        Row: {
+          id: string;
+          user_id: string;
+          label: string;
+          source_url: string | null;
+          last_synced_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          label: string;
+          source_url?: string | null;
+          last_synced_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          label?: string;
+          source_url?: string | null;
+          last_synced_at?: string | null;
           created_at?: string;
         };
         Relationships: [];

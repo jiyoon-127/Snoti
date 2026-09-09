@@ -1,0 +1,117 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/types";
+import type { NotificationType } from "@/lib/notifications/messageFor";
+
+type TypedClient = SupabaseClient<Database>;
+
+const NOTIFICATIONS_LIMIT = 50;
+
+export type AppNotification = {
+  id: string;
+  type: NotificationType;
+  actorName: string | null;
+  isRead: boolean;
+  createdAt: string;
+};
+
+// notifications.actor_user_id는 auth.users를 참조하고 profiles는 아니라서, PostgREST가
+// 자동으로 조인해주지 않는다 — actor_user_id들을 모아서 profiles를 따로 조회해 이름만 붙여준다.
+export async function loadNotifications(supabase: TypedClient): Promise<AppNotification[]> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("id, type, actor_user_id, is_read, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(NOTIFICATIONS_LIMIT);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = data ?? [];
+  const actorIds = [
+    ...new Set(rows.map((row) => row.actor_user_id).filter((id): id is string => id !== null)),
+  ];
+
+  const namesByActorId = new Map<string, string>();
+  if (actorIds.length > 0) {
+    const { data: profileRows, error: profilesError } = await supabase
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", actorIds);
+
+    if (profilesError) {
+      throw new Error(profilesError.message);
+    }
+
+    for (const row of profileRows ?? []) {
+      namesByActorId.set(row.id, row.display_name);
+    }
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    actorName: row.actor_user_id ? (namesByActorId.get(row.actor_user_id) ?? null) : null,
+    isRead: row.is_read,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function loadUnreadCount(supabase: TypedClient): Promise<number> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return count ?? 0;
+}
+
+export async function markAllRead(supabase: TypedClient): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { error } = await supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function markRead(supabase: TypedClient, id: string): Promise<void> {
+  const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}

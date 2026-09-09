@@ -6,17 +6,19 @@ import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
-import { SettingsIcon } from "@/components/ui/icons";
+import { SettingsIcon, BellIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
+import { loadUnreadCount } from "@/lib/supabase/notifications";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
 const DEFAULT_USER_NAME = "하루";
 const SETTINGS_ROUTE = "/settings";
+const NOTIFICATIONS_ROUTE = "/notifications";
 // 오늘 몇 분 집중해야 스트릭이 늘어나는지 알려주는 문구용 기본값 —
 // 특정 과제에 매이지 않은 일반적인 안내 문구라 실데이터로 대체할 지표가 없어 고정값을 유지한다.
 const DEFAULT_MINUTES_TO_EXTEND = 25;
@@ -28,6 +30,7 @@ export default function HomePage() {
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasCheckedInToday, setHasCheckedInToday] = useState(false);
+  const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,17 +39,19 @@ export default function HomePage() {
       try {
         const supabase = createClient();
         const today = todayDateOnly();
-        const [scheduleResult, streakResult, profile, todayCheckin] = await Promise.all([
+        const [scheduleResult, streakResult, profile, todayCheckin, unreadCount] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
           loadStreakInfo(supabase),
           loadProfile(supabase),
           loadTodayCheckin(supabase),
+          loadUnreadCount(supabase),
         ]);
         if (!cancelled) {
           setTodayItems(scheduleResult);
           setStreak(streakResult);
           if (profile?.displayName) setUserName(profile.displayName);
           setHasCheckedInToday(todayCheckin !== null);
+          setHasUnreadNotifications(unreadCount > 0);
         }
       } catch (error) {
         if (!cancelled) {
@@ -69,14 +74,27 @@ export default function HomePage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => router.push(SETTINGS_ROUTE)}
-          aria-label="설정"
-          className="shrink-0 text-slate-400 dark:text-slate-500"
-        >
-          <SettingsIcon className="h-5 w-5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-4">
+          <button
+            type="button"
+            onClick={() => router.push(NOTIFICATIONS_ROUTE)}
+            aria-label="알림"
+            className="relative text-slate-400 dark:text-slate-500"
+          >
+            <BellIcon className="h-5 w-5" />
+            {hasUnreadNotifications && (
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push(SETTINGS_ROUTE)}
+            aria-label="설정"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <SettingsIcon className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">

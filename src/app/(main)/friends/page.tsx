@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
-import { UserPlusIcon } from "@/components/ui/icons";
+import { UserPlusIcon, HeartIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -148,7 +148,7 @@ export default function FriendsPage() {
           current.liveFocus && current.liveFocus.friend.id === friendId
             ? { ...current.liveFocus, friend: { ...current.liveFocus.friend, hasCheered: true } }
             : current.liveFocus;
-        return { friends, liveFocus };
+        return { ...current, friends, liveFocus };
       });
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "응원을 보내지 못했어요.");
@@ -270,6 +270,17 @@ export default function FriendsPage() {
             <span className="shrink-0 rounded-full bg-white dark:bg-slate-900 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
               공유 중
             </span>
+          </div>
+        )}
+
+        {friendData && friendData.cheeredByToday.length > 0 && (
+          <div className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <HeartIcon filled className="h-4 w-4 shrink-0" />
+            오늘{" "}
+            <span className="font-bold">
+              {friendData.cheeredByToday.map((name) => `${name}님`).join(", ")}
+            </span>
+            이 응원을 보냈어요
           </div>
         )}
 

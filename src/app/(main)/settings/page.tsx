@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
+import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import {
   PreferredWindowsField,
   bucketsToPreferredWindows,
@@ -13,6 +15,12 @@ import {
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile, updateDisplayName, updatePreferences } from "@/lib/supabase/profile";
+import {
+  isPushSupported,
+  getExistingPushSubscription,
+  enablePushNotifications,
+  disablePushNotifications,
+} from "@/lib/notifications/push";
 
 // `/settings` — 계정 상태 확인, 이메일 계정 만들기, 로그아웃, 닉네임 수정
 const HOME_ROUTE = "/home";
@@ -41,6 +49,13 @@ export default function SettingsPage() {
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const [pushEnabled, setPushEnabled] = useState(false);
+  // 서버 렌더 시점엔 window가 없어서 판단할 수 없으니, 하이드레이션 불일치를 피하려고
+  // 일단 "지원함"으로 시작했다가 마운트 후 클라이언트에서 실제 값으로 바꾼다.
+  const [pushSupported, setPushSupported] = useState(true);
+  const [isTogglingPush, setIsTogglingPush] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -67,6 +82,10 @@ export default function SettingsPage() {
             );
           }
         }
+
+        setPushSupported(isPushSupported());
+        const existingSubscription = await getExistingPushSubscription();
+        if (!cancelled) setPushEnabled(existingSubscription !== null);
       } catch (error) {
         if (!cancelled) {
           setLoadError(
@@ -81,6 +100,23 @@ export default function SettingsPage() {
       cancelled = true;
     };
   }, []);
+
+  async function handleTogglePush(next: boolean) {
+    setIsTogglingPush(true);
+    setPushError(null);
+    try {
+      if (next) {
+        await enablePushNotifications();
+      } else {
+        await disablePushNotifications();
+      }
+      setPushEnabled(next);
+    } catch (error) {
+      setPushError(error instanceof Error ? error.message : "알림 설정을 바꾸지 못했어요.");
+    } finally {
+      setIsTogglingPush(false);
+    }
+  }
 
   async function handleSaveDisplayName(next: string) {
     setDisplayName(next);
@@ -205,6 +241,34 @@ export default function SettingsPage() {
         {account && displayName !== null && (
           <div className="flex flex-col gap-4">
             <ThemeToggle />
+
+            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    친구 요청·응원·리마인더를 브라우저 푸시로 받아요. 꺼져 있어도 알림함은 계속 동작해요
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={pushEnabled}
+                  onChange={handleTogglePush}
+                  label="알림 받기"
+                />
+              </div>
+              {!pushSupported && (
+                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+                  이 브라우저는 웹 푸시를 지원하지 않아요.
+                </p>
+              )}
+              {isTogglingPush && (
+                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">처리 중...</p>
+              )}
+              {pushError && (
+                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
+              )}
+            </div>
+
             <EditableField
               label="표시 이름"
               value={displayName}
@@ -236,6 +300,8 @@ export default function SettingsPage() {
                 .ics 파일 다운로드
               </a>
             </div>
+
+            <CalendarImportField />
 
             {account.isAnonymous ? (
               <>

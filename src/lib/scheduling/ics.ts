@@ -1,6 +1,9 @@
-// iCalendar(.ics) 생성 헬퍼 — RFC 5545 최소 요건만 직접 구현 (외부 라이브러리 불필요).
+// iCalendar(.ics) 생성/파싱 헬퍼.
+// 내보내기(build)는 RFC 5545 최소 요건만 직접 구현했지만(외부 라이브러리 불필요),
+// 가져오기(parse)는 반복 일정(RRULE) 전개까지 직접 짜면 범위를 크게 넘어서므로 node-ical을 쓴다.
 // Google/Apple 캘린더는 포맷이 살짝만 어긋나도 파일 전체를 무시하는 경우가 많아서,
 // 줄바꿈(CRLF)·줄 접기(75옥텟)·특수문자 이스케이프까지 꼼꼼히 맞춰준다.
+import ical, { type VEvent, type ParameterValue } from "node-ical";
 
 const ICS_LINE_FOLD_LIMIT = 75; // RFC 5545 3.1 — 한 줄은 75옥텟까지, 넘으면 다음 줄로 접어서 이어 붙인다
 
@@ -69,4 +72,60 @@ export function buildIcsCalendar(events: IcsEvent[]): string {
 
   lines.push("END:VCALENDAR");
   return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+// 과거 데이터까지 다 가져올 필요는 없어서, export.ics와 같은 범위(오늘 -7일 ~ +90일)만 가져온다.
+const IMPORT_RANGE_DAYS_BEFORE = 7;
+const IMPORT_RANGE_DAYS_AFTER = 90;
+
+function textOf(value: ParameterValue<string> | undefined, fallback: string): string {
+  if (!value) return fallback;
+  return typeof value === "string" ? value : value.val;
+}
+
+// ICS 텍스트를 파싱해서 표준 이벤트 목록으로 돌려준다. 반복 일정(RRULE)은 오늘 -7일~+90일
+// 범위 안에서 실제 발생 인스턴스로 전개하고, 각 인스턴스마다 고유한 uid를 붙여서
+// (schedule_blocks의 (user_id, external_uid) 유니크 인덱스 기준 upsert가 정확히 동작하게) 반환한다.
+export function parseIcsCalendar(icsText: string): IcsEvent[] {
+  const parsed = ical.sync.parseICS(icsText);
+  const events = Object.values(parsed).filter(
+    (component): component is VEvent => component?.type === "VEVENT"
+  );
+
+  const now = new Date();
+  const rangeStart = new Date(now.getTime() - IMPORT_RANGE_DAYS_BEFORE * 24 * 60 * 60 * 1000);
+  const rangeEnd = new Date(now.getTime() + IMPORT_RANGE_DAYS_AFTER * 24 * 60 * 60 * 1000);
+
+  const result: IcsEvent[] = [];
+
+  for (const event of events) {
+    if (event.rrule) {
+      const instances = ical.expandRecurringEvent(event, { from: rangeStart, to: rangeEnd });
+      for (const instance of instances) {
+        result.push({
+          uid: `${event.uid}-${instance.start.toISOString()}`,
+          dtstart: instance.start.toISOString(),
+          dtend: instance.end.toISOString(),
+          summary: textOf(instance.summary, "제목 없음"),
+        });
+      }
+      continue;
+    }
+
+    if (!event.start) continue;
+    const start = event.start;
+    // DTEND가 없는 이벤트는 드물지만 규격상 허용되므로, 1시간짜리로 취급한다.
+    const end = event.end ?? new Date(start.getTime() + 60 * 60 * 1000);
+
+    if (end < rangeStart || start > rangeEnd) continue;
+
+    result.push({
+      uid: event.uid,
+      dtstart: start.toISOString(),
+      dtend: end.toISOString(),
+      summary: textOf(event.summary, "제목 없음"),
+    });
+  }
+
+  return result;
 }
