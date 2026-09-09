@@ -10,7 +10,6 @@ import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDead
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
 const SEMESTER_LABEL = "2026년 1학기";
-const HOME_ROUTE = "/home";
 const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
@@ -23,6 +22,7 @@ export default function SemesterOverviewPage() {
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [showAddPanel, setShowAddPanel] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,22 +86,6 @@ export default function SemesterOverviewPage() {
         {courses && courses.length === 0 && (
           <div className="mt-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
             <p className="text-sm text-slate-500 dark:text-slate-400">아직 등록된 과목이 없어요.</p>
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.push(UPLOAD_ROUTE)}
-                className="flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
-              >
-                강의계획서 업로드 →
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push(SETUP_ROUTE)}
-                className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
-              >
-                직접 입력하기 →
-              </button>
-            </div>
           </div>
         )}
 
@@ -128,12 +112,30 @@ export default function SemesterOverviewPage() {
       </div>
 
       <div className="px-6 pb-8 pt-4">
+        {showAddPanel && (
+          <div className="mb-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(UPLOAD_ROUTE)}
+              className="flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
+            >
+              강의계획서 업로드 →
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(SETUP_ROUTE)}
+              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
+            >
+              직접 입력하기 →
+            </button>
+          </div>
+        )}
         <button
           type="button"
-          onClick={() => router.push(HOME_ROUTE)}
+          onClick={() => setShowAddPanel((current) => !current)}
           className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
         >
-          학기 일정 확정
+          + 과목 추가
         </button>
       </div>
     </div>
