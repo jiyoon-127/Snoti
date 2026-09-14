@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AI_MOCK_MODE } from "@/lib/anthropic";
+import { AI_MOCK_MODE } from "@/lib/gemini";
 import { extractQuickTask } from "@/lib/quickadd/extract";
 import { createClient } from "@/lib/supabase/server";
 

@@ -1,6 +1,5 @@
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import type Anthropic from "@anthropic-ai/sdk";
-import { AI_MOCK_MODE, anthropic, AI_MODEL } from "@/lib/anthropic";
+import { Type, type Schema, type Part } from "@google/genai";
+import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
 import { isAllowedImageMediaType } from "@/lib/syllabus/extract";
 import { QuickTaskSchema, type QuickTask } from "@/lib/quickadd/schema";
 import { pickMockQuickTask } from "@/lib/quickadd/mockData";
@@ -17,6 +16,43 @@ function buildSystemPrompt(): string {
 - 마감일이나 시간 정보가 전혀 없으면 dueAt은 null로 남기세요. 추측해서 지어내지 마세요.`;
 }
 
+// Gemini의 responseSchema는 Zod가 아니라 이 OpenAPI 서브셋 형식을 따로 받는다 —
+// QuickTaskSchema(zod)와 필드가 정확히 같은 모양으로 손으로 맞춰뒀다.
+const RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    title: { type: Type.STRING, description: "할 일 제목 (간결하게)" },
+    category: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["course", "club", "appointment", "other"],
+      description:
+        "course=과목 관련 과제, club=동아리/학회 활동, appointment=약속/개인 일정, other=그 외",
+    },
+    courseNameGuess: {
+      type: Type.STRING,
+      nullable: true,
+      description: "과목명으로 추정되면 채움, 아니면 null",
+    },
+    dueAt: {
+      type: Type.STRING,
+      nullable: true,
+      description:
+        "ISO 8601 datetime(YYYY-MM-DDTHH:mm:ss). 시간 언급 없으면 그날 23:59로. 마감일 언급이 전혀 없으면 null",
+    },
+    estimatedMinutes: {
+      type: Type.NUMBER,
+      nullable: true,
+      description: "작업에 필요한 예상 시간(분). 언급 없으면 null",
+    },
+    prefersSplit: {
+      type: Type.BOOLEAN,
+      description: "사용자가 나눠서 하고 싶다고 명시했으면 true, 아니면 false",
+    },
+  },
+  required: ["title", "category", "courseNameGuess", "dueAt", "estimatedMinutes", "prefersSplit"],
+};
+
 export async function extractQuickTask(
   input: { text: string } | { base64: string; mediaType: string }
 ): Promise<QuickTask> {
@@ -24,36 +60,39 @@ export async function extractQuickTask(
     return pickMockQuickTask();
   }
 
-  let contentBlocks: Anthropic.ContentBlockParam[];
+  let parts: Part[];
 
   if ("text" in input) {
-    contentBlocks = [{ type: "text", text: input.text }];
+    parts = [{ text: input.text }];
   } else {
     if (!isAllowedImageMediaType(input.mediaType)) {
       throw new Error(`지원하지 않는 이미지 형식이에요: ${input.mediaType}`);
     }
-    contentBlocks = [
-      {
-        type: "image",
-        source: { type: "base64", media_type: input.mediaType, data: input.base64 },
-      },
-      { type: "text", text: "이 사진 속 할 일/과제 정보를 추출해주세요." },
+    parts = [
+      { inlineData: { mimeType: input.mediaType, data: input.base64 } },
+      { text: "이 사진 속 할 일/과제 정보를 추출해주세요." },
     ];
   }
 
-  const response = await anthropic.messages.parse({
+  const response = await genAI.models.generateContent({
     model: AI_MODEL,
-    max_tokens: 1024,
-    system: buildSystemPrompt(),
-    messages: [{ role: "user", content: contentBlocks }],
-    output_config: {
-      format: zodOutputFormat(QuickTaskSchema),
+    contents: [{ role: "user", parts }],
+    config: {
+      systemInstruction: buildSystemPrompt(),
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA,
     },
   });
 
-  if (!response.parsed_output) {
+  const text = response.text;
+  if (!text) {
     throw new Error("입력 내용을 분석하지 못했어요.");
   }
 
-  return response.parsed_output;
+  const parsed = QuickTaskSchema.safeParse(JSON.parse(text));
+  if (!parsed.success) {
+    throw new Error("입력 내용을 분석하지 못했어요.");
+  }
+
+  return parsed.data;
 }

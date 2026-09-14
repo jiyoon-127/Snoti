@@ -1,6 +1,5 @@
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import type Anthropic from "@anthropic-ai/sdk";
-import { AI_MOCK_MODE, anthropic, AI_MODEL } from "@/lib/anthropic";
+import { Type, type Schema } from "@google/genai";
+import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
 
@@ -13,6 +12,86 @@ const SYSTEM_PROMPT = `당신은 한국 대학교 강의계획서(Syllabus)에�
 - 문서에 없거나 불확실한 정보는 추측해서 지어내지 말고 null, 0, 또는 빈 배열로 표시하고, 해당 confident 필드를 false로 설정하세요.
 - 평가 비율의 세 항목(중간/기말/기타)의 합이 100을 넘지 않도록 하세요.
 - 이 문서가 강의계획서가 아니거나 내용을 거의 읽을 수 없다면, courseName에 "확인 필요"라고 쓰고 나머지 필드는 비워두거나 0/빈 배열로 채우고 weightsConfident와 meetingsConfident는 false로 설정하세요.`;
+
+// Gemini의 responseSchema는 Zod가 아니라 이 OpenAPI 서브셋 형식을 따로 받는다 —
+// SyllabusCourseSchema(zod)와 필드가 정확히 같은 모양으로 손으로 맞춰뒀다.
+const RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    courseName: { type: Type.STRING, description: "과목명 (한국어 원문 그대로)" },
+    professor: { type: Type.STRING, nullable: true, description: "교수명. 문서에 없으면 null" },
+    midtermDate: {
+      type: Type.STRING,
+      nullable: true,
+      description: "중간고사 날짜, ISO 8601(YYYY-MM-DD). 없으면 null",
+    },
+    finalDate: {
+      type: Type.STRING,
+      nullable: true,
+      description: "기말고사 날짜, ISO 8601(YYYY-MM-DD). 없으면 null",
+    },
+    assignments: {
+      type: Type.ARRAY,
+      description: "과제, 퀴즈, 발표, 프로젝트 등 평가 요소 목록",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING, description: "과제·퀴즈·발표 등의 이름" },
+          dueDate: {
+            type: Type.STRING,
+            nullable: true,
+            description: "마감일, ISO 8601(YYYY-MM-DD). 불명확하면 null",
+          },
+        },
+        required: ["title", "dueDate"],
+      },
+    },
+    gradeWeights: {
+      type: Type.OBJECT,
+      properties: {
+        midterm: { type: Type.NUMBER, description: "중간고사 반영 비율(%). 없으면 0" },
+        final: { type: Type.NUMBER, description: "기말고사 반영 비율(%). 없으면 0" },
+        assignment: {
+          type: Type.NUMBER,
+          description: "과제·퀴즈·발표·프로젝트·출석·참여 등 나머지 항목의 합산 비율(%)",
+        },
+      },
+      required: ["midterm", "final", "assignment"],
+    },
+    weightsConfident: {
+      type: Type.BOOLEAN,
+      description: "평가 비율을 문서에서 명확히 확인했으면 true, 불확실하면 false",
+    },
+    meetings: {
+      type: Type.ARRAY,
+      description: "매주 반복되는 수업 시간. 불확실하면 빈 배열",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          weekday: { type: Type.INTEGER, description: "요일. 0=일 1=월 ... 6=토" },
+          startTime: { type: Type.STRING, description: "수업 시작 시각, HH:mm (24시간제)" },
+          endTime: { type: Type.STRING, description: "수업 종료 시각, HH:mm (24시간제)" },
+        },
+        required: ["weekday", "startTime", "endTime"],
+      },
+    },
+    meetingsConfident: {
+      type: Type.BOOLEAN,
+      description: "수업 시간을 문서에서 명확히 확인했으면 true, 아니면 false",
+    },
+  },
+  required: [
+    "courseName",
+    "professor",
+    "midtermDate",
+    "finalDate",
+    "assignments",
+    "gradeWeights",
+    "weightsConfident",
+    "meetings",
+    "meetingsConfident",
+  ],
+};
 
 export const ALLOWED_IMAGE_MEDIA_TYPES = [
   "image/jpeg",
@@ -38,43 +117,37 @@ export async function extractSyllabusCourse({
     return pickMockSyllabusCourse();
   }
 
-  let documentBlock: Anthropic.ContentBlockParam;
-
-  if (mediaType === "application/pdf") {
-    documentBlock = {
-      type: "document",
-      source: { type: "base64", media_type: "application/pdf", data: base64 },
-    };
-  } else if (isAllowedImageMediaType(mediaType)) {
-    documentBlock = {
-      type: "image",
-      source: { type: "base64", media_type: mediaType, data: base64 },
-    };
-  } else {
+  if (mediaType !== "application/pdf" && !isAllowedImageMediaType(mediaType)) {
     throw new Error(`지원하지 않는 파일 형식이에요: ${mediaType}`);
   }
 
-  const response = await anthropic.messages.parse({
+  const response = await genAI.models.generateContent({
     model: AI_MODEL,
-    max_tokens: 4096,
-    system: SYSTEM_PROMPT,
-    messages: [
+    contents: [
       {
         role: "user",
-        content: [
-          documentBlock,
-          { type: "text", text: "이 강의계획서에서 정보를 추출해주세요." },
+        parts: [
+          { inlineData: { mimeType: mediaType, data: base64 } },
+          { text: "이 강의계획서에서 정보를 추출해주세요." },
         ],
       },
     ],
-    output_config: {
-      format: zodOutputFormat(SyllabusCourseSchema),
+    config: {
+      systemInstruction: SYSTEM_PROMPT,
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA,
     },
   });
 
-  if (!response.parsed_output) {
+  const text = response.text;
+  if (!text) {
     throw new Error("강의계획서 정보를 추출하지 못했어요.");
   }
 
-  return response.parsed_output;
+  const parsed = SyllabusCourseSchema.safeParse(JSON.parse(text));
+  if (!parsed.success) {
+    throw new Error("강의계획서 정보를 추출하지 못했어요.");
+  }
+
+  return parsed.data;
 }

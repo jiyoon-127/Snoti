@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AI_MOCK_MODE } from "@/lib/anthropic";
+import { AI_MOCK_MODE } from "@/lib/gemini";
 import { extractSyllabusCourse } from "@/lib/syllabus/extract";
 import type { SyllabusCourse } from "@/lib/syllabus/schema";
 
