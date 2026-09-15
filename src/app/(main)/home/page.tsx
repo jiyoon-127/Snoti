@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Logo } from "@/components/ui/Logo";
 import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
@@ -70,11 +71,10 @@ export default function HomePage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
-        </div>
+      <div className="flex items-center justify-between px-6 pt-6">
+        <Logo className="h-9 w-auto" />
         <div className="flex shrink-0 items-center gap-4">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
           <button
             type="button"
             onClick={() => router.push(NOTIFICATIONS_ROUTE)}

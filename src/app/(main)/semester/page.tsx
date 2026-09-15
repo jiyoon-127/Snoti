@@ -7,6 +7,7 @@ import { SubjectSummaryCard } from "@/components/features/semester/SubjectSummar
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
+import { Logo } from "@/components/ui/Logo";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
 const SEMESTER_LABEL = "2026년 1학기";
@@ -60,11 +61,14 @@ export default function SemesterOverviewPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : "불러오는 중..."}
-        </p>
+      <div className="flex items-center justify-between px-6 pt-6">
+        <Logo className="h-9 w-auto" />
+        <div className="text-right">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : "불러오는 중..."}
+          </p>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">

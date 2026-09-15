@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadReportSummary, semesterProgressLabel, type ReportSummary } from "@/lib/supabase/report";
 import { formatMinutesEnglish } from "@/lib/duration";
+import { Logo } from "@/components/ui/Logo";
 
 // `/report` — 리포트 메인 (스펙 #14)
 const HISTORY_ROUTE = "/report/history";
@@ -50,9 +51,12 @@ export default function ReportPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
-        <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">리포트</h1>
+      <div className="flex items-center justify-between px-6 pt-6">
+        <Logo className="h-9 w-auto" />
+        <div className="text-right">
+          <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">리포트</h1>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">

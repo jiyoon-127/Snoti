@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
 import { UserPlusIcon, HeartIcon } from "@/components/ui/icons";
+import { Logo } from "@/components/ui/Logo";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -157,21 +158,14 @@ export default function FriendsPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
-        <div>
+      <div className="flex items-center justify-between px-6 pt-6">
+        <Logo className="h-9 w-auto" />
+        <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             스트릭 · 완료율 · 같이 집중
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddPanel((current) => !current)}
-          aria-label="친구 추가"
-          className="text-sky-500 dark:text-sky-400"
-        >
-          <UserPlusIcon className="h-6 w-6" />
-        </button>
       </div>
 
       {showAddPanel && (
@@ -300,7 +294,7 @@ export default function FriendsPage() {
         )}
         {friendData && friendData.friends.length === 0 && (
           <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
-            아직 친구가 없어요. 오른쪽 위 버튼으로 친구 코드를 공유해보세요.
+            아직 친구가 없어요. 오른쪽 아래 버튼으로 친구 코드를 공유해보세요.
           </p>
         )}
         <div className="mt-1 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
@@ -309,6 +303,15 @@ export default function FriendsPage() {
           ))}
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={() => setShowAddPanel((current) => !current)}
+        aria-label="친구 추가"
+        className="fixed bottom-24 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-white dark:bg-slate-700 text-sky-500 dark:text-sky-400 shadow-lg"
+      >
+        <UserPlusIcon className="h-6 w-6" />
+      </button>
     </div>
   );
 }
