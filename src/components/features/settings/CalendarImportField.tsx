@@ -1,7 +1,40 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { UploadIcon, RefreshIcon } from "@/components/ui/icons";
+import { UploadIcon, RefreshIcon, HelpCircleIcon } from "@/components/ui/icons";
+
+// 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
+const IMPORT_GUIDES = [
+  {
+    key: "klms",
+    title: "KLMS(학교 강의 캘린더)",
+    steps: [
+      "KLMS 로그인 → 캘린더 메뉴 이동",
+      "주소창에 klms.kaist.ac.kr/calendar/export.php 입력",
+      "\"Events to export\"에서 \"강좌 관련 일정\" 선택",
+      "원하는 기간 선택 후 \"달력 URL 가져옴\" 클릭 (\"내보냄\" 아님)",
+      "나온 URL을 복사해서 위 입력창에 붙여넣기",
+    ],
+  },
+  {
+    key: "google",
+    title: "Google 캘린더",
+    steps: [
+      "calendar.google.com 접속",
+      "왼쪽 \"내 캘린더\"에서 원하는 캘린더에 마우스를 올리고 점 3개(⋮) 클릭 → \"설정 및 공유\"",
+      "\"캘린더 통합\" 항목에서 \"비공개 주소(iCal 형식)\" 링크 복사",
+      "그 URL을 위 입력창에 붙여넣기",
+    ],
+  },
+  {
+    key: "etc",
+    title: "그 외(Outlook, Apple 캘린더 등)",
+    steps: [
+      "캘린더 앱/사이트의 설정에서 \"공유\", \"게시\", \"구독\", \"iCal\" 같은 단어 찾기",
+      "생성된 URL(보통 http(s):// 또는 webcal://로 시작)을 복사해서 위 입력창에 붙여넣기",
+    ],
+  },
+] as const;
 
 type ImportResult = {
   importedCount: number;
@@ -21,6 +54,7 @@ export function CalendarImportField() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<ImportResult | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   function handleFilePicked(fileList: FileList | null) {
     const file = fileList?.[0];
@@ -72,10 +106,38 @@ export function CalendarImportField() {
 
   return (
     <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
+        <button
+          type="button"
+          onClick={() => setShowGuide((prev) => !prev)}
+          aria-label="캘린더 가져오는 법 안내"
+          aria-expanded={showGuide}
+          className="text-slate-300 dark:text-slate-600"
+        >
+          <HelpCircleIcon className="h-5 w-5" />
+        </button>
+      </div>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         다른 캘린더의 일정을 가져와서, 자동 배치가 그 시간을 피하게 할 수 있어요
       </p>
+
+      {showGuide && (
+        <div className="mt-3 flex flex-col gap-3 rounded-xl bg-slate-50 dark:bg-slate-800 p-3">
+          {IMPORT_GUIDES.map((guide) => (
+            <div key={guide.key}>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">{guide.title}</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                {guide.steps.map((step, index) => (
+                  <li key={index} className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    {step}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      )}
 
       <button
         type="button"

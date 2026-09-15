@@ -328,3 +328,13 @@ export function ShareIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function HelpCircleIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 0 1 4.7 1.2c-.3.9-1.2 1.3-1.8 1.9-.4.4-.4 1-.4 1.4" />
+      <path d="M12 17.2h.01" />
+    </svg>
+  );
+}
