@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SubjectHoursBar } from "@/components/features/report/SubjectHoursBar";
 import { StatTile } from "@/components/features/schedule/StatTile";
-import { SparkleIcon } from "@/components/ui/icons";
+import { SparkleIcon, ShareIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadSemesterReport, semesterProgressLabel, type SemesterReport } from "@/lib/supabase/report";
 import { formatMinutesEnglish } from "@/lib/duration";
+import { captureAndShare } from "@/lib/shareImage";
 
 // `/semester/report` — 한 학기 리포트 (ui_designs/21_report.png)
 const PATTERN_ROUTE = "/semester/report/pattern";
@@ -34,6 +35,22 @@ export default function SemesterReportPage() {
   const [report, setReport] = useState<SemesterReport | null>(null);
   const [hasSemester, setHasSemester] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSharing, setIsSharing] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const reportContentRef = useRef<HTMLDivElement>(null);
+
+  async function handleShare() {
+    if (!reportContentRef.current || isSharing) return;
+    setIsSharing(true);
+    setShareError(null);
+    try {
+      await captureAndShare(reportContentRef.current, "snoti-학기리포트.png", "한 학기 리포트");
+    } catch (error) {
+      setShareError(error instanceof Error ? error.message : "공유에 실패했어요.");
+    } finally {
+      setIsSharing(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -72,12 +89,30 @@ export default function SemesterReportPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="flex items-start justify-between px-6 pt-6">
+        <div>
         <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">한 학기 리포트</h1>
+        </div>
+        {report && (
+          <button
+            type="button"
+            onClick={handleShare}
+            disabled={isSharing}
+            aria-label="리포트 공유하기"
+            className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 p-2.5 text-slate-500 dark:text-slate-400 disabled:opacity-60"
+          >
+            <ShareIcon className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
+        {shareError && (
+          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            {shareError}
+          </div>
+        )}
         {loadError && (
           <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
@@ -102,7 +137,7 @@ export default function SemesterReportPage() {
         )}
 
         {!loadError && report && (
-          <>
+          <div ref={reportContentRef} className="bg-white dark:bg-slate-900">
             <div
               className="rounded-2xl p-6 text-center"
               style={{ background: "linear-gradient(135deg, #dbeefe 0%, #dcfce7 100%)" }}
@@ -162,7 +197,7 @@ export default function SemesterReportPage() {
                 걸렸어요. 다음 학기에 반영
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 
