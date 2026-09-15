@@ -1,4 +1,5 @@
-import { Type, type Schema } from "@google/genai";
+import { Type, type Schema, type Part } from "@google/genai";
+import mammoth from "mammoth";
 import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
@@ -106,6 +107,19 @@ export function isAllowedImageMediaType(value: string): value is AllowedImageMed
   return (ALLOWED_IMAGE_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
+// .docx — Gemini가 오피스 문서를 파일 그대로 읽는 기능은 없어서, 서버에서 먼저 텍스트를
+// 추출해(mammoth) 프롬프트에 텍스트로 넣는다. .hwp는 신뢰할 만한 무료 파서가 마땅치 않아
+// 이번 라운드에서는 지원하지 않는다 (업로드 화면에서 PDF 변환 안내로 대신함).
+export const ALLOWED_DOCUMENT_MEDIA_TYPES = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
+] as const;
+
+type AllowedDocumentMediaType = (typeof ALLOWED_DOCUMENT_MEDIA_TYPES)[number];
+
+export function isAllowedDocumentMediaType(value: string): value is AllowedDocumentMediaType {
+  return (ALLOWED_DOCUMENT_MEDIA_TYPES as readonly string[]).includes(value);
+}
+
 export async function extractSyllabusCourse({
   base64,
   mediaType,
@@ -117,8 +131,24 @@ export async function extractSyllabusCourse({
     return pickMockSyllabusCourse();
   }
 
-  if (mediaType !== "application/pdf" && !isAllowedImageMediaType(mediaType)) {
+  const isSupported =
+    mediaType === "application/pdf" ||
+    isAllowedImageMediaType(mediaType) ||
+    isAllowedDocumentMediaType(mediaType);
+  if (!isSupported) {
     throw new Error(`지원하지 않는 파일 형식이에요: ${mediaType}`);
+  }
+
+  let contentPart: Part;
+  if (isAllowedDocumentMediaType(mediaType)) {
+    const { value: extractedText } = await mammoth.extractRawText({
+      buffer: Buffer.from(base64, "base64"),
+    });
+    // 텍스트가 거의 없어도(예: 표/그림뿐인 문서) 에러를 던지지 않는다 — 아래에서 평소처럼
+    // "확인 필요" 결과로 안전하게 떨어지도록 시스템 프롬프트의 fallback 규칙에 맡긴다.
+    contentPart = { text: `[강의계획서 워드 문서 내용]\n${extractedText}` };
+  } else {
+    contentPart = { inlineData: { mimeType: mediaType, data: base64 } };
   }
 
   const response = await genAI.models.generateContent({
@@ -126,10 +156,7 @@ export async function extractSyllabusCourse({
     contents: [
       {
         role: "user",
-        parts: [
-          { inlineData: { mimeType: mediaType, data: base64 } },
-          { text: "이 강의계획서에서 정보를 추출해주세요." },
-        ],
+        parts: [contentPart, { text: "이 강의계획서에서 정보를 추출해주세요." }],
       },
     ],
     config: {

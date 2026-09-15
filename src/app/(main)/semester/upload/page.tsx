@@ -60,7 +60,7 @@ export default function SyllabusUploadPage() {
         <div className="flex flex-col gap-3">
           <UploadMethodCard
             icon={<DocumentIcon className="h-5 w-5" />}
-            title="PDF 업로드"
+            title="PDF/워드 업로드"
             subtitle="파일에서 바로"
             onClick={() => pdfInputRef.current?.click()}
           />
@@ -82,6 +82,9 @@ export default function SyllabusUploadPage() {
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
           여러 파일 동시 업로드 가능
         </div>
+        <p className="mt-2 px-1 text-xs text-slate-400 dark:text-slate-500">
+          한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요
+        </p>
 
         {files.length > 0 && (
           <div className="mt-6 flex flex-col gap-2">
@@ -128,7 +131,7 @@ export default function SyllabusUploadPage() {
       <input
         ref={pdfInputRef}
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         multiple
         hidden
         onChange={(event) => handleFilesPicked(event.target.files)}
