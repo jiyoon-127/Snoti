@@ -6,6 +6,7 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
+import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import {
   PreferredWindowsField,
   bucketsToPreferredWindows,
@@ -302,6 +303,8 @@ export default function SettingsPage() {
             </div>
 
             <CalendarImportField />
+
+            <FeedbackField />
 
             {account.isAnonymous ? (
               <>
