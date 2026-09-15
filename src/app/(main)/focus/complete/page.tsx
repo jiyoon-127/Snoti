@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo } from "@/lib/supabase/streak";
+import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
 import { SparkleIcon, XIcon } from "@/components/ui/icons";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
@@ -66,6 +67,9 @@ export default function FocusCompletePage({
       ? parsedStreakBefore
       : null;
 
+  const reachedMilestone =
+    streakAfter !== null ? checkMilestone(streakBeforeValue, streakAfter).reached : null;
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
@@ -84,6 +88,17 @@ export default function FocusCompletePage({
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
+        {reachedMilestone !== null && (
+          <div
+            className="mb-4 rounded-2xl p-6 text-center text-white shadow-lg"
+            style={{ background: "linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)" }}
+          >
+            <p className="text-3xl">🎉</p>
+            <p className="mt-2 text-xl font-bold">첫 {reachedMilestone}일 연속 달성!</p>
+            <p className="mt-1 text-sm text-white/90">{MILESTONE_MESSAGES[reachedMilestone]}</p>
+          </div>
+        )}
+
         <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
           <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
             오늘 스트릭 유지 완료
