@@ -151,8 +151,10 @@ function toBusyInterval(startsAt: string, endsAt: string): BusyInterval {
   };
 }
 
+// 정확히 겹치는지뿐 아니라, 앞뒤로 BUFFER_MS만큼은 항상 비어있어야 "안 겹친다"고 본다
+// (쉬는 시간/이동 시간 없이 수업이 끝나자마자 학습이 시작되는 걸 막기 위함).
 function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
-  return aStart < bEnd && bStart < aEnd;
+  return aStart < bEnd + BUFFER_MS && bStart - BUFFER_MS < aEnd;
 }
 
 // 그날 적용되는 선호 시간대들을 분 단위 [시작, 끝] 범위로 변환한다. 전체 탐색 범위(08:00~23:00) 밖으로
@@ -177,10 +179,16 @@ function labelForWindowStart(startMinutes: number): string {
   return "저녁";
 }
 
+// "직후"로 봐줄 최대 간격 — 버퍼(BUFFER_MS)만큼은 항상 띄우고 배치되니, 정확히 맞닿는 경우는
+// 더 이상 없다. 버퍼 + 한 탐색 스텝(SLOT_STEP_MINUTES) 정도 차이면 "직후"로 봐도 자연스럽다.
+const IMMEDIATELY_AFTER_TOLERANCE_MS = BUFFER_MS + SLOT_STEP_MINUTES * 60 * 1000;
+
 // 배치한 빈 시간이 "수업 직후"인지 "수업 사이"인지에 따라 다른 문구를 만든다.
 function describeGap(day: string, slotStart: number, slotEnd: number, busy: BusyInterval[]): string {
   const sameDay = busy.filter((interval) => interval.day === day);
-  const immediatelyAfterClass = sameDay.some((interval) => interval.end === slotStart);
+  const immediatelyAfterClass = sameDay.some(
+    (interval) => slotStart >= interval.end && slotStart - interval.end <= IMMEDIATELY_AFTER_TOLERANCE_MS
+  );
   if (immediatelyAfterClass) return "수업 직후 빈 시간을 활용해요";
 
   const hasEarlier = sameDay.some((interval) => interval.end <= slotStart);
