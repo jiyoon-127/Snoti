@@ -34,6 +34,8 @@ function createEmptyCourse(): Course {
     midtermDateIso: null,
     finalDateIso: null,
     rawAssignments: [],
+    analysisFailed: false,
+    analysisErrorMessage: null,
   };
 }
 

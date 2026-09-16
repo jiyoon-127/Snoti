@@ -17,6 +17,18 @@ export type AnalyzedSyllabusCourse = {
   errorMessage?: string;
 };
 
+// Gemini 원본 에러 메시지는 영어 JSON 뭉치라 그대로 보여주면 사용자가 이해할 수 없다 —
+// 자주 나오는 패턴만 한국어 안내 문구로 바꾼다.
+function describeAnalysisError(raw: string): string {
+  if (/RESOURCE_EXHAUSTED|429|quota/i.test(raw)) {
+    return "AI 사용량 한도를 초과했어요. 잠시 후(보통 1분 이내) 다시 시도해주세요.";
+  }
+  if (/UNAVAILABLE|503|high demand|overloaded/i.test(raw)) {
+    return "지금 AI 서버가 혼잡해요. 잠시 후 다시 시도해주세요.";
+  }
+  return "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요.";
+}
+
 const FALLBACK_COURSE: SyllabusCourse = {
   courseName: "확인 필요",
   professor: null,
@@ -70,13 +82,13 @@ export async function POST(request: Request) {
           data,
         };
       } catch (error) {
+        const rawMessage = error instanceof Error ? error.message : String(error);
         return {
           id: crypto.randomUUID(),
           sourceFileName: file.name,
           status: "error",
           data: FALLBACK_COURSE,
-          errorMessage:
-            error instanceof Error ? error.message : "분석 중 오류가 발생했어요.",
+          errorMessage: describeAnalysisError(rawMessage),
         };
       }
     })

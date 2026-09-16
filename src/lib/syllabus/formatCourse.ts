@@ -26,5 +26,7 @@ export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
     midtermDateIso: data.midtermDate,
     finalDateIso: data.finalDate,
     rawAssignments: data.assignments,
+    analysisFailed: analyzed.status === "error",
+    analysisErrorMessage: analyzed.errorMessage ?? null,
   };
 }

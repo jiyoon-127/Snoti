@@ -165,6 +165,17 @@ export default function SyllabusReviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-6">
+        {course.analysisFailed && (
+          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <p className="font-bold">이 파일은 분석에 실패했어요</p>
+            <p className="mt-1">
+              {course.analysisErrorMessage ?? "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요."}
+            </p>
+            <p className="mt-1 text-rose-500/80 dark:text-rose-400/80">
+              아래 항목들은 직접 입력해야 해요. 처음부터 다시 시도하려면 &quot;이전&quot;을 눌러 다시 업로드해주세요.
+            </p>
+          </div>
+        )}
         <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간</p>
           <div className="mt-2 flex items-center gap-2">
