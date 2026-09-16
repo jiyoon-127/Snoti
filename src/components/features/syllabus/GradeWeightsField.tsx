@@ -9,10 +9,14 @@ export function GradeWeightsField({
   weights,
   onChange,
   needsReview = false,
+  alwaysEditing = false,
 }: {
   weights: GradeWeights;
   onChange: (next: GradeWeights) => void;
   needsReview?: boolean;
+  // EditableField와 같은 목적 — 연필→체크 없이 처음부터 입력 칸을 보여주고, 바꿀 때마다 바로 onChange한다.
+  // 100% 초과 여부는 저장을 막지 않고 경고 문구로만 보여준다(따로 누를 "저장" 버튼이 없어서).
+  alwaysEditing?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(weights);
@@ -41,6 +45,9 @@ export function GradeWeightsField({
     { key: "other", label: "기타" },
   ];
 
+  const isEditingView = alwaysEditing || editing;
+  const liveSum = weights.midterm + weights.final + weights.assignment + weights.other;
+
   return (
     <div
       className={
@@ -57,18 +64,20 @@ export function GradeWeightsField({
         >
           평가 비율{needsReview ? " · 수정됨" : ""}
         </span>
-        <button
-          type="button"
-          onClick={() => (editing ? commit() : startEditing())}
-          className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
-          aria-label={editing ? "평가 비율 저장" : "평가 비율 수정"}
-        >
-          {editing ? (
-            <CheckIcon className="h-4 w-4" />
-          ) : (
-            <PencilIcon className="h-4 w-4" />
-          )}
-        </button>
+        {!alwaysEditing && (
+          <button
+            type="button"
+            onClick={() => (editing ? commit() : startEditing())}
+            className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
+            aria-label={editing ? "평가 비율 저장" : "평가 비율 수정"}
+          >
+            {editing ? (
+              <CheckIcon className="h-4 w-4" />
+            ) : (
+              <PencilIcon className="h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-2">
@@ -78,18 +87,20 @@ export function GradeWeightsField({
             className="rounded-xl bg-white dark:bg-slate-900 p-3 text-center shadow-sm"
           >
             <p className="text-xs text-slate-400 dark:text-slate-500">{cell.label}</p>
-            {editing ? (
+            {isEditingView ? (
               <input
                 type="number"
                 min={0}
                 max={100}
-                value={draft[cell.key]}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    [cell.key]: Number(event.target.value),
-                  }))
-                }
+                value={alwaysEditing ? weights[cell.key] : draft[cell.key]}
+                onChange={(event) => {
+                  const nextValue = Number(event.target.value);
+                  if (alwaysEditing) {
+                    onChange({ ...weights, [cell.key]: nextValue });
+                    return;
+                  }
+                  setDraft((current) => ({ ...current, [cell.key]: nextValue }));
+                }}
                 className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
               />
             ) : (
@@ -101,8 +112,13 @@ export function GradeWeightsField({
         ))}
       </div>
 
-      {editing && error && (
+      {!alwaysEditing && editing && error && (
         <p className="mt-2 text-xs font-semibold text-rose-500 dark:text-rose-400">{error}</p>
+      )}
+      {alwaysEditing && liveSum > 100 && (
+        <p className="mt-2 text-xs font-semibold text-rose-500 dark:text-rose-400">
+          평가 비율의 합이 100%를 넘었어요 (현재 {liveSum}%)
+        </p>
       )}
     </div>
   );

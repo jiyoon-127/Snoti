@@ -185,20 +185,24 @@ export default function SemesterSetupPage() {
                   label="과목명"
                   value={course.name}
                   onChange={(next) => patchCourse(course.id, { name: next })}
+                  alwaysEditing
                 />
                 <ClassMeetingsField
                   meetings={course.meetings}
                   onChange={(next) => patchCourse(course.id, { meetings: next })}
+                  alwaysEditing
                 />
                 <DateEditableField
                   label="중간고사"
                   value={course.midtermDateIso}
                   onChange={(next) => patchCourse(course.id, { midtermDateIso: next })}
+                  alwaysEditing
                 />
                 <DateEditableField
                   label="기말고사"
                   value={course.finalDateIso}
                   onChange={(next) => patchCourse(course.id, { finalDateIso: next })}
+                  alwaysEditing
                 />
                 <EditableField
                   label="과제"
@@ -206,10 +210,12 @@ export default function SemesterSetupPage() {
                   onChange={(next) =>
                     patchCourse(course.id, { assignmentsSummary: next })
                   }
+                  alwaysEditing
                 />
                 <GradeWeightsField
                   weights={course.weights}
                   onChange={(next) => patchCourse(course.id, { weights: next })}
+                  alwaysEditing
                 />
               </div>
             </div>

@@ -12,12 +12,15 @@ export function DateEditableField({
   value,
   onChange,
   highlighted = false,
+  alwaysEditing = false,
 }: {
   label: string;
   badgeLabel?: string;
   value: string | null;
   onChange: (nextIso: string | null) => void;
   highlighted?: boolean;
+  // EditableField와 같은 목적 — 연필→체크 없이 처음부터 날짜 선택기를 보여준다.
+  alwaysEditing?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
@@ -32,20 +35,34 @@ export function DateEditableField({
     setEditing(true);
   }
 
+  const containerClassName = highlighted
+    ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
+    : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
+  const labelClassName = highlighted
+    ? "text-sm text-amber-600 dark:text-amber-400"
+    : "text-sm text-slate-400 dark:text-slate-500";
+
+  if (alwaysEditing) {
+    return (
+      <div className={containerClassName}>
+        <span className={labelClassName}>
+          {label}
+          {badgeLabel ? ` · ${badgeLabel}` : ""}
+        </span>
+        <input
+          type="date"
+          value={value ?? ""}
+          onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
+          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+        />
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={
-        highlighted
-          ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
-          : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
-      }
-    >
+    <div className={containerClassName}>
       <div className="flex items-center justify-between">
-        <span
-          className={
-            highlighted ? "text-sm text-amber-600 dark:text-amber-400" : "text-sm text-slate-400 dark:text-slate-500"
-          }
-        >
+        <span className={labelClassName}>
           {label}
           {badgeLabel ? ` · ${badgeLabel}` : ""}
         </span>

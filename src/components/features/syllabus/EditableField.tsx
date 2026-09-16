@@ -9,12 +9,17 @@ export function EditableField({
   value,
   onChange,
   highlighted = false,
+  alwaysEditing = false,
 }: {
   label: string;
   badgeLabel?: string;
   value: string;
   onChange: (next: string) => void;
   highlighted?: boolean;
+  // true면 연필→체크 두 단계 없이 처음부터 입력창을 보여주고 매 입력마다 바로 onChange한다.
+  // (강의계획서 검수 화면처럼 "이미 채워진 값을 가끔 고치는" 곳이 아니라, 직접 입력 화면처럼
+  // "원래 비어 있고 지금 바로 채워야 하는" 곳에서 체크를 안 눌러 입력이 그냥 사라지는 걸 막는다)
+  alwaysEditing?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -24,20 +29,33 @@ export function EditableField({
     setEditing(false);
   }
 
+  const containerClassName = highlighted
+    ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
+    : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
+  const labelClassName = highlighted
+    ? "text-sm text-amber-600 dark:text-amber-400"
+    : "text-sm text-slate-400 dark:text-slate-500";
+
+  if (alwaysEditing) {
+    return (
+      <div className={containerClassName}>
+        <span className={labelClassName}>
+          {label}
+          {badgeLabel ? ` · ${badgeLabel}` : ""}
+        </span>
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+        />
+      </div>
+    );
+  }
+
   return (
-    <div
-      className={
-        highlighted
-          ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
-          : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
-      }
-    >
+    <div className={containerClassName}>
       <div className="flex items-center justify-between">
-        <span
-          className={
-            highlighted ? "text-sm text-amber-600 dark:text-amber-400" : "text-sm text-slate-400 dark:text-slate-500"
-          }
-        >
+        <span className={labelClassName}>
           {label}
           {badgeLabel ? ` · ${badgeLabel}` : ""}
         </span>

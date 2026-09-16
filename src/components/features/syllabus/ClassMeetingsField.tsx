@@ -14,10 +14,13 @@ export function ClassMeetingsField({
   meetings,
   onChange,
   needsReview = false,
+  alwaysEditing = false,
 }: {
   meetings: ClassMeeting[];
   onChange: (next: ClassMeeting[]) => void;
   needsReview?: boolean;
+  // EditableField와 같은 목적 — 연필→체크 없이 처음부터 편집 폼을 보여주고, 바꿀 때마다 바로 onChange한다.
+  alwaysEditing?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClassMeeting[]>(meetings);
@@ -33,20 +36,33 @@ export function ClassMeetingsField({
   }
 
   function updateMeeting(index: number, patch: Partial<ClassMeeting>) {
+    if (alwaysEditing) {
+      onChange(meetings.map((meeting, i) => (i === index ? { ...meeting, ...patch } : meeting)));
+      return;
+    }
     setDraft((current) =>
       current.map((meeting, i) => (i === index ? { ...meeting, ...patch } : meeting))
     );
   }
 
   function removeMeeting(index: number) {
+    if (alwaysEditing) {
+      onChange(meetings.filter((_, i) => i !== index));
+      return;
+    }
     setDraft((current) => current.filter((_, i) => i !== index));
   }
 
   function addMeeting() {
+    if (alwaysEditing) {
+      onChange([...meetings, createEmptyMeeting()]);
+      return;
+    }
     setDraft((current) => [...current, createEmptyMeeting()]);
   }
 
-  const visibleMeetings = editing ? draft : meetings;
+  const isEditingView = alwaysEditing || editing;
+  const visibleMeetings = isEditingView && !alwaysEditing ? draft : meetings;
 
   return (
     <div
@@ -62,28 +78,30 @@ export function ClassMeetingsField({
         >
           수업 시간{needsReview ? " · 확인 필요" : ""}
         </span>
-        <button
-          type="button"
-          onClick={() => (editing ? commit() : startEditing())}
-          className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
-          aria-label={editing ? "수업 시간 저장" : "수업 시간 수정"}
-        >
-          {editing ? (
-            <CheckIcon className="h-4 w-4" />
-          ) : (
-            <PencilIcon className="h-4 w-4" />
-          )}
-        </button>
+        {!alwaysEditing && (
+          <button
+            type="button"
+            onClick={() => (editing ? commit() : startEditing())}
+            className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
+            aria-label={editing ? "수업 시간 저장" : "수업 시간 수정"}
+          >
+            {editing ? (
+              <CheckIcon className="h-4 w-4" />
+            ) : (
+              <PencilIcon className="h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
 
-      {!editing && visibleMeetings.length === 0 && (
+      {!isEditingView && visibleMeetings.length === 0 && (
         <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">등록된 수업 시간이 없어요</p>
       )}
 
       <div className="mt-3 flex flex-col gap-2">
         {visibleMeetings.map((meeting, index) => (
           <div key={index} className="rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
-            {editing ? (
+            {isEditingView ? (
               <div className="flex flex-col gap-2">
                 <div className="flex gap-1">
                   {WEEKDAY_LABELS.map((label, weekday) => (
@@ -138,7 +156,7 @@ export function ClassMeetingsField({
         ))}
       </div>
 
-      {editing && (
+      {isEditingView && (
         <button
           type="button"
           onClick={addMeeting}
