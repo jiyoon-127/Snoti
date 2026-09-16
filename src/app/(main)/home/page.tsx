@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
+import { Spinner } from "@/components/ui/Spinner";
 import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
@@ -26,7 +27,7 @@ const DEFAULT_MINUTES_TO_EXTEND = 25;
 
 export default function HomePage() {
   const router = useRouter();
-  const [userName, setUserName] = useState(DEFAULT_USER_NAME);
+  const [userName, setUserName] = useState<string | null>(null);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -50,12 +51,13 @@ export default function HomePage() {
         if (!cancelled) {
           setTodayItems(scheduleResult);
           setStreak(streakResult);
-          if (profile?.displayName) setUserName(profile.displayName);
+          setUserName(profile?.displayName ?? DEFAULT_USER_NAME);
           setHasCheckedInToday(todayCheckin !== null);
           setHasUnreadNotifications(unreadCount > 0);
         }
       } catch (error) {
         if (!cancelled) {
+          setUserName((current) => current ?? DEFAULT_USER_NAME);
           setLoadError(
             error instanceof Error ? error.message : "오늘 일정을 불러오지 못했어요."
           );
@@ -68,6 +70,16 @@ export default function HomePage() {
       cancelled = true;
     };
   }, []);
+
+  // 이름·오늘 일정·스트릭이 다 준비되기 전에는 화면 일부만 먼저 그려서 내용이
+  // 하나씩 바뀌는 걸 보여주지 않고, 전부 준비된 뒤 한 번에 화면을 그린다.
+  if (userName === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col">
