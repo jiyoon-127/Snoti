@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { TONE_CARD_STYLES, TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
+import { CalendarIcon } from "@/components/ui/icons";
 import { toMinutes } from "@/lib/scheduling/format";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+
+const CALENDAR_ROUTE = "/home/calendar";
 
 function formatTimeKst(iso: string): string {
   return new Date(iso).toLocaleTimeString("ko-KR", {
@@ -26,13 +29,30 @@ function focusHref(item: UiScheduleBlock): string {
   return `/focus?${params.toString()}`;
 }
 
+function SectionHeader({ onOpenCalendar }: { onOpenCalendar: () => void }) {
+  return (
+    <div className="flex items-center justify-between">
+      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
+      <button
+        type="button"
+        onClick={onOpenCalendar}
+        aria-label="캘린더 보기"
+        className="text-slate-400 dark:text-slate-500"
+      >
+        <CalendarIcon className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}
+
 export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
   const router = useRouter();
+  const openCalendar = () => router.push(CALENDAR_ROUTE);
 
   if (items.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
+        <SectionHeader onOpenCalendar={openCalendar} />
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
       </div>
     );
@@ -40,7 +60,7 @@ export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
+      <SectionHeader onOpenCalendar={openCalendar} />
       {items.map((item) => {
         const style = TONE_CARD_STYLES[item.tone];
         const href = item.tone === "study" ? focusHref(item) : undefined;
