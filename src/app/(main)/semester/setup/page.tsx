@@ -6,6 +6,7 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
@@ -204,12 +205,9 @@ export default function SemesterSetupPage() {
                   onChange={(next) => patchCourse(course.id, { finalDateIso: next })}
                   alwaysEditing
                 />
-                <EditableField
-                  label="과제"
-                  value={course.assignmentsSummary}
-                  onChange={(next) =>
-                    patchCourse(course.id, { assignmentsSummary: next })
-                  }
+                <AssignmentsField
+                  assignments={course.rawAssignments}
+                  onChange={(next) => patchCourse(course.id, { rawAssignments: next })}
                   alwaysEditing
                 />
                 <GradeWeightsField

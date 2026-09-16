@@ -110,6 +110,7 @@ export default function SemesterOverviewPage() {
                 name={course.name}
                 summary={`시험${course.examCount} · 과제${course.assignmentCount}`}
                 colorClass={CARD_COLORS[index % CARD_COLORS.length]}
+                onClick={() => router.push(`/semester/course/${course.id}`)}
               />
             ))}
           </div>
