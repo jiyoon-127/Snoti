@@ -320,10 +320,18 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     // 2) 긴 학습량은 여러 세션으로 분할
     const sessions = splitIntoSessions(task.estimatedMinutes);
 
-    // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지
+    // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지.
+    // 단, 마감일이 오늘이거나 내일이라 "전날까지"로는 범위가 아예 안 남는 경우(searchEnd < searchStart)엔
+    // 마감일 당일까지는 허용한다 — 그렇지 않으면 마감 임박 과제가 빈 시간이 있어도 무조건 배치 실패한다.
     const searchStart = today > input.semester.startDate ? today : input.semester.startDate;
     const dueDateEve = addDaysIso(task.dueDate, -1);
-    const searchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
+    const preferredSearchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
+    const searchEnd =
+      preferredSearchEnd >= searchStart
+        ? preferredSearchEnd
+        : task.dueDate < input.semester.endDate
+          ? task.dueDate
+          : input.semester.endDate;
 
     let unplacedMinutesForTask = 0;
 
