@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import type { Course } from "@/components/features/syllabus/course";
@@ -25,8 +26,6 @@ function createEmptyCourse(): Course {
   return {
     id: crypto.randomUUID(),
     name: "새 과목",
-    midterm: "",
-    final: "",
     assignmentsSummary: "",
     weights: { midterm: 0, final: 0, assignment: 0 },
     weightsNeedsReview: false,
@@ -189,15 +188,15 @@ export default function SemesterSetupPage() {
                   meetings={course.meetings}
                   onChange={(next) => patchCourse(course.id, { meetings: next })}
                 />
-                <EditableField
+                <DateEditableField
                   label="중간고사"
-                  value={course.midterm}
-                  onChange={(next) => patchCourse(course.id, { midterm: next })}
+                  value={course.midtermDateIso}
+                  onChange={(next) => patchCourse(course.id, { midtermDateIso: next })}
                 />
-                <EditableField
+                <DateEditableField
                   label="기말고사"
-                  value={course.final}
-                  onChange={(next) => patchCourse(course.id, { final: next })}
+                  value={course.finalDateIso}
+                  onChange={(next) => patchCourse(course.id, { finalDateIso: next })}
                 />
                 <EditableField
                   label="과제"

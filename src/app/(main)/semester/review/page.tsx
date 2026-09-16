@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
@@ -198,17 +199,17 @@ export default function SyllabusReviewPage() {
               patchCourse({ meetings: next, meetingsNeedsReview: false })
             }
           />
-          <EditableField
+          <DateEditableField
             key={`${course.id}-midterm`}
             label="중간고사"
-            value={course.midterm}
-            onChange={(next) => patchCourse({ midterm: next })}
+            value={course.midtermDateIso}
+            onChange={(next) => patchCourse({ midtermDateIso: next })}
           />
-          <EditableField
+          <DateEditableField
             key={`${course.id}-final`}
             label="기말고사"
-            value={course.final}
-            onChange={(next) => patchCourse({ final: next })}
+            value={course.finalDateIso}
+            onChange={(next) => patchCourse({ finalDateIso: next })}
           />
           <EditableField
             key={`${course.id}-assignments`}

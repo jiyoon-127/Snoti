@@ -1,7 +1,7 @@
 import type { AnalyzedSyllabusCourse } from "@/app/api/syllabus/analyze/route";
 import type { Course } from "@/components/features/syllabus/course";
 
-function formatKoreanDateWithWeekday(iso: string | null): string {
+export function formatKoreanDateWithWeekday(iso: string | null): string {
   if (!iso) return "날짜 확인 필요";
   const date = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(date.getTime())) return "날짜 확인 필요";
@@ -17,8 +17,6 @@ export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
   return {
     id: analyzed.id,
     name: data.courseName,
-    midterm: formatKoreanDateWithWeekday(data.midtermDate),
-    final: formatKoreanDateWithWeekday(data.finalDate),
     assignmentsSummary: `총 ${data.assignments.length}개`,
     weights: data.gradeWeights,
     weightsNeedsReview:

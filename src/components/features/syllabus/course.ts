@@ -5,15 +5,14 @@ export type ClassMeeting = { weekday: number; startTime: string; endTime: string
 export type Course = {
   id: string;
   name: string;
-  midterm: string;
-  final: string;
   assignmentsSummary: string;
   weights: GradeWeights;
   weightsNeedsReview: boolean;
   meetings: ClassMeeting[];
   meetingsNeedsReview: boolean;
-  // 아래 필드는 화면에 직접 노출/수정되지 않고 DB 저장 시에만 쓰인다.
-  // (표시용 날짜 텍스트를 사용자가 자유 입력으로 고칠 수 있어, 원본 ISO 날짜를 따로 보존해둔다)
+  // 중간/기말고사는 ISO 날짜(YYYY-MM-DD)로만 들고 다니고, 화면 표시용 문구는
+  // formatKoreanDateWithWeekday로 그때그때 만든다 — 표시용 문자열을 별도로 들고 있으면
+  // 자유 입력 수정 시 이 값과 실제 저장용 ISO 값이 따로 놀 위험이 있다.
   midtermDateIso: string | null;
   finalDateIso: string | null;
   rawAssignments: { title: string; dueDate: string | null }[];
