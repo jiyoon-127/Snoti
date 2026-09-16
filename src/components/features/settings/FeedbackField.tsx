@@ -31,7 +31,7 @@ export function FeedbackField() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">피드백 보내기</p>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         불편했던 점이나 아쉬운 점을 자유롭게 남겨주세요

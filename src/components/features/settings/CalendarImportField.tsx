@@ -105,7 +105,7 @@ export function CalendarImportField() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
         <button

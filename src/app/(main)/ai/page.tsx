@@ -124,18 +124,18 @@ export default function QuickAddPage() {
     const durationLabel = duration === "custom" ? "직접" : `${duration}h`;
     return (
       <div className="flex flex-1 flex-col">
-        <div className="px-6 pt-6">
+        <div className="px-4 pt-6">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {parsedRequest.title} · {durationLabel} → {parsedRequest.sessions.length}회
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="flex-1 overflow-y-auto px-4 py-6">
           {parsedRequest.sessions.length > 0 ? (
             <SplitTimelineCard sessions={parsedRequest.sessions} />
           ) : (
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               아직 배치할 빈 시간을 찾지 못했어요.
             </div>
           )}
@@ -145,7 +145,7 @@ export default function QuickAddPage() {
             {parsedRequest.reasons.map((reason) => (
               <div
                 key={reason.tag}
-                className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 p-4"
+                className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 p-4"
               >
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${reason.toneClass}`}
@@ -158,23 +158,23 @@ export default function QuickAddPage() {
           </div>
 
           {placeError && (
-            <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {placeError}
             </div>
           )}
           {saveError && (
-            <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {saveError}
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+        <div className="flex items-center gap-3 px-4 pb-8 pt-4">
           <button
             type="button"
             onClick={runPlacementPreview}
             disabled={isPlacing || isSaving}
-            className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+            className="rounded-xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
           >
             {isPlacing ? "재배치 중..." : "다시 배치"}
           </button>
@@ -182,7 +182,7 @@ export default function QuickAddPage() {
             type="button"
             onClick={handleConfirm}
             disabled={isPlacing || isSaving}
-            className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+            className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
           >
             {isSaving ? "저장 중..." : "이대로 확정"}
           </button>
@@ -193,7 +193,7 @@ export default function QuickAddPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
@@ -205,7 +205,7 @@ export default function QuickAddPage() {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">일정 추가</h1>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         <MethodTabs value={activeMethod} onChange={handleChangeMethod} />
 
         <div className="mt-4 flex flex-col gap-4">
@@ -220,7 +220,7 @@ export default function QuickAddPage() {
           )}
 
           {captured?.transcript && activeMethod === "voice" && (
-            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
+            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
               <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 인식 완료
@@ -242,7 +242,7 @@ export default function QuickAddPage() {
               <DurationChips value={duration} onChange={setDuration} />
 
               {placeError && (
-                <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
                   {placeError}
                 </div>
               )}
@@ -251,7 +251,7 @@ export default function QuickAddPage() {
                 type="button"
                 onClick={runPlacementPreview}
                 disabled={isPlacing}
-                className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
               >
                 {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
               </button>

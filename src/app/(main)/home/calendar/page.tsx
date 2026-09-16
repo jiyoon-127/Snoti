@@ -105,7 +105,7 @@ export default function CalendarPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
         <div className="mt-4 flex gap-2">
           {VIEW_OPTIONS.map((option) => {
@@ -128,9 +128,9 @@ export default function CalendarPage({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}

@@ -106,7 +106,7 @@ export default function HomePage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center justify-between px-6 pt-6">
+      <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-9 w-auto" />
         <div className="flex shrink-0 items-center gap-4">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
@@ -132,7 +132,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="flex flex-col gap-4">
           {streak && (
             <StreakCard
@@ -159,7 +159,7 @@ export default function HomePage() {
           )}
 
           {loadError && (
-            <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {loadError}
             </div>
           )}

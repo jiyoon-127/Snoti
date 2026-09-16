@@ -10,7 +10,7 @@ export function StudyLoadResultCard({
   dailyProgressPercent: number;
 }) {
   return (
-    <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5">
+    <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
         분산 학습 계산 결과

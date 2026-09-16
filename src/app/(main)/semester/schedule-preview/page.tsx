@@ -65,16 +65,16 @@ export default function SchedulePreviewPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {first.month}월 {first.day}일 — {last.day}일 · 학습 {studyCount}개
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
@@ -91,7 +91,7 @@ export default function SchedulePreviewPage() {
 
             <WeekGrid weekDays={weekDays} blocks={blocks} onSelectBlock={handleSelectBlock} />
 
-            <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <div className="mt-6 flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               <CheckIcon className="h-4 w-4 shrink-0" />
               마감 임박순으로 빈 시간에 자동 배치했어요
             </div>
@@ -99,14 +99,14 @@ export default function SchedulePreviewPage() {
         )}
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => {
             const query = stats ? `?stats=${encodeURIComponent(JSON.stringify(stats))}` : "";
             router.push(`${CONFIRM_ROUTE}${query}`);
           }}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           이대로 시작하기
         </button>

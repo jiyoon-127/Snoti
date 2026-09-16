@@ -30,8 +30,8 @@ export function EditableField({
   }
 
   const containerClassName = highlighted
-    ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
-    : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
+    ? "rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
+    : "rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
   const labelClassName = highlighted
     ? "text-sm text-amber-600 dark:text-amber-400"
     : "text-sm text-slate-400 dark:text-slate-500";

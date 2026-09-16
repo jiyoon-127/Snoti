@@ -55,7 +55,7 @@ export default function ExamStepsPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{COURSE_LABEL}</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           D-{DAYS_LEFT} · 단계별 학습
@@ -73,7 +73,7 @@ export default function ExamStepsPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="flex flex-col gap-3">
           {STAGES.map((stage) => (
             <ExamStageCard key={stage.order} stage={stage} />
@@ -81,11 +81,11 @@ export default function ExamStepsPage() {
         </div>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleStartToday}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           오늘 학습 시작
         </button>

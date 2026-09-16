@@ -34,7 +34,7 @@ const STEPS: {
 // ui_designs/34_infographic.png
 export function IntroSlide2() {
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-6 pt-6">
+    <div className="flex flex-1 flex-col overflow-y-auto px-4 pt-6">
       <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">Snoti의 작동 방식</p>
       <h1 className="mt-1 text-3xl font-bold leading-tight text-slate-900 dark:text-slate-50">
         한 학기를 다시 잇는
@@ -50,7 +50,7 @@ export function IntroSlide2() {
             <div key={step.number} className="flex gap-4">
               <div className="flex flex-col items-center">
                 <span
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${style.bg} ${style.text}`}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${style.bg} ${style.text}`}
                 >
                   <Icon className="h-5 w-5" />
                 </span>

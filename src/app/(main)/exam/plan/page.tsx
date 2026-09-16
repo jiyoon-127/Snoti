@@ -33,7 +33,7 @@ export default function ExamPlanPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
           시험 대비 플랜 생성
         </h1>
@@ -42,7 +42,7 @@ export default function ExamPlanPage() {
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="grid grid-cols-2 gap-3">
           <StatTile label="시험일까지" value={`${daysUntilExam}일`} />
           <StatTile label="평가 비율" value={`${gradeWeightPercent}%`} />
@@ -59,11 +59,11 @@ export default function ExamPlanPage() {
         </div>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => router.push(NEXT_ROUTE)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           시간표에 배치하기
         </button>

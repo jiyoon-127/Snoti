@@ -93,7 +93,7 @@ export default function StudyPatternPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(REPORT_ROUTE)}
@@ -110,15 +110,15 @@ export default function StudyPatternPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {!loadError && hasSemester === false && (
-          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
             아직 등록된 학기가 없어요.
           </div>
         )}
@@ -126,7 +126,7 @@ export default function StudyPatternPage() {
         {!loadError && pattern && (
           <>
             <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 집중도</p>
-            <div className="mt-2 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+            <div className="mt-2 rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
               <div className="flex items-end gap-1" style={{ height: CHART_HEIGHT_PX }}>
                 {visibleBuckets.map((bucket) => {
                   const isBest = bucket.hour === pattern.bestHour;
@@ -161,7 +161,7 @@ export default function StudyPatternPage() {
               </div>
             </div>
 
-            <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+            <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
               <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
                 <SparkleIcon className="h-4 w-4" />
                 학습 패턴 분석
@@ -181,7 +181,7 @@ export default function StudyPatternPage() {
             </div>
 
             {pattern.bestHour !== null && (
-              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+              <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
                 💡 다음 학기엔{" "}
                 <span className="font-bold">{hourLabelKorean(pattern.bestHour)}대</span>에
                 우선 배치해보면 좋아요
@@ -191,11 +191,11 @@ export default function StudyPatternPage() {
         )}
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={hasSemester === false ? () => router.push(SEMESTER_ROUTE) : handleStartNextSemester}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           {hasSemester === false ? "학기 등록하러 가기" : "다음 학기 시작하기 →"}
         </button>

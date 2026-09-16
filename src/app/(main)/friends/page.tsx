@@ -172,7 +172,7 @@ export default function FriendsPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center justify-between px-6 pt-6">
+      <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-9 w-auto" />
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
@@ -183,7 +183,7 @@ export default function FriendsPage() {
       </div>
 
       {showAddPanel && (
-        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div>
             <p className="text-sm text-slate-400 dark:text-slate-500">내 친구 코드</p>
             <div className="mt-1 flex items-center gap-2">
@@ -259,15 +259,15 @@ export default function FriendsPage() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {myStreak && (
-          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
+          <div className="flex items-center justify-between rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
             <div>
               <p className="text-sm text-emerald-600 dark:text-emerald-400">내 상태</p>
               <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
@@ -282,7 +282,7 @@ export default function FriendsPage() {
         )}
 
         {friendData && friendData.cheeredByToday.length > 0 && (
-          <div className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             <HeartIcon filled className="h-4 w-4 shrink-0" />
             오늘{" "}
             <span className="font-bold">

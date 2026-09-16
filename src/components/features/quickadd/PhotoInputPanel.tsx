@@ -67,7 +67,7 @@ export function PhotoInputPanel({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={status === "analyzing"}
-        className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-10 disabled:opacity-60"
+        className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10 disabled:opacity-60"
       >
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
           <CameraIcon className="h-6 w-6" />

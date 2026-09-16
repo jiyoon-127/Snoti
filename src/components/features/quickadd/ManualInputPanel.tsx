@@ -79,7 +79,7 @@ export function ManualInputPanel({
         type="button"
         disabled={!subject.trim()}
         onClick={handleSubmit}
-        className="mt-1 w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
+        className="mt-1 w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
       >
         확인
       </button>

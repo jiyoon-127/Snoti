@@ -18,7 +18,7 @@ export function MonthCalendar({
   const weekdayLabels = ["일", "월", "화", "수", "목", "금", "토"];
 
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
         {legendHint && <p className="text-xs text-slate-400 dark:text-slate-500">{legendHint}</p>}

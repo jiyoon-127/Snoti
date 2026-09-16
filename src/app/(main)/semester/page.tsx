@@ -70,7 +70,7 @@ export default function SemesterOverviewPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center justify-between px-6 pt-6">
+      <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-9 w-auto" />
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
@@ -80,7 +80,7 @@ export default function SemesterOverviewPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {monthWeeks && (
           <MonthCalendar
             monthLabel={monthLabel}
@@ -91,13 +91,13 @@ export default function SemesterOverviewPage() {
         )}
 
         {loadError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {courses && courses.length === 0 && (
-          <div className="mt-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
+          <div className="mt-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
             <p className="text-sm text-slate-500 dark:text-slate-400">아직 등록된 과목이 없어요.</p>
           </div>
         )}
@@ -124,7 +124,7 @@ export default function SemesterOverviewPage() {
         </button>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         {showAddPanel && (
           <div className="mb-3 flex items-center gap-2">
             <button
@@ -146,7 +146,7 @@ export default function SemesterOverviewPage() {
         <button
           type="button"
           onClick={() => setShowAddPanel((current) => !current)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           + 과목 추가
         </button>

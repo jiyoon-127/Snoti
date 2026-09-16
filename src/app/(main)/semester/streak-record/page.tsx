@@ -56,7 +56,7 @@ export default function StreakRecordPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(BACK_ROUTE)}
@@ -71,16 +71,16 @@ export default function StreakRecordPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {record && (
           <>
-            <div className="relative overflow-hidden rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
+            <div className="relative overflow-hidden rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
               <FlameIcon className="absolute -right-2 -top-2 h-24 w-24 text-emerald-100" />
               <p className="relative text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                 최대 연속 학습
@@ -101,7 +101,7 @@ export default function StreakRecordPage() {
               <StreakHeatmap weeks={record.weeks} />
             </div>
 
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
               <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
               중간에 끊긴 적도 있지만 다시 이어갔어요.{" "}
               <span className="font-bold">{record.totalActiveDays}일</span> 활동했어요.

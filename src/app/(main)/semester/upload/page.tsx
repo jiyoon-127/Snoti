@@ -49,14 +49,14 @@ export default function SyllabusUploadPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
           강의계획서 업로드
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">한 학기 흐름을 자동 정리</p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="flex flex-col gap-3">
           <UploadMethodCard
             icon={<DocumentIcon className="h-5 w-5" />}
@@ -78,7 +78,7 @@ export default function SyllabusUploadPage() {
           />
         </div>
 
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+        <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
           여러 파일 동시 업로드 가능
         </div>
@@ -113,15 +113,15 @@ export default function SyllabusUploadPage() {
         )}
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           disabled={!canAnalyze}
           onClick={handleAnalyze}
           className={
             canAnalyze
-              ? "w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
-              : "w-full cursor-not-allowed rounded-2xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-400 dark:text-slate-500"
+              ? "w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
+              : "w-full cursor-not-allowed rounded-xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-400 dark:text-slate-500"
           }
         >
           분석 시작하기

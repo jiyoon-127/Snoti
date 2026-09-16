@@ -13,13 +13,13 @@ export function Step06Explanation() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex gap-3">
-        <div className="flex w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-2 py-4 text-center">
+        <div className="flex w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-2 py-4 text-center">
           <span className="text-xs font-bold text-sky-600 dark:text-sky-400">학습 블록</span>
           <span className="mt-2 h-px w-8 bg-sky-200 dark:bg-sky-500/20" />
           <span className="text-sm font-bold text-slate-900 dark:text-slate-50">복습</span>
           <span className="text-xs text-slate-400 dark:text-slate-500">40분</span>
         </div>
-        <div className="flex-1 rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
+        <div className="flex-1 rounded-xl border border-slate-100 dark:border-slate-800 p-4">
           <p className="flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-3.5 w-3.5" />
             배치 이유

@@ -22,7 +22,7 @@ export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
         return (
           <div
             key={item.id}
-            className={`flex items-center gap-4 rounded-2xl ${style.bg} p-4`}
+            className={`flex items-center gap-4 rounded-xl ${style.bg} p-4`}
           >
             <span className={`w-14 shrink-0 text-sm font-semibold ${style.time}`}>
               {formatTimeKst(item.startsAt)}

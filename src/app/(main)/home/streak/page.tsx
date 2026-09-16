@@ -87,7 +87,7 @@ export default function StreakDetailPage() {
           "linear-gradient(to bottom, #dcfce7 0%, #f0fdf4 45%, #ffffff 75%)",
       }}
     >
-      <div className="flex flex-1 flex-col items-center px-6 pt-10 text-center">
+      <div className="flex flex-1 flex-col items-center px-4 pt-10 text-center">
         <span className="flex h-24 w-24 items-center justify-center rounded-full bg-emerald-400 text-white">
           <FlameIcon className="h-11 w-11" />
         </span>
@@ -116,7 +116,7 @@ export default function StreakDetailPage() {
           />
         </div>
 
-        <div className="mt-4 w-full rounded-2xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-left text-sm text-slate-700 dark:text-slate-200">
+        <div className="mt-4 w-full rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-left text-sm text-slate-700 dark:text-slate-200">
           <span className="mr-1 inline-flex align-middle text-sky-400">
             <SparkleIcon className="h-4 w-4" />
           </span>
@@ -137,18 +137,18 @@ export default function StreakDetailPage() {
         )}
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleShare}
-          className="rounded-2xl bg-white dark:bg-slate-900/70 px-6 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+          className="rounded-xl bg-white dark:bg-slate-900/70 px-6 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
         >
           친구에게 공유
         </button>
         <button
           type="button"
           onClick={() => router.push(CALENDAR_ROUTE)}
-          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           내일 일정 보기
         </button>

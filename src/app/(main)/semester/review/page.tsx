@@ -148,7 +148,7 @@ export default function SyllabusReviewPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
             분석 결과 확인
@@ -164,9 +164,9 @@ export default function SyllabusReviewPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {course.analysisFailed && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             <p className="font-bold">이 파일은 분석에 실패했어요</p>
             <p className="mt-1">
               {course.analysisErrorMessage ?? "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요."}
@@ -176,7 +176,7 @@ export default function SyllabusReviewPage() {
             </p>
           </div>
         )}
-        <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간</p>
           <div className="mt-2 flex items-center gap-2">
             <input
@@ -239,18 +239,18 @@ export default function SyllabusReviewPage() {
         </div>
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handlePrevious}
           disabled={isSaving}
-          className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+          className="rounded-xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
         >
           이전
         </button>
@@ -258,7 +258,7 @@ export default function SyllabusReviewPage() {
           type="button"
           onClick={handleConfirm}
           disabled={isSaving}
-          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isSaving ? "저장 중..." : "확정하기"}
         </button>

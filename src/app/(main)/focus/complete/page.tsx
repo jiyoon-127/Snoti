@@ -99,7 +99,7 @@ export default function FocusCompletePage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">완료했어요 🎉</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{BLOCK_LABEL}</p>
@@ -114,10 +114,10 @@ export default function FocusCompletePage({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {reachedMilestone !== null && (
           <div
-            className="mb-4 rounded-2xl p-6 text-center text-white shadow-lg"
+            className="mb-4 rounded-xl p-6 text-center text-white shadow-lg"
             style={{ background: "linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)" }}
           >
             <p className="text-3xl">🎉</p>
@@ -126,7 +126,7 @@ export default function FocusCompletePage({
           </div>
         )}
 
-        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
           <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
             오늘 스트릭 유지 완료
           </p>
@@ -155,13 +155,13 @@ export default function FocusCompletePage({
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
             <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(estimatedMinutes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
             <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
             <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(actualMinutes)}
@@ -176,7 +176,7 @@ export default function FocusCompletePage({
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+        <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
             다음부터 이렇게 반영할게요
@@ -201,8 +201,8 @@ export default function FocusCompletePage({
                 onClick={() => handleDifficultyChange(option)}
                 className={
                   selected
-                    ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
-                    : "flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                    ? "flex-1 rounded-xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
+                    : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
                 }
               >
                 {option}
@@ -212,11 +212,11 @@ export default function FocusCompletePage({
         </div>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           다음 일정 보기 →
         </button>

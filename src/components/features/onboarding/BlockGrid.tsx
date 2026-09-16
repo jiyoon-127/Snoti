@@ -19,7 +19,7 @@ export function BlockGrid({
   badgeCell?: [row: number, col: number];
 }) {
   return (
-    <div className="relative flex flex-col gap-1.5 rounded-2xl bg-slate-50 dark:bg-slate-800 p-3">
+    <div className="relative flex flex-col gap-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 p-3">
       {badgeCell && (
         <span className="absolute -top-2 right-3 z-10 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">
           충돌!

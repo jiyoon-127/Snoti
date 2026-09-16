@@ -15,7 +15,7 @@ export function DurationChips({
   onChange: (next: DurationValue) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-500">
         ✨ 한 가지만 더
       </p>

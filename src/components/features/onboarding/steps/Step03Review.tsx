@@ -9,7 +9,7 @@ const ROWS = [
 export function Step03Review() {
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-hidden rounded-2xl border border-slate-100 dark:border-slate-800">
+      <div className="overflow-hidden rounded-xl border border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-3">
           <SparkleIcon className="h-4 w-4 text-sky-400" />
           <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -38,7 +38,7 @@ export function Step03Review() {
 
       <button
         type="button"
-        className="flex items-center justify-center gap-2 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+        className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
       >
         <CheckIcon className="h-5 w-5" />
         확정하기

@@ -4,7 +4,7 @@ export type WeekCheckDay = { label: string; active: boolean; isToday: boolean };
 
 export function WeekCheckRow({ days }: { days: WeekCheckDay[] }) {
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 p-4 shadow-sm">
+    <div className="rounded-xl bg-white dark:bg-slate-900 p-4 shadow-sm">
       <p className="text-sm text-slate-400 dark:text-slate-500">최근 7일</p>
       <div className="mt-3 flex justify-between">
         {days.map((day, index) => {

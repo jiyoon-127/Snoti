@@ -15,8 +15,8 @@ export function OptionCard({
     <div
       className={
         selected
-          ? "flex items-center gap-4 rounded-2xl bg-sky-500 p-4 shadow-lg shadow-sky-500/25"
-          : "flex items-center gap-4 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4"
+          ? "flex items-center gap-4 rounded-xl bg-sky-500 p-4 shadow-lg shadow-sky-500/25"
+          : "flex items-center gap-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4"
       }
     >
       <span

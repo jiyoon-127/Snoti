@@ -45,7 +45,7 @@ export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
         const style = TONE_CARD_STYLES[item.tone];
         const href = item.tone === "study" ? focusHref(item) : undefined;
         const row = (
-          <div className={`flex items-center gap-4 rounded-2xl ${style.bg} p-4`}>
+          <div className={`flex items-center gap-4 rounded-xl ${style.bg} p-4`}>
             <span className={`w-14 shrink-0 text-sm font-bold ${style.time}`}>
               {formatTimeKst(item.startsAt)}
             </span>

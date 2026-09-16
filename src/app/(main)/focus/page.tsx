@@ -140,7 +140,7 @@ export default function FocusPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
@@ -156,7 +156,7 @@ export default function FocusPage({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-8">
         <div className="flex justify-center">
           <ProgressRing
             percent={ringPercent}
@@ -195,7 +195,7 @@ export default function FocusPage({
               </p>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
+            <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 p-4">
               <div>
                 <p className="text-base font-semibold text-slate-900 dark:text-slate-50">
                   방해금지 모드
@@ -216,7 +216,7 @@ export default function FocusPage({
               <StatTile label="실제" value={formatMinutesEnglish(totalElapsedMinutes)} />
               <StatTile label="상태" value="미완료" />
             </div>
-            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
               예상 시간이 끝났지만 진행 중이에요. 어떻게 마무리할까요?
             </div>
@@ -224,20 +224,20 @@ export default function FocusPage({
         )}
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         {phase === "active" ? (
           <>
             <button
               type="button"
               onClick={() => setIsPaused((paused) => !paused)}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isPaused ? "재개" : "일시정지"}
             </button>
@@ -245,7 +245,7 @@ export default function FocusPage({
               type="button"
               onClick={handleComplete}
               disabled={isSaving}
-              className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isSaving ? "저장 중..." : "완료하기"}
             </button>
@@ -256,7 +256,7 @@ export default function FocusPage({
               type="button"
               onClick={handleExtend}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               15분 더
             </button>
@@ -264,7 +264,7 @@ export default function FocusPage({
               type="button"
               onClick={handleMarkIncomplete}
               disabled={isSaving}
-              className="flex-1 rounded-2xl bg-amber-500 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="flex-1 rounded-xl bg-amber-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isSaving ? "저장 중..." : "미완료로 종료"}
             </button>

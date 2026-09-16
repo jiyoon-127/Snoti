@@ -60,7 +60,7 @@ export default function ReportPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center justify-between px-6 pt-6">
+      <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-9 w-auto" />
         <div className="text-right">
           <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
@@ -68,9 +68,9 @@ export default function ReportPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}

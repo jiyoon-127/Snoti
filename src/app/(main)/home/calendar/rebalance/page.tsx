@@ -135,7 +135,7 @@ export default function CalendarRebalancePage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(CALENDAR_ROUTE)}
@@ -152,9 +152,9 @@ export default function CalendarRebalancePage({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
@@ -162,7 +162,7 @@ export default function CalendarRebalancePage({
         {original && (
           <>
             <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">기존 일정</p>
-            <div className="mt-2 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
+            <div className="mt-2 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
               <div className="flex items-center gap-4">
                 <span className="w-14 shrink-0 text-sm text-slate-300 dark:text-slate-600">
                   {relativeDayLabel(original.startsAt)}
@@ -206,7 +206,7 @@ export default function CalendarRebalancePage({
                 {placement.placed.map((session, index) => (
                   <div
                     key={`${session.startsAt}-${index}`}
-                    className="flex items-center gap-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4"
+                    className="flex items-center gap-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4"
                   >
                     <span className="w-14 shrink-0 text-center">
                       <span className="block text-sm font-bold text-sky-600 dark:text-sky-400">
@@ -230,13 +230,13 @@ export default function CalendarRebalancePage({
               </div>
             )}
 
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               <CheckIcon className="h-4 w-4 shrink-0" />
               빈 시간을 찾아서 배치했어요
             </div>
 
             {confirmError && (
-              <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
                 {confirmError}
               </div>
             )}
@@ -244,12 +244,12 @@ export default function CalendarRebalancePage({
         )}
       </div>
 
-      <div className="flex flex-col gap-3 px-6 pb-8 pt-4">
+      <div className="flex flex-col gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleConfirm}
           disabled={isConfirming || isPlacing}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isConfirming ? "저장 중..." : "이대로 확정"}
         </button>
@@ -258,14 +258,14 @@ export default function CalendarRebalancePage({
             type="button"
             onClick={handleRegenerate}
             disabled={isPlacing || isConfirming}
-            className="flex-1 rounded-2xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+            className="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
           >
             {isPlacing ? "재배치 중..." : "다시 배치"}
           </button>
           <button
             type="button"
             onClick={() => router.push(CALENDAR_ROUTE)}
-            className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
           >
             직접 수정
           </button>

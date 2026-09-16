@@ -20,7 +20,7 @@ export function ReportEntryCard({
     <button
       type="button"
       onClick={() => router.push(href)}
-      className="flex w-full items-center gap-4 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4 text-left"
+      className="flex w-full items-center gap-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-4 text-left"
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-500/15 text-sky-500 dark:text-sky-400">
         <Icon className="h-5 w-5" />

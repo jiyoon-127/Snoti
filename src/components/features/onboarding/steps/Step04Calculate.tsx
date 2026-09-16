@@ -35,7 +35,7 @@ export function Step04Calculate() {
 
       <FlowArrow sparkles="single" />
 
-      <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5 text-center">
+      <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5 text-center">
         <p className="text-xs font-bold text-sky-500 dark:text-sky-400">결과</p>
         <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
           시험 전까지 필요한

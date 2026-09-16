@@ -48,7 +48,7 @@ export function PreferredWindowsField({
   onDailyMaxMinutesChange: (value: string) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <p className="text-sm text-slate-400 dark:text-slate-500">선호 학습 시간대</p>
       <div className="mt-2 flex gap-2">
         {PREFERRED_BUCKETS.map((bucket) => (

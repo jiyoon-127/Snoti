@@ -104,13 +104,13 @@ export default function SyllabusAnalyzingPage() {
 
   if (fetchState === "error") {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
         <p className="text-lg font-bold text-slate-900 dark:text-slate-50">분석에 실패했어요</p>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{errorMessage}</p>
         <button
           type="button"
           onClick={() => router.replace(UPLOAD_ROUTE)}
-          className="mt-6 rounded-2xl bg-sky-500 px-6 py-3 text-base font-bold text-white"
+          className="mt-6 rounded-xl bg-sky-500 px-6 py-3 text-base font-bold text-white"
         >
           다시 업로드하기
         </button>
@@ -120,7 +120,7 @@ export default function SyllabusAnalyzingPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">분석 중</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">강의계획서를 읽고 있어요</p>
@@ -132,20 +132,20 @@ export default function SyllabusAnalyzingPage() {
         )}
       </div>
 
-      <div className="flex justify-center px-6 py-10">
+      <div className="flex justify-center px-4 py-10">
         <ProgressRing percent={percent}>
           <span className="text-3xl font-bold text-slate-900 dark:text-slate-50">{percent}%</span>
         </ProgressRing>
       </div>
 
-      <div className="px-6">
+      <div className="px-4">
         {ANALYSIS_STEPS.map((label, index) => (
           <AnalysisStepRow key={label} label={label} status={statusFor(index)} />
         ))}
       </div>
 
-      <div className="mt-auto px-6 pb-8 pt-6">
-        <div className="flex items-center gap-2 rounded-2xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+      <div className="mt-auto px-4 pb-8 pt-6">
+        <div className="flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
           강의계획서에서 시험일·과제·평가비율 뽑는 중
         </div>
