@@ -10,7 +10,7 @@
 Client (Next.js App Router, PWA)                    ▲ Web Push (VAPID)
    │  fetch                                          │
    ▼                                                  │
-API Routes (src/app/api/**)  ──── Anthropic API (강의계획서/이미지/자연어 분석)
+API Routes (src/app/api/**)  ──── Google Gemini API (강의계획서/이미지/자연어 분석)
    │                     ▲                            │
    │                     └── 외부 ICS 파일/URL (캘린더 가져오기)
    ▼
@@ -43,17 +43,18 @@ profiles ──1:N── courses ──1:N── assignments
    ├──N:N── friendships / cheers (friend_code 기반)
    ├──1:N── notifications        (친구요청/수락/응원/리마인더 — 트리거로 자동 생성)
    ├──1:N── push_subscriptions   (기기별 웹 푸시 구독)
-   └──1:N── calendar_imports     (가져온 외부 캘린더 소스, schedule_blocks.calendar_import_id로 참조됨)
+   ├──1:N── calendar_imports     (가져온 외부 캘린더 소스, schedule_blocks.calendar_import_id로 참조됨)
+   └──1:N── feedback             (설정 화면에서 보낸 자유 서술형 피드백 — insert만 가능, 팀만 조회)
 ```
 
 | 테이블 | 역할 |
 |---|---|
 | `profiles` | 사용자 프로필. 표시이름·친구코드·선호 학습시간대(`preferred_study_windows`)·하루 최대 학습시간(`preferred_daily_max_minutes`) |
-| `courses` | 과목. 교수명, 중간/기말고사 일정, 평가비율 |
+| `courses` | 과목. 교수명, 중간/기말고사 일정, 평가비율(중간/기말/과제/기타 — `grade_weight_other`는 출석·참여 등 과제로 보기 애매한 항목용) |
 | `course_meetings` | 과목별 주간 수업시간(요일·시작·종료) — 빈 시간 계산의 기준이 되는 고정 일정 |
-| `assignments` | 과제/시험. 과목에 종속, 마감일 |
+| `assignments` | 과제/시험. 과목에 종속, 마감일. 시험이 리포트 등으로 대체되면 `"중간고사 대체 과제"` 같은 이름으로 이 테이블에 들어가고 `courses.midterm_date`는 null이 된다 |
 | `semesters` | 학기 시작일/종료일 |
-| `schedule_blocks` | 실제 배치된 일정 블록(수업/학습/개인/루틴). 완료 여부·실제 소요시간·`placement_reasons`(배치 이유) 기록 |
+| `schedule_blocks` | 실제 배치된 일정 블록(수업/학습/개인/루틴). 완료 여부·실제 소요시간·체감 난이도(`perceived_difficulty`, 1~3)·`placement_reasons`(배치 이유) 기록 |
 | `quick_tasks` | 과목과 무관한 빠른 입력 항목(동아리/약속/기타), 분류·마감·예상시간 저장 |
 | `fatigue_checkins` | 하루 1건, 그날의 컨디션(1~5점) |
 | `user_scheduling_stats` | 사용자별 소요시간 보정 계수, 완료율 높은 요일/시간대 |
@@ -62,6 +63,7 @@ profiles ──1:N── courses ──1:N── assignments
 | `notifications` | 인앱 알림함의 원본 데이터. `type`(friend_request/friend_accepted/cheer/daily_reminder), `is_read`, 발생시킨 사용자(`actor_user_id`). 클라이언트가 직접 insert하지 않고 트리거로만 생성됨 |
 | `push_subscriptions` | 사용자별 브라우저 푸시 구독 정보(endpoint, 키). 로그아웃/구독 해제 시 삭제 |
 | `calendar_imports` | 가져온 외부 캘린더 소스(라벨, URL, 마지막 동기화 시각). `schedule_blocks.calendar_import_id`로 어떤 일정이 어느 소스에서 왔는지 추적 |
+| `feedback` | 설정 화면 "피드백 보내기"에서 온 자유 서술형 텍스트 + 어느 화면에서 보냈는지(`page_path`). RLS가 insert만 허용하고 select 정책이 없어 본인도 자기 글을 다시 못 읽음(팀이 DB에서 직접 확인) |
 
 `schedule_blocks`에는 가져온 외부 일정을 표시하기 위한 컬럼 두 개가 추가됐다: `calendar_import_id`(어느 가져오기에서 왔는지)와 `external_uid`(원본 ICS의 UID — 사용자·UID 조합에 유니크 인덱스를 걸어, 같은 캘린더를 다시 동기화해도 중복 생성 없이 upsert된다).
 
@@ -71,10 +73,15 @@ profiles ──1:N── courses ──1:N── assignments
 
 | 경로 | 역할 |
 |---|---|
-| `src/lib/syllabus/extract.ts`, `schema.ts` | 강의계획서 PDF → 과목/시험/과제/평가비율/수업시간 구조화 (Claude API) |
+| `src/lib/syllabus/extract.ts`, `schema.ts` | 강의계획서 PDF/.docx → 과목/시험/과제/평가비율/수업시간 구조화 (Google Gemini API). .docx는 `mammoth`로 먼저 텍스트만 추출해 텍스트 파트로 넘긴다(.hwp는 미지원) |
 | `src/lib/quickadd/extract.ts`, `schema.ts` | 음성/사진/텍스트 → 과제·일정 구조화 |
 | `src/lib/scheduling/placeStudyBlocks.ts` | **스케줄링 엔진 본체** — 아래 4장에서 상세 설명 |
 | `src/lib/scheduling/computeUserStats.ts` | 완료 기록 → 개인화 보정 계수 계산 (순수 함수) |
+| `src/lib/scheduling/streakMilestones.ts` | 스트릭 3/7/14/30/60/100일 달성 시 축하 메시지 결정 (순수 함수) |
+| `src/lib/supabase/courseDifficulty.ts` | 과목별 체감 난이도(`perceived_difficulty`) 평균 계산 → 배치 시 예상 시간 보정 (표본 3건 미만은 미적용) |
+| `src/components/features/syllabus/ExamDateField.tsx` | 시험 날짜 입력 — "없음" 선택, "시험 대신 과제로 대체" 체크박스(날짜를 과제 마감일로 바로 전환) |
+| `src/components/features/syllabus/AssignmentsField.tsx` | 과제 이름+마감일(선택)을 여러 개 추가/삭제하는 입력 — 강의계획서 검수/직접 입력/과목 상세 3곳에서 공용 |
+| `src/app/(main)/semester/course/[courseId]/page.tsx` | 과목 상세 — 이름·수업시간·시험·평가비율·과제를 확인/수정하고 과목을 삭제할 수 있다 |
 | `src/lib/supabase/*.ts` | 테이블별 조회/저장 함수 (courses, scheduleBlocks, quickTasks, checkins, profile, friends, report, rebalance …) |
 | `src/app/api/schedule/generate/route.ts` | 스케줄링 엔진 호출 API — 최초 배치 |
 | `src/app/api/checkins/route.ts` | 컨디션 체크인 저장 |
@@ -117,12 +124,14 @@ function placeStudyBlocks(input: PlacementInput): PlacementResult
 
 1. `tasks`를 마감일 오름차순 → 동일 마감일이면 평가비율 내림차순으로 정렬
 2. 90분을 넘는 학습량은 40~60분 단위 세션 여러 개로 분할
-3. 오늘부터 마감 전날까지, 하루 08:00~23:00을 30분 단위로 훑어 빈 슬롯을 탐색 — `preferredWindows`가 있으면 그 시간대를 먼저 훑고, 부족하면 전체 범위로 확장
-4. `recentAvgFatigue`가 높은 날은 그날의 유효 `dailyMaxMinutes`를 낮춰서 계산
-5. 배치마다 `placement_reasons`에 근거를 태깅: `마감`, `중요도`, `빈시간`, `선호시간`
-6. 결과에 `stats`(고려한 과제 수, 검토한 빈 시간 후보 수, 피한 충돌 수)를 함께 반환 — 배치 결과 화면의 "AI 작업 요약"에 그대로 노출된다
+3. 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감 전날(또는 학기 종료일 중 이른 쪽)까지, 하루 08:00~23:00을 30분 단위로 훑어 빈 슬롯을 탐색 — `preferredWindows`가 있으면 그 시간대를 먼저 훑고, 부족하면 전체 범위로 확장. 단 마감일이 오늘·내일이라 "전날까지"로는 탐색 범위가 아예 안 남으면 마감일 당일까지는 예외적으로 허용한다(안 그러면 마감 임박 과제가 빈 시간이 있어도 항상 배치 실패로 떨어지는 버그가 있었음)
+4. 이미 확정된 일정(수업 등)과는 앞뒤로 최소 10분(`BUFFER_MINUTES`)을 띄워서 배치한다 — 수업 끝나자마자 바로 공부가 시작되는 걸 방지
+5. `recentAvgFatigue`가 높은 날은 그날의 유효 `dailyMaxMinutes`를 낮춰서 계산
+6. 과목별 체감 난이도 평균이 2.5 이상이면(`courseDifficulty.ts`, 표본 3건 이상) `estimatedMinutes`에 1.2배 보정을 적용
+7. 배치마다 `placement_reasons`에 근거를 태깅: `마감`, `중요도`, `빈시간`, `선호시간`
+8. 결과에 `stats`(고려한 과제 수, 검토한 빈 시간 후보 수, 피한 충돌 수)를 함께 반환 — 배치 결과 화면의 "AI 작업 요약"에 그대로 노출된다
 
-이 6단계가 지금 실제로 배포되어 있는 전부다. 알림·리포트·캘린더 연동 같은 주변 기능들이 이번 라운드에서 자리를 잡은 지금, 다음 라운드의 무게중심은 이 엔진 자체를 더 정교하게 만드는 쪽으로 옮겨간다 — Snoti의 핵심 가치가 "언제·얼마나·어떤 순서로"의 계산을 대신해주는 것이라면, 그 계산이 얼마나 정교한지가 곧 제품의 경쟁력이기 때문이다. 아래 4.2~4.6은 지금의 2단 정렬(마감일 → 평가비율)을 다요인 스코어링·다중 모드·간격 복습·탐색 성능까지 확장하는 설계이며, 다음 개발 라운드의 최우선 과제로 잡고 있다.
+이 8단계가 지금 실제로 배포되어 있는 전부다. 알림·리포트·캘린더 연동 같은 주변 기능들이 이번 라운드에서 자리를 잡은 지금, 다음 라운드의 무게중심은 이 엔진 자체를 더 정교하게 만드는 쪽으로 옮겨간다 — Snoti의 핵심 가치가 "언제·얼마나·어떤 순서로"의 계산을 대신해주는 것이라면, 그 계산이 얼마나 정교한지가 곧 제품의 경쟁력이기 때문이다. 아래 4.2~4.6은 지금의 2단 정렬(마감일 → 평가비율)을 다요인 스코어링·다중 모드·간격 복습·탐색 성능까지 확장하는 설계이며, 다음 개발 라운드의 최우선 과제로 잡고 있다.
 
 ### 4.2 우선순위를 다중 요인 스코어로 확장
 
@@ -235,9 +244,55 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 가져온 이벤트는 `schedule_blocks`에 `tone='personal'`, `is_ai_placed=false`로 저장되고, 원본 ICS의 UID를 `external_uid`에 함께 저장한다. `(user_id, external_uid)`에 유니크 인덱스를 걸어두어서, 같은 캘린더를 다시 동기화해도 새 행이 늘어나는 대신 upsert된다. 별도의 "가져온 일정" 화면을 만들지 않고 기존 `personal` 톤 스타일을 그대로 재사용했는데, 이렇게 하면 `placeStudyBlocks`가 빈 시간을 찾을 때 이미 이 일정들을 `fixedBlocks`로 인식해서 자동으로 피해간다 — 스케줄링 엔진 쪽 코드는 한 줄도 바꿀 필요가 없었다.
 
+### 5.3 KLMS 등 학교 LMS 연동 — 새 코드 없이 기존 가져오기로 해결
+
+KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력 URL 가져옴" 버튼으로 개인용 ICS 구독 URL을 발급한다. 이 URL을 5.2절의 "공개 URL로 캘린더 가져오기"에 그대로 붙여넣으면 되므로, LMS 연동을 위한 별도 코드는 만들지 않았다. 대신 이 URL에는 개인 인증 토큰이 포함돼 있어 외부에 공유하면 안 된다는 점이 사용자에게 잘 안 보이는 문제가 있어, `CalendarImportField`에 물음표 도움말 버튼을 추가해 KLMS/Google 캘린더/기타 캘린더별로 URL을 찾는 방법을 안내한다.
+
 ---
 
-## 6. API 엔드포인트
+## 6. 과목 관리 확장
+
+강의계획서 업로드로 과목을 처음 만드는 것과, 그 이후에 정보가 바뀌는 것은 다른 문제다. 시험 범위가 리포트로 바뀌거나, 수업 시간을 나중에야 알게 되거나, 과목을 잘못 만들었을 수 있다. 이번 라운드는 "한 번 만들고 끝"이 아니라 학기 중 계속 고칠 수 있게 만드는 데 집중했다.
+
+### 6.1 과목 상세 화면 — 조회/수정/삭제
+
+`/semester` 과목 카드를 누르면 `/semester/course/[courseId]`로 들어간다. 과목명·수업시간·중간/기말고사·평가비율·과제를 각각 그 자리에서 고칠 수 있고(필드 하나 저장할 때마다 바로 DB에 반영), 하단의 "과목 삭제"는 실수 방지를 위해 한 번 더 확인을 거친다. 삭제하면 `assignments`/`course_meetings`는 FK cascade로 같이 지워지고, 이미 배치된 `schedule_blocks`는 `course_id`만 null로 비워진 채 남는다(캘린더 기록 자체를 지우지는 않음).
+
+`course_meetings`/`assignments` 테이블에는 update 정책이 없고 insert/delete만 있어서, 수정은 "전체 삭제 후 다시 삽입" 방식으로 처리한다(`replaceCourseMeetings`, `replaceCourseAssignments`).
+
+**버그였던 것 — 수업 시간을 나중에 추가해도 캘린더에 안 뜨는 문제**: `generateClassBlocks`(실제 `schedule_blocks` 생성)는 `saveCourses`(최초 저장) 시점에만 호출됐다. 과목 상세에서 수업 시간을 나중에 추가/수정하면 `course_meetings`만 바뀌고 실제 캘린더 일정은 그대로였다. `regenerateClassBlocksForCourse`(그 과목의 기존 `class` 톤 블록을 지우고 지금 수업 시간 기준으로 학기 전체를 다시 생성)를 만들어 `ClassMeetingsField`의 onChange에 연결해 해결했다.
+
+### 6.2 과제 CRUD와 시험 → 대체 과제 전환
+
+`AssignmentsField`(과제 이름 + 마감일 선택 입력, 여러 개 추가/삭제)를 강의계획서 검수/직접 입력/과목 상세 3화면에 공용으로 쓴다. 직접 입력 화면은 원래 "과제" 칸이 자유 텍스트 한 줄이라 저장 자체가 안 됐던 문제가 있었다(`assignmentsSummary`는 UI 표시용일 뿐 `saveCourses`가 실제로 저장하는 건 `rawAssignments`였음) — 이 필드를 `AssignmentsField`로 교체해서 해결했다.
+
+시험이 실제로는 리포트 등 과제로 대체되는 경우가 있어, `ExamDateField`에 "시험 대신 과제로 대체" 체크박스를 넣었다. 체크하면 그 시점까지 입력해둔 날짜가 `"중간고사 대체 과제"`(또는 `"기말고사 대체 과제"`)라는 이름의 과제로 바로 옮겨지고, `courses.midterm_date`는 null이 된다. 별도 DB 컬럼 없이, 과제 목록에 그 이름의 항목이 있는지로 "지금 대체 모드인지"를 그때그때 유도해서 판단한다.
+
+### 6.3 체감 난이도 기반 배치 보정
+
+같은 과목이라도 교수님에 따라 체감 난이도가 다르다는 피드백에 대응한 v0. 외부 강의평가 크롤링은 이용약관·데이터 신뢰도 문제로 배제하고, `/focus/complete`에 이미 있던(그러나 저장은 안 되던) "오늘 집중 난이도" 선택을 실제로 `schedule_blocks.perceived_difficulty`(1~3)에 저장하도록 연결했다. `loadCourseDifficulty`가 과목별 평균을 계산하고(표본 3건 미만은 제외), 평균이 2.5 이상이면 `/api/schedule/generate`에서 그 과목 과제의 `estimatedMinutes`에 1.2배를 곱한다.
+
+### 6.4 자동 배치 버그 — 마감일이 "오늘"이면 항상 실패하던 문제
+
+`placeStudyBlocks`의 탐색 범위가 "오늘부터 마감 전날까지"였는데, 마감일이 오늘·내일이면 "마감 전날"이 탐색 시작일보다 앞서게 돼서 범위가 통째로 비어버렸다. 빈 시간이 실제로 있어도 항상 배치 실패로 떨어지는 버그였고, 정상 범위가 비었을 때만 마감일 당일까지는 예외적으로 허용하도록 고쳤다(4.1절 3단계).
+
+## 7. UI/UX 정비
+
+### 7.1 디자인 토큰 정리
+
+팀이 만든 `ui_designs/UI DESIGN.md`(색상·spacing·radius·타이포그래피 토큰 정의)를 기준으로 핵심 토큰 3가지를 앱 전체에 적용했다: 주요 색상을 Tailwind 기본 `sky-500`(`#0ea5e9`)에서 디자인 시스템이 정의한 `#4EA7E8`로, 카드 모서리를 `rounded-2xl`(16px)에서 `rounded-xl`(12px)로, 화면 좌우 여백을 24px에서 16px로 통일했다. Tailwind v4가 색상표 전체를 CSS 변수로 노출하는 걸 이용해 `globals.css`에서 `--color-sky-500`만 재정의하는 식으로 처리해서, 버튼·아이콘·뱃지 등 개별 컴포넌트를 일일이 고칠 필요가 없었다. 다크모드는 같은 변수를 `color-mix()`로 어둡게 파생한다(사용자 피드백 — 다크모드 색이 라이트모드 값 그대로라 너무 쨍했음).
+
+### 7.2 로딩 상태 통일
+
+화면마다 제각각이던 "불러오는 중..." 텍스트를 로고 색과 통일된 스피너(`Spinner` 컴포넌트 — 가운데 달력 아이콘 + 도는 하늘색 고리)로 바꿨다. 데이터가 부분적으로 준비될 때마다 화면 일부가 하나씩 나타나던 것도(예: 헤더는 뜨는데 목록은 "불러오는 중") 페이지 전체를 게이팅해서 한 번에 완성된 화면만 보여주도록 정리했고, 탭 전환 시 새 화면이 뜨기 전 빈 화면이 잠깐 보이던 것도 `(main)/loading.tsx`(Next.js 라우트 세그먼트 로딩 UI)로 메웠다.
+
+### 7.3 PWA 앱 바로가기 (홈 화면 위젯 대체)
+
+"홈 화면 위젯" 요청에 대한 v0. 웹앱은 OS 수준 권한이 없어 다른 앱처럼 실시간 갱신되는 진짜 위젯을 만들 수 없다(네이티브 앱 전환이 필요한 영역이라 이번 범위 밖). 대신 `manifest.ts`에 `shortcuts`(오늘 일정/빠른 입력/집중 시작)를 추가해, 홈 화면에 설치한 아이콘을 길게 눌렀을 때 뜨는 바로가기 메뉴로 가장 비슷하게 흉내냈다(Android/데스크톱 크롬만 지원, iOS Safari는 미지원).
+
+---
+
+## 8. API 엔드포인트
 
 | 엔드포인트 | 메서드 | 역할 |
 |---|---|---|
@@ -253,7 +308,7 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ---
 
-## 7. 구현 현황
+## 9. 구현 현황
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
@@ -267,7 +322,12 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 | 캘린더 내보내기(.ics) | 완료 | |
 | 리포트 탭 상시화 (하단 네비게이션 개편 + FAB 공통화) | 완료 | |
 | 알림 인프라 (인앱 알림함 + 웹 푸시), 친구요청·응원·리마인더 알림 (5.1절) | 완료 | 실제 발송은 배포 후(Database Webhook은 공개 도메인 필요) 재확인 예정 |
-| 캘린더 가져오기(import) (5.2절) | 완료 | |
+| 캘린더 가져오기(import) (5.2절), KLMS 등 LMS 연동 안내 (5.3절) | 완료 | LMS 연동은 기존 가져오기 재사용, 신규 코드 없음 |
+| 과목 상세(조회/수정/삭제), 과제 CRUD, 시험→대체 과제 전환 (6.1~6.2절) | 완료 | |
+| 체감 난이도 기반 배치 보정 (6.3절) | 완료 | 표본 3건 미만인 과목은 보정 없음 |
+| 수업 간 버퍼(10분), 스트릭 마일스톤 축하, 자동 배치 "당일 마감" 버그 수정, .docx 강의계획서 지원 | 완료 | |
+| 리포트 이미지로 캡처해 공유/저장, 피드백 보내기 | 완료 | |
+| UI 디자인 시스템 정립, 전역 로딩 상태 통일, PWA 앱 바로가기 (7절) | 완료 | |
 | 다중 모드 스코어링·시험 강화·간격 복습 (4.2~4.4절) | 설계 완료, 착수 예정 | 다음 라운드 최우선 과제 |
 | 빈 시간 탐색 구조 개선 (4.6절) | 설계 완료, 착수 예정 | |
 
@@ -275,7 +335,7 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ---
 
-## 8. 검증 방법론
+## 10. 검증 방법론
 
 - **지표 정의**: README의 표(배치 실행률, 2주 재방문율, 배치 이유 노출 효과, 캘린더 통합 사용률)를 실제 쿼리로 집계한다. 배치 이유 노출 효과는 가입 순서 기준으로 실험군을 나눠(`profiles.experiment_group`), 이유가 보이는 그룹과 가려진 그룹의 배치 실행률을 비교하는 A/B 방식으로 측정한다.
 - **파일럿 운영**: 소규모(30~50명) 학생 네트워크를 대상으로 최소 2주 운영한다. 모집은 팀이 이미 관계를 맺고 있는 학생들을 통해 진행하고, 이전에 수행한 학습 습관 설문 결과를 온보딩 기본값(기본 선호 시간대, 기본 하루 학습량) 설계에 참고한다.
@@ -283,9 +343,9 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ---
 
-## 9. 다음 단계 (착수 순서 제안)
+## 11. 다음 단계 (착수 순서 제안)
 
-리포트·알림·캘린더 연동까지 자리를 잡은 지금, 남은 과제는 스케줄링 엔진 자체의 고도화에 집중되어 있다.
+리포트·알림·캘린더 연동에 이어 과목 관리(수정/삭제/대체 과제)와 자동 배치 버그, UI 정비까지 자리를 잡은 지금, 남은 과제는 스케줄링 엔진 자체의 고도화에 집중되어 있다.
 
 1. 4.2~4.4절 스코어링 다중 요인화, 모드 다각화(학습강도 상/하), 시험 강화 모드, 간격 복습 — 이번 라운드 최우선 과제
 2. 4.5절 개인화 보정 계수를 `placeStudyBlocks`의 실제 계산에 연결 (표본 5건 이상인 사용자부터)
