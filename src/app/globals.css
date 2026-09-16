@@ -45,3 +45,12 @@ body {
   word-break: keep-all;
   overflow-wrap: break-word;
 }
+
+/* HomeCarousel처럼 스와이프로만 넘기는 가로 스크롤 영역에서 스크롤바를 숨긴다 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

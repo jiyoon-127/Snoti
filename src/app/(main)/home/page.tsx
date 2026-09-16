@@ -8,6 +8,9 @@ import { StreakCard } from "@/components/features/home/StreakCard";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
+import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignments";
+import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
+import { HomeCarousel } from "@/components/features/home/HomeCarousel";
 import { SettingsIcon, BellIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -15,6 +18,8 @@ import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
 import { loadUnreadCount } from "@/lib/supabase/notifications";
+import { loadUpcomingAssignments, type UpcomingAssignment } from "@/lib/supabase/upcomingAssignments";
+import { loadUpcomingExam, type UpcomingExam } from "@/lib/supabase/upcomingExam";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
@@ -50,6 +55,8 @@ export default function HomePage() {
   const router = useRouter();
   const [userName, setUserName] = useState<string | null>(null);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
+  const [upcomingExam, setUpcomingExam] = useState<UpcomingExam | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasCheckedInToday, setHasCheckedInToday] = useState(false);
@@ -62,8 +69,18 @@ export default function HomePage() {
       try {
         const supabase = createClient();
         const today = todayDateOnly();
-        const [scheduleResult, streakResult, profile, todayCheckin, unreadCount] = await Promise.all([
+        const [
+          scheduleResult,
+          upcomingResult,
+          upcomingExamResult,
+          streakResult,
+          profile,
+          todayCheckin,
+          unreadCount,
+        ] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
+          loadUpcomingAssignments(supabase),
+          loadUpcomingExam(supabase),
           loadStreakInfo(supabase),
           loadProfile(supabase),
           loadTodayCheckin(supabase),
@@ -71,6 +88,8 @@ export default function HomePage() {
         ]);
         if (!cancelled) {
           setTodayItems(scheduleResult);
+          setUpcomingAssignments(upcomingResult);
+          setUpcomingExam(upcomingExamResult);
           setStreak(streakResult);
           setUserName(profile?.displayName ?? DEFAULT_USER_NAME);
           setHasCheckedInToday(todayCheckin !== null);
@@ -167,6 +186,14 @@ export default function HomePage() {
             <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
           {!loadError && todayItems !== null && <TodaySchedule items={todayItems} />}
+          {!loadError && upcomingAssignments !== null && (
+            <HomeCarousel
+              panels={[
+                <UpcomingAssignments key="assignments" assignments={upcomingAssignments} />,
+                ...(upcomingExam ? [<UpcomingExamCard key="exam" exam={upcomingExam} />] : []),
+              ]}
+            />
+          )}
         </div>
       </div>
     </div>

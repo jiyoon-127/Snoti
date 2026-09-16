@@ -97,22 +97,35 @@ export async function regenerateClassBlocksForCourse(
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  // "수업"으로 자동 생성된 블록만 지운다 — AI가 배치한 study 블록이나 개인 일정은 안 건드린다.
-  const { error: deleteError } = await supabase
+  // 기존(수업으로 자동 생성된) 블록의 id만 먼저 기억해둔다 — AI가 배치한 study 블록이나
+  // 개인 일정은 안 건드린다. 여기서 바로 지우지 않는 이유는 아래 참고.
+  const { data: existingBlocks, error: existingError } = await supabase
     .from("schedule_blocks")
-    .delete()
+    .select("id")
     .eq("course_id", params.courseId)
     .eq("tone", "class");
-  if (deleteError) {
-    throw new Error(deleteError.message);
+  if (existingError) {
+    throw new Error(existingError.message);
   }
 
+  // 반드시 "새 블록 먼저 만들기 -> 성공하면 그제서야 옛 블록 지우기" 순서로 한다.
+  // 예전엔 먼저 지우고 나서 새로 만들었는데, 그 사이에 insert가 실패하면(네트워크 오류 등)
+  // 옛 일정은 이미 지워지고 새 일정은 안 만들어져서 그 과목 수업 일정이 통째로 사라지는
+  // 실제 버그가 있었다 — 순서를 바꾸면 중간에 실패해도 최소한 기존 일정은 남아있다.
   const newBlocks = generateClassBlocks(
     params.semester,
     [{ courseId: params.courseId, courseName: params.courseName, meetings: params.meetings }],
     user.id
   );
   await saveScheduleBlocks(supabase, newBlocks);
+
+  const staleIds = (existingBlocks ?? []).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: deleteError } = await supabase.from("schedule_blocks").delete().in("id", staleIds);
+    if (deleteError) {
+      throw new Error(deleteError.message);
+    }
+  }
 }
 
 // 화면(WeekGrid/DayAgenda/TodaySchedule 등)이 그대로 쓸 수 있는 모양으로 정리한 일정 블록.
