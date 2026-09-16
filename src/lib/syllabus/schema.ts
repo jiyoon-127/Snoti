@@ -31,9 +31,12 @@ export const SyllabusCourseSchema = z.object({
       .number()
       .min(0)
       .max(100)
-      .describe(
-        "과제·퀴즈·발표·프로젝트·출석·참여 등 시험을 제외한 나머지 항목의 합산 비율(%)"
-      ),
+      .describe("과제·퀴즈·발표·프로젝트 등 마감이 있는 과제성 평가 항목의 합산 비율(%)"),
+    other: z
+      .number()
+      .min(0)
+      .max(100)
+      .describe("출석·수업 참여 등 과제가 아닌 나머지 평가 항목의 합산 비율(%). 없으면 0"),
   }),
   weightsConfident: z
     .boolean()

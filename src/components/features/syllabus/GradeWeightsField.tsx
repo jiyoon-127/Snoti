@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckIcon, PencilIcon } from "@/components/ui/icons";
 
-export type GradeWeights = { midterm: number; final: number; assignment: number };
+export type GradeWeights = { midterm: number; final: number; assignment: number; other: number };
 
 export function GradeWeightsField({
   weights,
@@ -25,7 +25,7 @@ export function GradeWeightsField({
   }
 
   function commit() {
-    const sum = draft.midterm + draft.final + draft.assignment;
+    const sum = draft.midterm + draft.final + draft.assignment + draft.other;
     if (sum > 100) {
       setError(`평가 비율의 합이 100%를 넘었어요 (현재 ${sum}%)`);
       return;
@@ -38,6 +38,7 @@ export function GradeWeightsField({
     { key: "midterm", label: "중간" },
     { key: "final", label: "기말" },
     { key: "assignment", label: "과제" },
+    { key: "other", label: "기타" },
   ];
 
   return (
@@ -70,7 +71,7 @@ export function GradeWeightsField({
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-4 gap-2">
         {cells.map((cell) => (
           <div
             key={cell.key}

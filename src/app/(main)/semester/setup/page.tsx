@@ -27,7 +27,7 @@ function createEmptyCourse(): Course {
     id: crypto.randomUUID(),
     name: "새 과목",
     assignmentsSummary: "",
-    weights: { midterm: 0, final: 0, assignment: 0 },
+    weights: { midterm: 0, final: 0, assignment: 0, other: 0 },
     weightsNeedsReview: false,
     meetings: [],
     meetingsNeedsReview: false,

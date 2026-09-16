@@ -35,7 +35,7 @@ const FALLBACK_COURSE: SyllabusCourse = {
   midtermDate: null,
   finalDate: null,
   assignments: [],
-  gradeWeights: { midterm: 0, final: 0, assignment: 0 },
+  gradeWeights: { midterm: 0, final: 0, assignment: 0, other: 0 },
   weightsConfident: false,
   meetings: [],
   meetingsConfident: false,

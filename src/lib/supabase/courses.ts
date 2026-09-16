@@ -45,6 +45,7 @@ export async function saveCourses(
         grade_weight_midterm: course.weights.midterm,
         grade_weight_final: course.weights.final,
         grade_weight_assignment: course.weights.assignment,
+        grade_weight_other: course.weights.other,
         weights_needs_review: course.weightsNeedsReview,
       })
       .select("id")

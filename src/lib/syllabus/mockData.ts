@@ -13,7 +13,7 @@ const MOCK_SYLLABUS_COURSES: SyllabusCourse[] = [
       { title: "과제 2 · 그래프 탐색", dueDate: "2026-04-10" },
       { title: "팀 프로젝트 발표", dueDate: "2026-05-29" },
     ],
-    gradeWeights: { midterm: 30, final: 35, assignment: 35 },
+    gradeWeights: { midterm: 30, final: 35, assignment: 25, other: 10 },
     weightsConfident: true,
     meetings: [
       { weekday: 2, startTime: "10:00", endTime: "11:15" },
@@ -30,7 +30,7 @@ const MOCK_SYLLABUS_COURSES: SyllabusCourse[] = [
       { title: "독서 리포트", dueDate: "2026-04-03" },
       { title: "조별 발표", dueDate: "2026-05-15" },
     ],
-    gradeWeights: { midterm: 35, final: 35, assignment: 30 },
+    gradeWeights: { midterm: 35, final: 35, assignment: 20, other: 10 },
     weightsConfident: true,
     meetings: [{ weekday: 1, startTime: "13:00", endTime: "15:45" }],
     meetingsConfident: true,
@@ -45,7 +45,7 @@ const MOCK_SYLLABUS_COURSES: SyllabusCourse[] = [
       { title: "문제풀이 과제 2", dueDate: "2026-04-24" },
       { title: "기말 대체 리포트", dueDate: null },
     ],
-    gradeWeights: { midterm: 30, final: 0, assignment: 20 },
+    gradeWeights: { midterm: 30, final: 0, assignment: 20, other: 0 },
     weightsConfident: false,
     meetings: [
       { weekday: 3, startTime: "09:00", endTime: "10:15" },

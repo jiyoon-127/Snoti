@@ -12,7 +12,10 @@ export function formatKoreanDateWithWeekday(iso: string | null): string {
 export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
   const { data } = analyzed;
   const weightsSum =
-    data.gradeWeights.midterm + data.gradeWeights.final + data.gradeWeights.assignment;
+    data.gradeWeights.midterm +
+    data.gradeWeights.final +
+    data.gradeWeights.assignment +
+    data.gradeWeights.other;
 
   return {
     id: analyzed.id,

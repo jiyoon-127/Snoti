@@ -45,6 +45,7 @@ export type Database = {
           grade_weight_midterm: number;
           grade_weight_final: number;
           grade_weight_assignment: number;
+          grade_weight_other: number;
           weights_needs_review: boolean;
           source_file_name: string | null;
           created_at: string;
@@ -60,6 +61,7 @@ export type Database = {
           grade_weight_midterm?: number;
           grade_weight_final?: number;
           grade_weight_assignment?: number;
+          grade_weight_other?: number;
           weights_needs_review?: boolean;
           source_file_name?: string | null;
           created_at?: string;
@@ -75,6 +77,7 @@ export type Database = {
           grade_weight_midterm?: number;
           grade_weight_final?: number;
           grade_weight_assignment?: number;
+          grade_weight_other?: number;
           weights_needs_review?: boolean;
           source_file_name?: string | null;
           created_at?: string;

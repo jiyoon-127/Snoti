@@ -11,7 +11,7 @@ const SYSTEM_PROMPT = `당신은 한국 대학교 강의계획서(Syllabus)에�
 - 날짜는 반드시 ISO 8601(YYYY-MM-DD) 형식으로 변환하세요. 연도가 명시되지 않았다면 문서에 적힌 학기(예: "2026년 1학기", "2026-1")를 기준으로 추정하세요.
 - 수업 요일과 시작/종료 시각도 문서에서 찾아 meetings에 채우세요. 한 과목이 주 여러 회 수업이면 meetings 배열에 각각 넣으세요.
 - 문서에 없거나 불확실한 정보는 추측해서 지어내지 말고 null, 0, 또는 빈 배열로 표시하고, 해당 confident 필드를 false로 설정하세요.
-- 평가 비율의 세 항목(중간/기말/기타)의 합이 100을 넘지 않도록 하세요.
+- 평가 비율의 네 항목(중간/기말/과제/기타)의 합이 100을 넘지 않도록 하세요. 출석·수업 참여처럼 마감이 있는 "과제"로 보기 애매한 항목은 assignment가 아니라 other에 넣으세요.
 - 이 문서가 강의계획서가 아니거나 내용을 거의 읽을 수 없다면, courseName에 "확인 필요"라고 쓰고 나머지 필드는 비워두거나 0/빈 배열로 채우고 weightsConfident와 meetingsConfident는 false로 설정하세요.`;
 
 // Gemini의 responseSchema는 Zod가 아니라 이 OpenAPI 서브셋 형식을 따로 받는다 —
@@ -54,10 +54,14 @@ const RESPONSE_SCHEMA: Schema = {
         final: { type: Type.NUMBER, description: "기말고사 반영 비율(%). 없으면 0" },
         assignment: {
           type: Type.NUMBER,
-          description: "과제·퀴즈·발표·프로젝트·출석·참여 등 나머지 항목의 합산 비율(%)",
+          description: "과제·퀴즈·발표·프로젝트 등 마감이 있는 과제성 평가 항목의 합산 비율(%)",
+        },
+        other: {
+          type: Type.NUMBER,
+          description: "출석·수업 참여 등 과제가 아닌 나머지 평가 항목의 합산 비율(%). 없으면 0",
         },
       },
-      required: ["midterm", "final", "assignment"],
+      required: ["midterm", "final", "assignment", "other"],
     },
     weightsConfident: {
       type: Type.BOOLEAN,
