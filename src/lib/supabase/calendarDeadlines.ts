@@ -44,11 +44,16 @@ function buildMonthWeeks(
   return weeks;
 }
 
-// 오늘이 속한 달의 시험(중간/기말)·과제 마감일을 실제 courses/assignments에서 모아
-// MonthCalendar가 바로 그릴 수 있는 주 단위 dot 데이터로 만든다.
-export async function loadMonthDeadlines(supabase: TypedClient): Promise<MonthCalendarData> {
+// 지정한 달(생략하면 오늘이 속한 달)의 시험(중간/기말)·과제 마감일을 실제 courses/assignments에서
+// 모아 MonthCalendar가 바로 그릴 수 있는 주 단위 dot 데이터로 만든다.
+export async function loadMonthDeadlines(
+  supabase: TypedClient,
+  target?: { year: number; month: number }
+): Promise<MonthCalendarData> {
   const todayIso = todayDateOnly();
-  const [year, month] = todayIso.split("-").map(Number);
+  const [year, month] = target
+    ? [target.year, target.month]
+    : todayIso.split("-").map(Number);
 
   const { data: courses, error } = await supabase
     .from("courses")

@@ -7,6 +7,8 @@ import { SubjectSummaryCard } from "@/components/features/semester/SubjectSummar
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
+import { loadSemester } from "@/lib/supabase/semesters";
+import { todayDateOnly } from "@/lib/scheduling/format";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 
@@ -18,28 +20,61 @@ const SETUP_ROUTE = "/semester/setup";
 
 const CARD_COLORS = ["bg-rose-100 dark:bg-rose-500/15", "bg-amber-100 dark:bg-amber-500/15", "bg-emerald-100 dark:bg-emerald-500/15", "bg-violet-100 dark:bg-violet-500/15"];
 
+// "YYYY-MM"을 정렬·비교하기 쉬운 정수로 바꾼다 (년*12+월).
+function monthKey(year: number, month: number): number {
+  return year * 12 + month;
+}
+
+function currentYearMonth(): { year: number; month: number } {
+  const [year, month] = todayDateOnly().split("-").map(Number);
+  return { year, month };
+}
+
 export default function SemesterOverviewPage() {
   const router = useRouter();
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [semesterBounds, setSemesterBounds] = useState<{
+    startYear: number;
+    startMonth: number;
+    endYear: number;
+    endMonth: number;
+  } | null>(null);
+  const [displayedYear, setDisplayedYear] = useState(() => currentYearMonth().year);
+  const [displayedMonth, setDisplayedMonth] = useState(() => currentYearMonth().month);
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAddPanel, setShowAddPanel] = useState(false);
 
+  // 마운트 시 1회: 과목 목록 + 학기 기간을 불러오고, 오늘이 학기 기간 밖이면(방학 중 등)
+  // 달력이 처음부터 학기 시작달/종료달을 보여주도록 조정한다.
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
         const supabase = createClient();
-        const [courseResult, monthResult] = await Promise.all([
+        const [courseResult, semester] = await Promise.all([
           loadCourseSummaries(supabase),
-          loadMonthDeadlines(supabase),
+          loadSemester(supabase),
         ]);
-        if (!cancelled) {
-          setCourses(courseResult);
-          setMonthLabel(monthResult.label);
-          setMonthWeeks(monthResult.weeks);
+        if (cancelled) return;
+        setCourses(courseResult);
+
+        if (semester) {
+          const [startYear, startMonth] = semester.startDate.split("-").map(Number);
+          const [endYear, endMonth] = semester.endDate.split("-").map(Number);
+          setSemesterBounds({ startYear, startMonth, endYear, endMonth });
+
+          const today = currentYearMonth();
+          const todayKey = monthKey(today.year, today.month);
+          if (todayKey < monthKey(startYear, startMonth)) {
+            setDisplayedYear(startYear);
+            setDisplayedMonth(startMonth);
+          } else if (todayKey > monthKey(endYear, endMonth)) {
+            setDisplayedYear(endYear);
+            setDisplayedMonth(endMonth);
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -55,6 +90,50 @@ export default function SemesterOverviewPage() {
       cancelled = true;
     };
   }, []);
+
+  // displayedYear/displayedMonth가 바뀔 때마다(처음 마운트 포함) 그 달의 캘린더 데이터를 불러온다.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMonth() {
+      try {
+        const supabase = createClient();
+        const monthResult = await loadMonthDeadlines(supabase, {
+          year: displayedYear,
+          month: displayedMonth,
+        });
+        if (!cancelled) {
+          setMonthLabel(monthResult.label);
+          setMonthWeeks(monthResult.weeks);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error ? error.message : "캘린더를 불러오지 못했어요."
+          );
+        }
+      }
+    }
+
+    loadMonth();
+    return () => {
+      cancelled = true;
+    };
+  }, [displayedYear, displayedMonth]);
+
+  function goToPrevMonth() {
+    setDisplayedYear((year) => (displayedMonth === 1 ? year - 1 : year));
+    setDisplayedMonth((month) => (month === 1 ? 12 : month - 1));
+  }
+
+  function goToNextMonth() {
+    setDisplayedYear((year) => (displayedMonth === 12 ? year + 1 : year));
+    setDisplayedMonth((month) => (month === 12 ? 1 : month + 1));
+  }
+
+  const displayedKey = monthKey(displayedYear, displayedMonth);
+  const canGoPrev = !semesterBounds || displayedKey > monthKey(semesterBounds.startYear, semesterBounds.startMonth);
+  const canGoNext = !semesterBounds || displayedKey < monthKey(semesterBounds.endYear, semesterBounds.endMonth);
 
   const totalExams = courses?.reduce((sum, course) => sum + course.examCount, 0) ?? 0;
   const totalAssignments =
@@ -87,6 +166,10 @@ export default function SemesterOverviewPage() {
             legendHint="시험·과제·마감"
             weeks={monthWeeks}
             legend={CALENDAR_LEGEND}
+            onPrevMonth={goToPrevMonth}
+            onNextMonth={goToNextMonth}
+            canGoPrev={canGoPrev}
+            canGoNext={canGoNext}
           />
         )}
 

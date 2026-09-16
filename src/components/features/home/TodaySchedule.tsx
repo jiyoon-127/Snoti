@@ -32,7 +32,7 @@ function focusHref(item: UiScheduleBlock): string {
 function SectionHeader({ onOpenCalendar }: { onOpenCalendar: () => void }) {
   return (
     <div className="flex items-center justify-between">
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 시간</p>
+      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
       <button
         type="button"
         onClick={onOpenCalendar}

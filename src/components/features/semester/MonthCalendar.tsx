@@ -1,3 +1,5 @@
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
+
 export type CalendarDay = {
   date: number;
   dotColorClass?: string;
@@ -9,18 +11,54 @@ export function MonthCalendar({
   legendHint,
   weeks,
   legend,
+  onPrevMonth,
+  onNextMonth,
+  canGoPrev = true,
+  canGoNext = true,
 }: {
   monthLabel: string;
   legendHint?: string;
   weeks: CalendarDay[][];
   legend?: { colorClass: string; label: string }[];
+  // 둘 다 안 넘기면(예: 홈 캘린더의 월간 보기) 기존처럼 화살표 없이 달 이름만 보여준다.
+  onPrevMonth?: () => void;
+  onNextMonth?: () => void;
+  canGoPrev?: boolean;
+  canGoNext?: boolean;
 }) {
   const weekdayLabels = ["일", "월", "화", "수", "목", "금", "토"];
+  const hasNavigation = Boolean(onPrevMonth || onNextMonth);
 
   return (
     <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-4 shadow-sm">
       <div className="flex items-center justify-between">
-        <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
+        {hasNavigation ? (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onPrevMonth}
+              disabled={!canGoPrev}
+              aria-label="이전 달"
+              className="p-1 text-slate-400 dark:text-slate-500 disabled:opacity-30"
+            >
+              <ChevronLeftIcon className="h-4 w-4" />
+            </button>
+            <p className="w-14 text-center text-lg font-bold text-slate-900 dark:text-slate-50">
+              {monthLabel}
+            </p>
+            <button
+              type="button"
+              onClick={onNextMonth}
+              disabled={!canGoNext}
+              aria-label="다음 달"
+              className="p-1 text-slate-400 dark:text-slate-500 disabled:opacity-30"
+            >
+              <ChevronRightIcon className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
+        )}
         {legendHint && <p className="text-xs text-slate-400 dark:text-slate-500">{legendHint}</p>}
       </div>
 

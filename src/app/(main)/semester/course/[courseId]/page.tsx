@@ -7,6 +7,7 @@ import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField, type AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
+import type { ClassMeeting } from "@/components/features/syllabus/course";
 import { ChevronLeftIcon, TrashIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -18,6 +19,8 @@ import {
   deleteCourse,
   type CourseDetail,
 } from "@/lib/supabase/courses";
+import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
+import { regenerateClassBlocksForCourse } from "@/lib/supabase/scheduleBlocks";
 
 // `/semester/course/[courseId]` — 과목 상세: 학기 화면에서 과목 카드를 누르면 들어온다.
 // 여기서 고치는 값은 EditableField류 컴포넌트의 기본 동작(연필→체크)대로, 필드 하나 저장할 때마다
@@ -34,6 +37,7 @@ export default function CourseDetailPage({
   const router = useRouter();
   const { courseId } = use(params);
   const [course, setCourse] = useState<CourseDetail | null>(null);
+  const [semester, setSemester] = useState<SemesterInput | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -45,13 +49,17 @@ export default function CourseDetailPage({
     async function load() {
       try {
         const supabase = createClient();
-        const result = await loadCourseDetail(supabase, courseId);
+        const [result, semesterResult] = await Promise.all([
+          loadCourseDetail(supabase, courseId),
+          loadSemester(supabase),
+        ]);
         if (!cancelled) {
           if (!result) {
             setLoadError("과목을 찾을 수 없어요.");
           } else {
             setCourse(result);
           }
+          setSemester(semesterResult);
         }
       } catch (error) {
         if (!cancelled) {
@@ -74,6 +82,29 @@ export default function CourseDetailPage({
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
     }
+  }
+
+  function handleMeetingsChange(next: ClassMeeting[]) {
+    setCourse((current) => (current ? { ...current, meetings: next } : current));
+    (async () => {
+      setSaveError(null);
+      try {
+        const supabase = createClient();
+        await replaceCourseMeetings(supabase, courseId, next);
+        // course_meetings만 바꾸면 실제 캘린더엔 반영이 안 돼서, 학기 정보가 있으면
+        // 그 수업의 캘린더 일정도 지금 수업 시간 기준으로 다시 만들어준다.
+        if (semester && course) {
+          await regenerateClassBlocksForCourse(supabase, {
+            courseId,
+            courseName: course.name,
+            meetings: next,
+            semester,
+          });
+        }
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
+      }
+    })();
   }
 
   function handleAssignmentsChange(next: AssignmentInput[]) {
@@ -152,18 +183,7 @@ export default function CourseDetailPage({
             <ClassMeetingsField
               meetings={course.meetings}
               needsReview={false}
-              onChange={(next) => {
-                setCourse((current) => (current ? { ...current, meetings: next } : current));
-                (async () => {
-                  setSaveError(null);
-                  try {
-                    const supabase = createClient();
-                    await replaceCourseMeetings(supabase, courseId, next);
-                  } catch (error) {
-                    setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
-                  }
-                })();
-              }}
+              onChange={handleMeetingsChange}
             />
             <ExamDateField
               label="중간고사"

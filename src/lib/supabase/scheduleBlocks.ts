@@ -76,6 +76,45 @@ export async function saveScheduleBlocks(
   }
 }
 
+// 과목 상세 화면에서 수업 시간을 나중에 추가/수정했을 때 쓴다 — generateClassBlocks는
+// saveCourses(최초 저장) 시점에만 한 번 호출되기 때문에, 그 이후 수업 시간을 바꿔도 실제
+// 캘린더 일정(class 톤 schedule_blocks)은 저절로 안 바뀐다. 이 함수가 그 과목의 기존 수업
+// 일정을 전부 지우고 지금 수업 시간 기준으로 학기 전체를 다시 만든다.
+export async function regenerateClassBlocksForCourse(
+  supabase: TypedClient,
+  params: {
+    courseId: string;
+    courseName: string;
+    meetings: ClassMeeting[];
+    semester: { startDate: string; endDate: string };
+  }
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  // "수업"으로 자동 생성된 블록만 지운다 — AI가 배치한 study 블록이나 개인 일정은 안 건드린다.
+  const { error: deleteError } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("course_id", params.courseId)
+    .eq("tone", "class");
+  if (deleteError) {
+    throw new Error(deleteError.message);
+  }
+
+  const newBlocks = generateClassBlocks(
+    params.semester,
+    [{ courseId: params.courseId, courseName: params.courseName, meetings: params.meetings }],
+    user.id
+  );
+  await saveScheduleBlocks(supabase, newBlocks);
+}
+
 // 화면(WeekGrid/DayAgenda/TodaySchedule 등)이 그대로 쓸 수 있는 모양으로 정리한 일정 블록.
 export type UiScheduleBlock = {
   id: string;

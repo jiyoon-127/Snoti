@@ -6,6 +6,7 @@ import { MonthCalendar, type CalendarDay } from "@/components/features/semester/
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
+import { ChevronLeftIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -22,6 +23,7 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
 ];
 
 const REBALANCE_ROUTE = "/home/calendar/rebalance";
+const HOME_ROUTE = "/home";
 const weekDays = buildCurrentWeekMonToFri();
 
 // 오늘 일정 중 실제로 시간이 겹치는 쌍을 찾는다. study 블록만 옮길 수 있으니(수업/개인 일정은 고정),
@@ -106,7 +108,17 @@ export default function CalendarPage({
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-4 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(HOME_ROUTE)}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
+        </div>
         <div className="mt-4 flex gap-2">
           {VIEW_OPTIONS.map((option) => {
             const selected = option.key === view;
