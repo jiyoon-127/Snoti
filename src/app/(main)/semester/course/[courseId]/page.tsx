@@ -3,10 +3,10 @@
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
+import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
-import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
+import { AssignmentsField, type AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
 import { ChevronLeftIcon, TrashIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -23,6 +23,8 @@ import {
 // 여기서 고치는 값은 EditableField류 컴포넌트의 기본 동작(연필→체크)대로, 필드 하나 저장할 때마다
 // 바로 DB에 반영한다 — 강의계획서 검수 화면과 달리 이미 저장된 과목을 "가끔 고치는" 화면이라서다.
 const BACK_ROUTE = "/semester";
+const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
+const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 export default function CourseDetailPage({
   params,
@@ -72,6 +74,19 @@ export default function CourseDetailPage({
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
     }
+  }
+
+  function handleAssignmentsChange(next: AssignmentInput[]) {
+    setCourse((current) => (current ? { ...current, assignments: next } : current));
+    (async () => {
+      setSaveError(null);
+      try {
+        const supabase = createClient();
+        await replaceCourseAssignments(supabase, courseId, next);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
+      }
+    })();
   }
 
   async function handleDelete() {
@@ -150,21 +165,27 @@ export default function CourseDetailPage({
                 })();
               }}
             />
-            <DateEditableField
+            <ExamDateField
               label="중간고사"
-              value={course.midtermDateIso}
-              onChange={(next) => {
+              examDateIso={course.midtermDateIso}
+              assignments={course.assignments}
+              substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+              onChangeExamDate={(next) => {
                 setCourse((current) => (current ? { ...current, midtermDateIso: next } : current));
                 persistFields({ midtermDateIso: next });
               }}
+              onChangeAssignments={handleAssignmentsChange}
             />
-            <DateEditableField
+            <ExamDateField
               label="기말고사"
-              value={course.finalDateIso}
-              onChange={(next) => {
+              examDateIso={course.finalDateIso}
+              assignments={course.assignments}
+              substituteTitle={FINAL_SUBSTITUTE_TITLE}
+              onChangeExamDate={(next) => {
                 setCourse((current) => (current ? { ...current, finalDateIso: next } : current));
                 persistFields({ finalDateIso: next });
               }}
+              onChangeAssignments={handleAssignmentsChange}
             />
             <GradeWeightsField
               weights={course.weights}
@@ -175,21 +196,7 @@ export default function CourseDetailPage({
               }}
             />
 
-            <AssignmentsField
-              assignments={course.assignments}
-              onChange={(next) => {
-                setCourse((current) => (current ? { ...current, assignments: next } : current));
-                (async () => {
-                  setSaveError(null);
-                  try {
-                    const supabase = createClient();
-                    await replaceCourseAssignments(supabase, courseId, next);
-                  } catch (error) {
-                    setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
-                  }
-                })();
-              }}
-            />
+            <AssignmentsField assignments={course.assignments} onChange={handleAssignmentsChange} />
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
               {!confirmingDelete ? (

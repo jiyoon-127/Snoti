@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
+import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
@@ -22,6 +22,8 @@ import { PlusIcon, XIcon } from "@/components/ui/icons";
 
 // `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
 const SEMESTER_ROUTE = "/semester";
+const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
+const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 function createEmptyCourse(): Course {
   return {
@@ -193,16 +195,22 @@ export default function SemesterSetupPage() {
                   onChange={(next) => patchCourse(course.id, { meetings: next })}
                   alwaysEditing
                 />
-                <DateEditableField
+                <ExamDateField
                   label="중간고사"
-                  value={course.midtermDateIso}
-                  onChange={(next) => patchCourse(course.id, { midtermDateIso: next })}
+                  examDateIso={course.midtermDateIso}
+                  assignments={course.rawAssignments}
+                  substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+                  onChangeExamDate={(next) => patchCourse(course.id, { midtermDateIso: next })}
+                  onChangeAssignments={(next) => patchCourse(course.id, { rawAssignments: next })}
                   alwaysEditing
                 />
-                <DateEditableField
+                <ExamDateField
                   label="기말고사"
-                  value={course.finalDateIso}
-                  onChange={(next) => patchCourse(course.id, { finalDateIso: next })}
+                  examDateIso={course.finalDateIso}
+                  assignments={course.rawAssignments}
+                  substituteTitle={FINAL_SUBSTITUTE_TITLE}
+                  onChangeExamDate={(next) => patchCourse(course.id, { finalDateIso: next })}
+                  onChangeAssignments={(next) => patchCourse(course.id, { rawAssignments: next })}
                   alwaysEditing
                 />
                 <AssignmentsField

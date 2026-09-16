@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
+import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
@@ -21,6 +22,8 @@ const NEXT_ROUTE = "/semester/schedule-preview";
 // 기본값은 2026학년도 1학기 통상적인 기간으로 미리 채워두고 사용자가 고칠 수 있게 한다.
 const DEFAULT_SEMESTER_START = "2026-03-02";
 const DEFAULT_SEMESTER_END = "2026-06-19";
+const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
+const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 export default function SyllabusReviewPage() {
   const router = useRouter();
@@ -210,23 +213,28 @@ export default function SyllabusReviewPage() {
               patchCourse({ meetings: next, meetingsNeedsReview: false })
             }
           />
-          <DateEditableField
+          <ExamDateField
             key={`${course.id}-midterm`}
             label="중간고사"
-            value={course.midtermDateIso}
-            onChange={(next) => patchCourse({ midtermDateIso: next })}
+            examDateIso={course.midtermDateIso}
+            assignments={course.rawAssignments}
+            substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+            onChangeExamDate={(next) => patchCourse({ midtermDateIso: next })}
+            onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
           />
-          <DateEditableField
+          <ExamDateField
             key={`${course.id}-final`}
             label="기말고사"
-            value={course.finalDateIso}
-            onChange={(next) => patchCourse({ finalDateIso: next })}
+            examDateIso={course.finalDateIso}
+            assignments={course.rawAssignments}
+            substituteTitle={FINAL_SUBSTITUTE_TITLE}
+            onChangeExamDate={(next) => patchCourse({ finalDateIso: next })}
+            onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
           />
-          <EditableField
+          <AssignmentsField
             key={`${course.id}-assignments`}
-            label="과제"
-            value={course.assignmentsSummary}
-            onChange={(next) => patchCourse({ assignmentsSummary: next })}
+            assignments={course.rawAssignments}
+            onChange={(next) => patchCourse({ rawAssignments: next })}
           />
           <GradeWeightsField
             key={`${course.id}-weights`}
