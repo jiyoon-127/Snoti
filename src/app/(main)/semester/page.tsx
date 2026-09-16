@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 import { Logo } from "@/components/ui/Logo";
+import { Spinner } from "@/components/ui/Spinner";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
 const SEMESTER_LABEL = "2026년 1학기";
@@ -59,6 +60,14 @@ export default function SemesterOverviewPage() {
   const totalAssignments =
     courses?.reduce((sum, course) => sum + course.assignmentCount, 0) ?? 0;
 
+  if (courses === null && !loadError) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-6 pt-6">
@@ -66,7 +75,7 @@ export default function SemesterOverviewPage() {
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : "불러오는 중..."}
+            {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : ""}
           </p>
         </div>
       </div>

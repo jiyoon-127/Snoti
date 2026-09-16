@@ -10,6 +10,7 @@ import { loadSemester } from "@/lib/supabase/semesters";
 import { loadReportSummary, semesterProgressLabel, type ReportSummary } from "@/lib/supabase/report";
 import { formatMinutesEnglish } from "@/lib/duration";
 import { Logo } from "@/components/ui/Logo";
+import { Spinner } from "@/components/ui/Spinner";
 
 // `/report` — 리포트 메인 (스펙 #14)
 const HISTORY_ROUTE = "/report/history";
@@ -49,6 +50,14 @@ export default function ReportPage() {
     };
   }, []);
 
+  if (summary === null && !loadError) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-6 pt-6">
@@ -64,10 +73,6 @@ export default function ReportPage() {
           <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
-        )}
-
-        {!loadError && !summary && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {!loadError && summary && (

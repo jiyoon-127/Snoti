@@ -6,6 +6,7 @@ import { MonthCalendar, type CalendarDay } from "@/components/features/semester/
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
@@ -136,7 +137,9 @@ export default function CalendarPage({
 
         {view === "day" &&
           (dayItems === null ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+            <div className="flex justify-center py-16">
+              <Spinner />
+            </div>
           ) : (
             <div className="flex flex-col gap-4">
               <DayAgenda items={dayItems} />
@@ -160,14 +163,18 @@ export default function CalendarPage({
 
         {view === "week" &&
           (weekBlocks === null ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+            <div className="flex justify-center py-16">
+              <Spinner />
+            </div>
           ) : (
             <WeekGrid weekDays={weekDays} blocks={weekBlocks} onSelectBlock={handleSelectBlock} />
           ))}
 
         {view === "month" &&
           (monthWeeks === null ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+            <div className="flex justify-center py-16">
+              <Spinner />
+            </div>
           ) : (
             <MonthCalendar
               monthLabel={monthLabel}

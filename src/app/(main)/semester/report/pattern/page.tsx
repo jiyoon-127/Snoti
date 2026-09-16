@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeftIcon, SparkleIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
@@ -82,6 +83,14 @@ export default function StudyPatternPage() {
     ) ?? [];
   const maxCount = Math.max(1, ...visibleBuckets.map((bucket) => bucket.count));
 
+  if (!loadError && pattern === null && hasSemester !== false) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-3 px-6 pt-6">
@@ -112,10 +121,6 @@ export default function StudyPatternPage() {
           <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
             아직 등록된 학기가 없어요.
           </div>
-        )}
-
-        {!loadError && hasSemester && !pattern && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {!loadError && pattern && (

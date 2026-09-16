@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
@@ -124,6 +125,14 @@ export default function CalendarRebalancePage({
 
   const remainingMinutes = original ? toMinutes(original.startsAt, original.endsAt) : null;
 
+  if (!loadError && original === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-3 px-6 pt-6">
@@ -138,7 +147,7 @@ export default function CalendarRebalancePage({
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">일정 재배치</h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {original ? original.title : "불러오는 중..."}
+            {original?.title}
           </p>
         </div>
       </div>

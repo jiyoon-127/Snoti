@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StreakHeatmap } from "@/components/features/streak/StreakHeatmap";
 import { ChevronLeftIcon, FlameIcon, SparkleIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadStreakRecord, type StreakRecordData } from "@/lib/supabase/streak";
@@ -45,6 +46,14 @@ export default function StreakRecordPage() {
     };
   }, []);
 
+  if (!loadError && record === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center gap-3 px-6 pt-6">
@@ -67,10 +76,6 @@ export default function StreakRecordPage() {
           <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
-        )}
-
-        {!loadError && record === null && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {record && (

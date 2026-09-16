@@ -8,6 +8,7 @@ import { loadStreakInfo } from "@/lib/supabase/streak";
 import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
 import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
 import { SparkleIcon, XIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
 // 실제 스트릭 반영은 /focus의 handleComplete에서 이미 끝난 상태로 여기 들어온다.
@@ -88,6 +89,14 @@ export default function FocusCompletePage({
   const reachedMilestone =
     streakAfter !== null ? checkMilestone(streakBeforeValue, streakAfter).reached : null;
 
+  if (!loadError && streakAfter === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
@@ -123,10 +132,6 @@ export default function FocusCompletePage({
           </p>
 
           {loadError && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{loadError}</p>}
-
-          {!loadError && streakAfter === null && (
-            <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">불러오는 중...</p>
-          )}
 
           {!loadError && streakAfter !== null && (
             <div className="mt-3 flex items-center justify-center gap-3">

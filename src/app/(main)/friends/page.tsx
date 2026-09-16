@@ -6,6 +6,7 @@ import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
 import { UserPlusIcon, HeartIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -59,14 +60,19 @@ export default function FriendsPage() {
     async function load() {
       try {
         const supabase = createClient();
-        const [streak, profile] = await Promise.all([
+        // 4개를 한꺼번에 병렬로 불러온다 — streak/profile을 먼저 불러온 뒤에야 friends/requests를
+        // 불러오면(직렬) 왕복 시간이 두 배로 걸려서 화면이 그만큼 늦게 뜬다.
+        const [streak, profile, friendResult, requestsResult] = await Promise.all([
           loadStreakInfo(supabase),
           loadProfile(supabase),
+          loadFriends(supabase),
+          loadIncomingRequests(supabase),
         ]);
         if (cancelled) return;
         setMyStreak(streak);
         setFriendCode(profile?.friendCode ?? null);
-        await refreshFriendData();
+        setFriendData(friendResult);
+        setIncomingRequests(requestsResult);
       } catch (error) {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : "불러오지 못했어요.");
@@ -154,6 +160,14 @@ export default function FriendsPage() {
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "응원을 보내지 못했어요.");
     }
+  }
+
+  if (friendData === null && !loadError) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
   }
 
   return (
@@ -289,9 +303,6 @@ export default function FriendsPage() {
         )}
 
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">친구 목록</p>
-        {friendData === null && !loadError && (
-          <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
-        )}
         {friendData && friendData.friends.length === 0 && (
           <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
             아직 친구가 없어요. 오른쪽 아래 버튼으로 친구 코드를 공유해보세요.

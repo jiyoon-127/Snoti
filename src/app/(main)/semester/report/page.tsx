@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SubjectHoursBar } from "@/components/features/report/SubjectHoursBar";
 import { StatTile } from "@/components/features/schedule/StatTile";
 import { SparkleIcon, ShareIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadSemesterReport, semesterProgressLabel, type SemesterReport } from "@/lib/supabase/report";
@@ -87,6 +88,14 @@ export default function SemesterReportPage() {
 
   const maxSubjectMinutes = Math.max(1, ...(report?.subjectHours.map((s) => s.minutes) ?? [1]));
 
+  if (!loadError && report === null && hasSemester !== false) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-6 pt-6">
@@ -130,10 +139,6 @@ export default function SemesterReportPage() {
               학기 등록하러 가기
             </button>
           </div>
-        )}
-
-        {!loadError && hasSemester && !report && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {!loadError && report && (
