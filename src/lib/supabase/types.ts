@@ -128,6 +128,7 @@ export type Database = {
           status: "scheduled" | "completed" | "incomplete";
           estimated_minutes: number | null;
           actual_minutes: number | null;
+          perceived_difficulty: number | null;
           placement_reasons: Json | null;
           calendar_import_id: string | null;
           external_uid: string | null;
@@ -146,6 +147,7 @@ export type Database = {
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
+          perceived_difficulty?: number | null;
           placement_reasons?: Json | null;
           calendar_import_id?: string | null;
           external_uid?: string | null;
@@ -164,6 +166,7 @@ export type Database = {
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
+          perceived_difficulty?: number | null;
           placement_reasons?: Json | null;
           calendar_import_id?: string | null;
           external_uid?: string | null;

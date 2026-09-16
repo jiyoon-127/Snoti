@@ -81,6 +81,7 @@ export default function FocusPage({
         estimated: String(estimatedMinutes),
         actual: String(elapsedMinutes),
         streakBefore: String(before.currentStreakDays),
+        blockId,
       });
       router.push(`${COMPLETE_ROUTE}?${query.toString()}`);
     } catch (error) {

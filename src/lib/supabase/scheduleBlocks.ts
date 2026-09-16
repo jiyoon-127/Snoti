@@ -246,6 +246,23 @@ async function recomputeUserSchedulingStats(supabase: TypedClient, userId: strin
   }
 }
 
+// 완료 화면(`/focus/complete`)에서 "오늘 집중 난이도"를 고를 때: 완료 처리는 이미 끝난 뒤라
+// 별도로 그 값만 업데이트한다 (명세서 #23).
+export async function updatePerceivedDifficulty(
+  supabase: TypedClient,
+  blockId: string,
+  perceivedDifficulty: 1 | 2 | 3
+): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ perceived_difficulty: perceivedDifficulty })
+    .eq("id", blockId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 집중 모드에서 "미완료로 종료"를 눌렀을 때: 블록만 미완료로 표시한다 (스트릭은 늘리지 않음).
 export async function markScheduleBlockIncomplete(
   supabase: TypedClient,

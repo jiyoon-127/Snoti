@@ -4,6 +4,7 @@ import { placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStud
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadRecentAvgFatigue } from "@/lib/supabase/checkins";
+import { loadCourseDifficulty, difficultyMinutesMultiplier } from "@/lib/supabase/courseDifficulty";
 import type { Database } from "@/lib/supabase/types";
 
 export const runtime = "nodejs";
@@ -62,7 +63,7 @@ export async function POST() {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
     }
 
-    const [profile, recentAvgFatigue, schedulingStats] = await Promise.all([
+    const [profile, recentAvgFatigue, schedulingStats, courseDifficulty] = await Promise.all([
       loadProfile(supabase),
       loadRecentAvgFatigue(supabase),
       supabase
@@ -71,6 +72,7 @@ export async function POST() {
         .eq("user_id", user.id)
         .maybeSingle()
         .then(({ data }) => data),
+      loadCourseDifficulty(supabase),
     ]);
 
     // 완료 기록이 충분히(5건 이상) 쌓인 사용자만 보정 계수를 반영하고, 그 전까지는 기존 로직 그대로 동작한다.
@@ -93,6 +95,7 @@ export async function POST() {
       for (const assignment of course.assignments ?? []) {
         if (!assignment.due_date) continue;
         if (alreadyPlacedAssignmentIds.has(assignment.id)) continue;
+        const difficultyMultiplier = difficultyMinutesMultiplier(courseDifficulty.get(course.id));
         tasks.push({
           id: assignment.id,
           courseId: course.id,
@@ -100,7 +103,9 @@ export async function POST() {
           title: assignment.title,
           dueDate: assignment.due_date,
           gradeWeight: course.grade_weight_assignment,
-          estimatedMinutes: Math.round(DEFAULT_ASSIGNMENT_ESTIMATED_MINUTES * durationCorrectionFactor),
+          estimatedMinutes: Math.round(
+            DEFAULT_ASSIGNMENT_ESTIMATED_MINUTES * durationCorrectionFactor * difficultyMultiplier
+          ),
         });
       }
     }

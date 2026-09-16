@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo } from "@/lib/supabase/streak";
+import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
 import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
 import { SparkleIcon, XIcon } from "@/components/ui/icons";
 
@@ -14,17 +15,34 @@ import { SparkleIcon, XIcon } from "@/components/ui/icons";
 const BLOCK_LABEL = "자료구조 과제 1차 블록";
 const HOME_ROUTE = "/home";
 const DIFFICULTY_OPTIONS = ["쉬움", "적당함", "어려움"] as const;
+const DIFFICULTY_VALUES: Record<(typeof DIFFICULTY_OPTIONS)[number], 1 | 2 | 3> = {
+  쉬움: 1,
+  적당함: 2,
+  어려움: 3,
+};
 
 export default function FocusCompletePage({
   searchParams,
 }: {
-  searchParams: Promise<{ estimated?: string; actual?: string; streakBefore?: string }>;
+  searchParams: Promise<{
+    estimated?: string;
+    actual?: string;
+    streakBefore?: string;
+    blockId?: string;
+  }>;
 }) {
   const router = useRouter();
-  const { estimated, actual, streakBefore } = use(searchParams);
+  const { estimated, actual, streakBefore, blockId } = use(searchParams);
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
     "적당함"
   );
+
+  function handleDifficultyChange(option: (typeof DIFFICULTY_OPTIONS)[number]) {
+    setDifficulty(option);
+    if (!blockId) return;
+    // 실패해도 완료 처리 자체와는 무관한 부가 정보라, 사용자에게 에러를 보여주지 않고 조용히 넘어간다.
+    updatePerceivedDifficulty(createClient(), blockId, DIFFICULTY_VALUES[option]).catch(() => {});
+  }
   const [streakAfter, setStreakAfter] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -175,7 +193,7 @@ export default function FocusCompletePage({
               <button
                 key={option}
                 type="button"
-                onClick={() => setDifficulty(option)}
+                onClick={() => handleDifficultyChange(option)}
                 className={
                   selected
                     ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
