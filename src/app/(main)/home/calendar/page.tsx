@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
+import { loadSemester } from "@/lib/supabase/semesters";
 import { buildCurrentWeekMonToFri, todayDateOnly, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
@@ -25,6 +26,16 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
 const REBALANCE_ROUTE = "/home/calendar/rebalance";
 const HOME_ROUTE = "/home";
 const weekDays = buildCurrentWeekMonToFri();
+
+// "YYYY-MM"을 정렬·비교하기 쉬운 정수로 바꾼다 (년*12+월) — /semester 페이지와 같은 방식.
+function monthKey(year: number, month: number): number {
+  return year * 12 + month;
+}
+
+function currentYearMonth(): { year: number; month: number } {
+  const [year, month] = todayDateOnly().split("-").map(Number);
+  return { year, month };
+}
 
 // 오늘 일정 중 실제로 시간이 겹치는 쌍을 찾는다. study 블록만 옮길 수 있으니(수업/개인 일정은 고정),
 // 겹치는 쌍 중 study 쪽이 있는 첫 번째 쌍만 처리한다 (3개 이상 겹치는 복잡한 경우는 이번 범위 밖).
@@ -61,7 +72,38 @@ export default function CalendarPage({
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
+  const [semesterBounds, setSemesterBounds] = useState<{
+    startYear: number;
+    startMonth: number;
+    endYear: number;
+    endMonth: number;
+  } | null>(null);
+  const [displayedYear, setDisplayedYear] = useState(() => currentYearMonth().year);
+  const [displayedMonth, setDisplayedMonth] = useState(() => currentYearMonth().month);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // 마운트 시 1회: 학기 기간을 불러와서, 월 보기 이전/다음 버튼을 학기 시작~종료달로 제한한다.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSemesterBounds() {
+      try {
+        const supabase = createClient();
+        const semester = await loadSemester(supabase);
+        if (cancelled || !semester) return;
+        const [startYear, startMonth] = semester.startDate.split("-").map(Number);
+        const [endYear, endMonth] = semester.endDate.split("-").map(Number);
+        setSemesterBounds({ startYear, startMonth, endYear, endMonth });
+      } catch {
+        // 학기 기간을 못 불러와도 월 보기 자체는 그대로 쓸 수 있어야 하니 조용히 무시한다.
+      }
+    }
+
+    loadSemesterBounds();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +122,10 @@ export default function CalendarPage({
           const result = await loadScheduleBlocks(supabase, { from, to });
           if (!cancelled) setWeekBlocks(result);
         } else {
-          const { label, weeks } = await loadMonthDeadlines(supabase);
+          const { label, weeks } = await loadMonthDeadlines(supabase, {
+            year: displayedYear,
+            month: displayedMonth,
+          });
           if (!cancelled) {
             setMonthLabel(label);
             setMonthWeeks(weeks);
@@ -99,7 +144,21 @@ export default function CalendarPage({
     return () => {
       cancelled = true;
     };
-  }, [view]);
+  }, [view, displayedYear, displayedMonth]);
+
+  function goToPrevMonth() {
+    setDisplayedYear((year) => (displayedMonth === 1 ? year - 1 : year));
+    setDisplayedMonth((month) => (month === 1 ? 12 : month - 1));
+  }
+
+  function goToNextMonth() {
+    setDisplayedYear((year) => (displayedMonth === 12 ? year + 1 : year));
+    setDisplayedMonth((month) => (month === 12 ? 1 : month + 1));
+  }
+
+  const displayedKey = monthKey(displayedYear, displayedMonth);
+  const canGoPrev = !semesterBounds || displayedKey > monthKey(semesterBounds.startYear, semesterBounds.startMonth);
+  const canGoNext = !semesterBounds || displayedKey < monthKey(semesterBounds.endYear, semesterBounds.endMonth);
 
   function handleSelectBlock(block: UiScheduleBlock) {
     router.push(`/semester/schedule-preview/${block.id}`);
@@ -193,6 +252,10 @@ export default function CalendarPage({
               legendHint="시험·과제·마감"
               weeks={monthWeeks}
               legend={CALENDAR_LEGEND}
+              onPrevMonth={goToPrevMonth}
+              onNextMonth={goToNextMonth}
+              canGoPrev={canGoPrev}
+              canGoNext={canGoNext}
             />
           ))}
       </div>

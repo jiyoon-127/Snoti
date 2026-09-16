@@ -27,15 +27,14 @@ function GridCell({
 
   const style = TONE_GRID_STYLES[block.tone];
   const classes = `block w-full truncate rounded-md border-l-4 ${style.border} ${style.bg} ${style.text} px-2 py-1 text-left text-xs font-semibold`;
-  const shortLabel = block.title.slice(0, 2);
 
   if (block.tone !== "study") {
-    return <div className={classes}>{shortLabel}</div>;
+    return <div className={classes}>{block.title}</div>;
   }
 
   return (
     <button type="button" onClick={() => onSelect(block)} className={classes}>
-      {shortLabel}
+      {block.title}
     </button>
   );
 }
@@ -75,7 +74,7 @@ export function WeekGrid({
             <div key={hour} className="flex items-center gap-1">
               <div className="w-8 shrink-0 text-xs text-slate-300 dark:text-slate-600">{hour}</div>
               {weekDays.map((day) => (
-                <div key={day.dateIso} className="flex-1">
+                <div key={day.dateIso} className="min-w-0 flex-1">
                   <GridCell
                     block={findBlock(blocks, day.dateIso, hour)}
                     onSelect={onSelectBlock}
