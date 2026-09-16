@@ -1,7 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UploadIcon, RefreshIcon, HelpCircleIcon } from "@/components/ui/icons";
+import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { createClient } from "@/lib/supabase/client";
+import { loadUrlCalendarImport, setCalendarAutoSyncEnabled } from "@/lib/supabase/calendarImports";
 
 // 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
 const IMPORT_GUIDES = [
@@ -42,10 +45,13 @@ type ImportResult = {
   updatedCount: number;
   removedCount: number;
   lastSyncedAt: string;
+  importId: string;
+  canAutoSync: boolean;
+  autoSyncEnabled: boolean;
 };
 
-// 옵트인 원칙(스펙 #13과 동일): 여기 버튼을 직접 눌렀을 때만 동기화가 일어나고,
-// 자동/백그라운드로 외부 캘린더를 읽어오는 코드는 없다.
+// 옵트인 원칙(스펙 #13과 동일): 직접 "지금 동기화"를 누르거나, 아래 "자동 정기 동기화" 토글을
+// 사용자가 직접 켰을 때만 동기화가 일어난다. 토글을 켜지 않으면 자동/백그라운드 동기화는 없다.
 export function CalendarImportField() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -55,6 +61,44 @@ export function CalendarImportField() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<ImportResult | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+
+  const [autoSyncImportId, setAutoSyncImportId] = useState<string | null>(null);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(false);
+  const [autoSyncSaving, setAutoSyncSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const existing = await loadUrlCalendarImport(supabase);
+        if (!cancelled && existing) {
+          setAutoSyncImportId(existing.id);
+          setAutoSyncEnabled(existing.autoSyncEnabled);
+        }
+      } catch {
+        // 자동 동기화 상태를 못 불러와도 수동 동기화 자체는 그대로 쓸 수 있어야 하므로 조용히 무시한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleToggleAutoSync(next: boolean) {
+    if (!autoSyncImportId) return;
+    setAutoSyncEnabled(next);
+    setAutoSyncSaving(true);
+    try {
+      const supabase = createClient();
+      await setCalendarAutoSyncEnabled(supabase, autoSyncImportId, next);
+    } catch (error) {
+      setAutoSyncEnabled(!next);
+      setSyncError(error instanceof Error ? error.message : "자동 동기화 설정을 저장하지 못했어요.");
+    } finally {
+      setAutoSyncSaving(false);
+    }
+  }
 
   function handleFilePicked(fileList: FileList | null) {
     const file = fileList?.[0];
@@ -97,6 +141,10 @@ export function CalendarImportField() {
         throw new Error(body?.error ?? "동기화에 실패했어요.");
       }
       setLastResult(body);
+      if (body.canAutoSync) {
+        setAutoSyncImportId(body.importId);
+        setAutoSyncEnabled(body.autoSyncEnabled);
+      }
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "동기화에 실패했어요.");
     } finally {
@@ -171,6 +219,25 @@ export function CalendarImportField() {
         <RefreshIcon className="h-4 w-4" />
         {isSyncing ? "동기화 중..." : "지금 동기화"}
       </button>
+
+      {autoSyncImportId && (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2.5">
+          <div>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">자동 정기 동기화</p>
+            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+              매일 한 번씩 이 URL을 다시 불러와요
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={autoSyncEnabled}
+            onChange={handleToggleAutoSync}
+            label="자동 정기 동기화"
+          />
+        </div>
+      )}
+      {autoSyncSaving && (
+        <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">저장 중...</p>
+      )}
 
       {syncError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{syncError}</p>}
       {lastResult && (

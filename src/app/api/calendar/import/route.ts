@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseIcsCalendar } from "@/lib/scheduling/ics";
-import type { Database } from "@/lib/supabase/types";
+import { syncIcsEventsIntoScheduleBlocks } from "@/lib/scheduling/syncCalendarImport";
 
 export const runtime = "nodejs";
 
@@ -12,8 +12,6 @@ type ImportBody = {
   icsText?: string;
   sourceUrl?: string;
 };
-
-type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -68,7 +66,7 @@ export async function POST(request: Request) {
   }
 
   // 1) calendar_imports upsert — 같은 URL(구독형)이거나 같은 라벨(파일 업로드)이면 그 행을 갱신한다.
-  const findQuery = supabase.from("calendar_imports").select("id").eq("user_id", user.id);
+  const findQuery = supabase.from("calendar_imports").select("id, auto_sync_enabled").eq("user_id", user.id);
   const { data: existingImport, error: findError } = body.sourceUrl
     ? await findQuery.eq("source_url", body.sourceUrl).maybeSingle()
     : await findQuery.eq("label", body.label).is("source_url", null).maybeSingle();
@@ -79,9 +77,11 @@ export async function POST(request: Request) {
 
   const nowIso = new Date().toISOString();
   let importId: string;
+  let autoSyncEnabled = false;
 
   if (existingImport) {
     importId = existingImport.id;
+    autoSyncEnabled = existingImport.auto_sync_enabled;
     const { error: updateImportError } = await supabase
       .from("calendar_imports")
       .update({ label: body.label, last_synced_at: nowIso })
@@ -111,80 +111,27 @@ export async function POST(request: Request) {
     importId = insertedImport.id;
   }
 
-  // 2) 이 캘린더로 이전에 만들어둔 schedule_blocks를 external_uid 기준으로 갱신/신규삽입 한다.
-  //    (external_uid 유니크 인덱스가 부분 인덱스라 upsert onConflict를 쓸 수 없어서, 직접 찾아서 나눈다.)
-  const { data: existingBlocks, error: existingBlocksError } = await supabase
-    .from("schedule_blocks")
-    .select("id, external_uid")
-    .eq("user_id", user.id)
-    .eq("calendar_import_id", importId);
-
-  if (existingBlocksError) {
-    return NextResponse.json({ error: existingBlocksError.message }, { status: 500 });
-  }
-
-  const existingIdByUid = new Map(
-    (existingBlocks ?? [])
-      .filter((row): row is typeof row & { external_uid: string } => row.external_uid !== null)
-      .map((row) => [row.external_uid, row.id])
-  );
-
-  const seenUids = new Set<string>();
-  const toInsert: ScheduleBlockInsert[] = [];
-  let updatedCount = 0;
-
-  for (const event of events) {
-    seenUids.add(event.uid);
-    const existingId = existingIdByUid.get(event.uid);
-
-    if (existingId) {
-      const { error: updateBlockError } = await supabase
-        .from("schedule_blocks")
-        .update({ title: event.summary, starts_at: event.dtstart, ends_at: event.dtend })
-        .eq("id", existingId);
-
-      if (updateBlockError) {
-        return NextResponse.json({ error: updateBlockError.message }, { status: 500 });
-      }
-      updatedCount += 1;
-    } else {
-      toInsert.push({
-        user_id: user.id,
-        title: event.summary,
-        tone: "personal",
-        starts_at: event.dtstart,
-        ends_at: event.dtend,
-        is_ai_placed: false,
-        calendar_import_id: importId,
-        external_uid: event.uid,
-      });
-    }
-  }
-
-  if (toInsert.length > 0) {
-    const { error: insertBlocksError } = await supabase.from("schedule_blocks").insert(toInsert);
-    if (insertBlocksError) {
-      return NextResponse.json({ error: insertBlocksError.message }, { status: 500 });
-    }
-  }
-
-  // 3) 이번 동기화에 없는(=원본 캘린더에서 삭제된) 기존 이벤트는 정리한다.
-  const staleIds = (existingBlocks ?? [])
-    .filter((row) => row.external_uid && !seenUids.has(row.external_uid))
-    .map((row) => row.id);
-
-  if (staleIds.length > 0) {
-    const { error: deleteError } = await supabase.from("schedule_blocks").delete().in("id", staleIds);
-    if (deleteError) {
-      return NextResponse.json({ error: deleteError.message }, { status: 500 });
-    }
+  // 2) 이 캘린더로 이전에 만들어둔 schedule_blocks를 external_uid 기준으로 갱신/신규삽입/정리한다.
+  //    (자동 정기 동기화 cron 라우트와 이 로직을 공유한다 — src/lib/scheduling/syncCalendarImport.ts)
+  let result;
+  try {
+    result = await syncIcsEventsIntoScheduleBlocks(supabase, {
+      userId: user.id,
+      importId,
+      events,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "동기화에 실패했어요." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({
-    importedCount: events.length,
-    createdCount: toInsert.length,
-    updatedCount,
-    removedCount: staleIds.length,
+    ...result,
     lastSyncedAt: nowIso,
+    importId,
+    canAutoSync: Boolean(body.sourceUrl),
+    autoSyncEnabled,
   });
 }

@@ -495,6 +495,7 @@ export type Database = {
           label: string;
           source_url: string | null;
           last_synced_at: string | null;
+          auto_sync_enabled: boolean;
           created_at: string;
         };
         Insert: {
@@ -503,6 +504,7 @@ export type Database = {
           label: string;
           source_url?: string | null;
           last_synced_at?: string | null;
+          auto_sync_enabled?: boolean;
           created_at?: string;
         };
         Update: {
@@ -511,6 +513,7 @@ export type Database = {
           label?: string;
           source_url?: string | null;
           last_synced_at?: string | null;
+          auto_sync_enabled?: boolean;
           created_at?: string;
         };
         Relationships: [];
