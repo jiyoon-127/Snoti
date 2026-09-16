@@ -24,6 +24,27 @@ const NOTIFICATIONS_ROUTE = "/notifications";
 // 오늘 몇 분 집중해야 스트릭이 늘어나는지 알려주는 문구용 기본값 —
 // 특정 과제에 매이지 않은 일반적인 안내 문구라 실데이터로 대체할 지표가 없어 고정값을 유지한다.
 const DEFAULT_MINUTES_TO_EXTEND = 25;
+// 수업이 끝난 지 이 시간 안이어야 "방금 끝난 수업"으로 보고 체크인 카드를 보여준다.
+const RECENT_CLASS_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+// 오늘 일정 중 "방금 끝난 수업"을 찾는다 — 여러 개면 가장 최근에 끝난 것 하나만 보여준다.
+function findRecentlyEndedClass(items: UiScheduleBlock[]): UiScheduleBlock | null {
+  const now = Date.now();
+  let latest: UiScheduleBlock | null = null;
+  let latestEndsAt = -Infinity;
+
+  for (const item of items) {
+    if (item.tone !== "class") continue;
+    const endsAt = new Date(item.endsAt).getTime();
+    if (endsAt > now || now - endsAt > RECENT_CLASS_WINDOW_MS) continue;
+    if (endsAt > latestEndsAt) {
+      latest = item;
+      latestEndsAt = endsAt;
+    }
+  }
+
+  return latest;
+}
 
 export default function HomePage() {
   const router = useRouter();
@@ -81,6 +102,8 @@ export default function HomePage() {
     );
   }
 
+  const recentlyEndedClass = todayItems ? findRecentlyEndedClass(todayItems) : null;
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-6 pt-6">
@@ -118,11 +141,13 @@ export default function HomePage() {
               todayCompleted={streak.last7Days.at(-1)?.active ?? false}
             />
           )}
-          <QuickCheckInCard
-            courseLabel="미적분"
-            contextLabel="수업 직후 알림"
-            question="새 과제 있나요?"
-          />
+          {recentlyEndedClass && (
+            <QuickCheckInCard
+              courseLabel={recentlyEndedClass.courseName ?? recentlyEndedClass.title}
+              contextLabel="수업 직후 알림"
+              question="새 과제 있나요?"
+            />
+          )}
           {!hasCheckedInToday && (
             <FatigueCheckinCard
               onSubmit={async (score) => {
