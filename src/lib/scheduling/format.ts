@@ -64,15 +64,17 @@ export function toMonthDay(iso: string): { month: number; day: number } {
 }
 
 // "11:00 — 11:40" 형태
+export function toTimeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Seoul",
+  });
+}
+
 export function toTimeRangeLabel(startsAt: string, endsAt: string): string {
-  const format = (value: string) =>
-    new Date(value).toLocaleTimeString("ko-KR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone: "Asia/Seoul",
-    });
-  return `${format(startsAt)} — ${format(endsAt)}`;
+  return `${toTimeLabel(startsAt)} — ${toTimeLabel(endsAt)}`;
 }
 
 export function toMinutes(startsAt: string, endsAt: string): number {
@@ -91,20 +93,22 @@ export function weekdayIndexMonFirst(iso: string): number {
 
 export type WeekDayInfo = { label: string; date: number; isToday: boolean; dateIso: string };
 
-// 오늘이 포함된 주의 월~금 날짜 목록을 만든다. WeekGrid에 그대로 prop으로 넘기면 된다.
+// 오늘이 포함된 주의 월~일 7일 날짜 목록을 만든다. WeekGrid에 그대로 prop으로 넘기면 된다.
+// (예전엔 월~금 5일만 만들었는데, 주말에도 개인 일정·가져온 캘린더 일정이 얼마든지 있을 수 있어서
+// 7일 전부로 바꿨다 — 주 보기에서 토·일요일 일정이 아예 안 보이던 문제)
 // weekOffset: 0=이번 주, 1=다음 주, -1=지난 주 (직접 배치 화면에서 주 단위로 넘길 때 씀).
-export function buildCurrentWeekMonToFri(weekOffset = 0): WeekDayInfo[] {
+export function buildCurrentWeek(weekOffset = 0): WeekDayInfo[] {
   const todayIso = todayDateOnly();
   const mondayOffsetDays = -weekdayIndexMonFirst(`${todayIso}T00:00:00+09:00`) + weekOffset * 7;
   const monday = new Date(`${todayIso}T00:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() + mondayOffsetDays);
 
-  return Array.from({ length: 5 }, (_, index) => {
+  return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(monday);
     date.setUTCDate(date.getUTCDate() + index);
     const dateIso = date.toISOString().slice(0, 10);
     return {
-      label: WEEKDAY_LABELS[index + 1], // 월~금 -> 일요일이 0인 배열이라 index+1
+      label: WEEKDAY_LABELS[(index + 1) % 7], // 월요일=index0 -> 일요일이 0인 배열이라 (index+1)%7
       date: date.getUTCDate(),
       isToday: dateIso === todayIso,
       dateIso,

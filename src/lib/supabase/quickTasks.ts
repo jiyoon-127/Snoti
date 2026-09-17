@@ -3,7 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { todayDateOnly } from "@/lib/scheduling/format";
+import { todayDateOnly, addMinutesToIso } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
 type QuickTaskInsert = Database["public"]["Tables"]["quick_tasks"]["Insert"];
@@ -151,4 +151,54 @@ export async function confirmQuickTask(
   }
 
   return placement;
+}
+
+// 약속은 "빈 시간을 찾아 배치"할 대상이 아니라 이미 정해진 시각에 있는 일이라, AI 자동 배치를
+// 거치지 않고 dueAt(=약속 시각)을 그대로 schedule_blocks의 시작 시각으로 써서 바로 확정한다.
+// tone도 study가 아니라 personal — 공부 시간이 아니라 고정된 개인 일정이라서다.
+export async function confirmAppointment(
+  supabase: TypedClient,
+  draft: QuickTaskDraft
+): Promise<void> {
+  if (!draft.dueAt) {
+    throw new Error("약속 시각을 입력해주세요.");
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const insertPayload: QuickTaskInsert = {
+    user_id: user.id,
+    course_id: draft.courseId,
+    category: draft.category,
+    title: draft.title,
+    due_at: draft.dueAt,
+    estimated_minutes: draft.estimatedMinutes,
+    prefers_split: false,
+    source: draft.source,
+    raw_input: draft.rawInput,
+  };
+
+  const { error: insertError } = await supabase.from("quick_tasks").insert(insertPayload);
+  if (insertError) {
+    throw new Error(insertError.message);
+  }
+
+  const endsAt = addMinutesToIso(draft.dueAt, draft.estimatedMinutes ?? DEFAULT_ESTIMATED_MINUTES);
+  await saveScheduleBlocks(supabase, [
+    {
+      user_id: user.id,
+      course_id: draft.courseId,
+      title: draft.title,
+      tone: "personal",
+      starts_at: draft.dueAt,
+      ends_at: endsAt,
+      is_ai_placed: false,
+    },
+  ]);
 }

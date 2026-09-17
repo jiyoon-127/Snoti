@@ -7,12 +7,12 @@ import { AIWorkSummaryCard } from "@/components/features/schedule/AIWorkSummaryC
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import type { PlacementStats } from "@/lib/scheduling/placeStudyBlocks";
-import { buildCurrentWeekMonToFri, toMonthDay } from "@/lib/scheduling/format";
+import { buildCurrentWeek, toMonthDay } from "@/lib/scheduling/format";
 import { CheckIcon } from "@/components/ui/icons";
 
 // `/semester/schedule-preview` — 자동 배치 결과 (ui_designs/06_auto_schedule.png)
 const CONFIRM_ROUTE = "/semester/schedule-preview/confirm";
-const weekDays = buildCurrentWeekMonToFri();
+const weekDays = buildCurrentWeek();
 
 export default function SchedulePreviewPage() {
   const router = useRouter();

@@ -13,13 +13,18 @@ import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quick
 import type { ParsedRequest } from "@/components/features/quickadd/types";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import { createClient } from "@/lib/supabase/client";
-import { previewQuickTaskPlacement, confirmQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
+import {
+  previewQuickTaskPlacement,
+  confirmQuickTask,
+  confirmAppointment,
+  type QuickTaskDraft,
+} from "@/lib/supabase/quickTasks";
 import { confirmQuickTaskManual } from "@/lib/supabase/manualPlacement";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { XIcon } from "@/components/ui/icons";
 import { formatMinutesKorean } from "@/lib/duration";
-import { buildCurrentWeekMonToFri, toTimeRangeLabel, weekdayLabel, addMinutesToIso } from "@/lib/scheduling/format";
+import { buildCurrentWeek, toTimeRangeLabel, weekdayLabel, addMinutesToIso } from "@/lib/scheduling/format";
 
 // `/ai` — 빠른 입력 (ui_designs/10_voice_input.png, 11_split.png)
 const HOME_ROUTE = "/home";
@@ -124,11 +129,34 @@ export default function QuickAddPage() {
     }
   }
 
+  // 약속인데 시각까지 정해진 경우(23:59는 "시각 모름" 기본값이라 제외) — 빈 시간을 찾을 필요 없이
+  // 그 시각 그대로 바로 확정한다.
+  const hasExactAppointmentTime =
+    captured?.task.category === "appointment" &&
+    !!captured.task.dueAt &&
+    !captured.task.dueAt.includes("T23:59:00");
+
+  async function handleConfirmAppointment() {
+    const draft = buildDraft();
+    if (!draft) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmAppointment(supabase, draft);
+      router.push(HOME_ROUTE);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
+      setIsSaving(false);
+    }
+  }
+
   async function loadWeekBlocks(offset: number) {
     setWeekLoadError(null);
     try {
       const supabase = createClient();
-      const days = buildCurrentWeekMonToFri(offset);
+      const days = buildCurrentWeek(offset);
       const result = await loadScheduleBlocks(supabase, {
         from: days[0].dateIso,
         to: days[days.length - 1].dateIso,
@@ -172,7 +200,7 @@ export default function QuickAddPage() {
   }
 
   if (phase === "manual-place" && captured) {
-    const days = buildCurrentWeekMonToFri(weekOffset);
+    const days = buildCurrentWeek(weekOffset);
     const weekLabel =
       weekOffset === 0
         ? "이번 주"
@@ -375,22 +403,40 @@ export default function QuickAddPage() {
                   {placeError}
                 </div>
               )}
+              {saveError && (
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                  {saveError}
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={runPlacementPreview}
-                disabled={isPlacing}
-                className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
-              >
-                {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
-              </button>
-              <button
-                type="button"
-                onClick={openManualPlace}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
-              >
-                내가 직접 시간 고르기
-              </button>
+              {hasExactAppointmentTime ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmAppointment}
+                  disabled={isSaving}
+                  className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                >
+                  {isSaving ? "저장 중..." : "이 시간으로 약속 추가하기"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={runPlacementPreview}
+                    disabled={isPlacing}
+                    className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                  >
+                    {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openManualPlace}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+                  >
+                    내가 직접 시간 고르기
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

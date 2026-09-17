@@ -15,7 +15,7 @@ import {
   toMinutes,
   todayDateOnly,
   weekdayLabel,
-  buildCurrentWeekMonToFri,
+  buildCurrentWeek,
   addMinutesToIso,
 } from "@/lib/scheduling/format";
 import { formatMinutesKorean } from "@/lib/duration";
@@ -138,7 +138,7 @@ export default function CalendarRebalancePage({
     setWeekLoadError(null);
     try {
       const supabase = createClient();
-      const days = buildCurrentWeekMonToFri(offset);
+      const days = buildCurrentWeek(offset);
       const result = await loadScheduleBlocks(supabase, {
         from: days[0].dateIso,
         to: days[days.length - 1].dateIso,
@@ -197,7 +197,7 @@ export default function CalendarRebalancePage({
   }
 
   if (mode === "manual" && original) {
-    const days = buildCurrentWeekMonToFri(weekOffset);
+    const days = buildCurrentWeek(weekOffset);
     const weekLabel =
       weekOffset === 0
         ? "이번 주"

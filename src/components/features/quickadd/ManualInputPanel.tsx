@@ -20,6 +20,7 @@ export function ManualInputPanel({
   const [courseId, setCourseId] = useState("");
   const [subject, setSubject] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [appointmentTime, setAppointmentTime] = useState("");
   const [splitCount, setSplitCount] = useState(1);
   const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
   const [customMinutes, setCustomMinutes] = useState("");
@@ -49,6 +50,17 @@ export function ManualInputPanel({
     return DURATION_MINUTES[duration];
   }
 
+  // 약속은 "마감"이 아니라 "그 시각에 있는 일"이라, 날짜만이 아니라 실제 시각까지 넘긴다.
+  // 시각을 안 정했으면(약속인데 몇 시인지 모르는 경우) 예전처럼 23:59로 넘겨서, 뒷단에서
+  // "정확한 시각을 모르니 자동 배치/직접 고르기로 넘어가야 하는 경우"로 처리되게 한다.
+  function resolveDueAt(): string | null {
+    if (!dueDate) return null;
+    if (kind === "appointment" && appointmentTime) {
+      return `${dueDate}T${appointmentTime}:00+09:00`;
+    }
+    return `${dueDate}T23:59:00+09:00`;
+  }
+
   function handleSubmit() {
     // AI를 거치지 않고 사용자가 입력한 값을 그대로 옮긴다.
     // 예상 소요시간도 이 화면에서 바로 받아서, 나중에 "한 가지만 더" 같은 추가 질문 없이 바로 배치까지 간다.
@@ -58,9 +70,9 @@ export function ManualInputPanel({
       category: kind,
       courseNameGuess: selectedCourse?.name ?? null,
       courseId: selectedCourse?.id ?? null,
-      dueAt: dueDate ? `${dueDate}T23:59:00+09:00` : null,
+      dueAt: resolveDueAt(),
       estimatedMinutes: resolveMinutes(),
-      prefersSplit: splitCount > 1,
+      prefersSplit: kind === "course" && splitCount > 1,
       mockMode: false,
     };
     onSubmit(task, { source: "manual" });
@@ -132,13 +144,32 @@ export function ManualInputPanel({
         />
       </div>
       <div>
-        <label className="text-sm text-slate-500 dark:text-slate-400">마감일</label>
-        <input
-          type="date"
-          value={dueDate}
-          onChange={(event) => setDueDate(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-        />
+        <label className="text-sm text-slate-500 dark:text-slate-400">
+          {kind === "course" ? "마감일" : "날짜"}
+        </label>
+        <div className="mt-1 flex gap-2">
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(event) => setDueDate(event.target.value)}
+            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+          />
+          {kind === "appointment" && (
+            <input
+              type="time"
+              step={300}
+              value={appointmentTime}
+              onChange={(event) => setAppointmentTime(event.target.value)}
+              disabled={!dueDate}
+              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400 disabled:opacity-40"
+            />
+          )}
+        </div>
+        {kind === "appointment" && !appointmentTime && (
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            약속 시간을 정하면 그 시각에 바로 잡아드려요. 안 정하면 빈 시간을 찾아드려요.
+          </p>
+        )}
       </div>
       <div>
         <label className="text-sm text-slate-500 dark:text-slate-400">예상 소요시간</label>
@@ -173,6 +204,7 @@ export function ManualInputPanel({
           />
         )}
       </div>
+      {kind === "course" && (
       <div>
         <p className="text-sm text-slate-500 dark:text-slate-400">수행 방식</p>
         <div className="mt-1 flex gap-2">
@@ -200,6 +232,7 @@ export function ManualInputPanel({
           </button>
         </div>
       </div>
+      )}
 
       <button
         type="button"

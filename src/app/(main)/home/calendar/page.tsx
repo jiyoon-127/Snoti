@@ -13,7 +13,7 @@ import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/schedul
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import {
-  buildCurrentWeekMonToFri,
+  buildCurrentWeek,
   todayDateOnly,
   toTimeRangeLabel,
   toDateLabel,
@@ -123,7 +123,7 @@ export default function CalendarPage({
           const result = await loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate });
           if (!cancelled) setDayItems(result);
         } else if (view === "week") {
-          const days = buildCurrentWeekMonToFri(weekOffset);
+          const days = buildCurrentWeek(weekOffset);
           const from = days[0].dateIso;
           const to = days[days.length - 1].dateIso;
           const result = await loadScheduleBlocks(supabase, { from, to });
@@ -187,7 +187,7 @@ export default function CalendarPage({
     router.push(`/home/calendar/block/${block.id}`);
   }
 
-  const weekDaysForView = buildCurrentWeekMonToFri(weekOffset);
+  const weekDaysForView = buildCurrentWeek(weekOffset);
   const weekRangeLabel = `${weekDaysForView[0].dateIso.slice(5).replace("-", "/")} ~ ${weekDaysForView[weekDaysForView.length - 1].dateIso.slice(5).replace("-", "/")}`;
 
   return (

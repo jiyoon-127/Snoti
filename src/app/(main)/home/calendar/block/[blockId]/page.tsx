@@ -20,7 +20,7 @@ import {
   toTimeRangeLabel,
   toMinutes,
   weekdayLabel,
-  buildCurrentWeekMonToFri,
+  buildCurrentWeek,
   addMinutesToIso,
 } from "@/lib/scheduling/format";
 
@@ -108,7 +108,7 @@ export default function ScheduleBlockDetailPage({
     setWeekLoadError(null);
     try {
       const supabase = createClient();
-      const days = buildCurrentWeekMonToFri(offset);
+      const days = buildCurrentWeek(offset);
       const result = await loadScheduleBlocks(supabase, {
         from: days[0].dateIso,
         to: days[days.length - 1].dateIso,
@@ -170,7 +170,7 @@ export default function ScheduleBlockDetailPage({
     setSplitWeekLoadError(null);
     try {
       const supabase = createClient();
-      const days = buildCurrentWeekMonToFri(offset);
+      const days = buildCurrentWeek(offset);
       const result = await loadScheduleBlocks(supabase, {
         from: days[0].dateIso,
         to: days[days.length - 1].dateIso,
@@ -239,7 +239,7 @@ export default function ScheduleBlockDetailPage({
   }
 
   if (isMoving && block) {
-    const days = buildCurrentWeekMonToFri(weekOffset);
+    const days = buildCurrentWeek(weekOffset);
     const weekLabel =
       weekOffset === 0
         ? "이번 주"
@@ -370,7 +370,7 @@ export default function ScheduleBlockDetailPage({
   }
 
   if (isSplitting && block && splitStep === "pick") {
-    const days = buildCurrentWeekMonToFri(splitWeekOffset);
+    const days = buildCurrentWeek(splitWeekOffset);
     const weekLabel =
       splitWeekOffset === 0
         ? "이번 주"

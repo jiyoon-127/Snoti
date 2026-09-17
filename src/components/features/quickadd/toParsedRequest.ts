@@ -1,7 +1,7 @@
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import type { ParsedRequest, SplitSession, QuickAddReason } from "@/components/features/quickadd/types";
 import type { QuickTaskPlacement } from "@/lib/supabase/quickTasks";
-import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
+import { toDateLabel, toTimeRangeLabel, toTimeLabel } from "@/lib/scheduling/format";
 
 const CATEGORY_LABELS: Record<AnalyzedQuickTask["category"], string> = {
   course: "과목 과제",
@@ -21,13 +21,25 @@ const REASON_TONE_CLASS: Record<string, string> = {
 export function toQuickTaskSummary(task: AnalyzedQuickTask): {
   subject: string;
   type: string;
+  dueFieldLabel: string;
   dueLabel: string;
   preference: string;
 } {
+  // "과목 과제"만 진짜 마감이 있는 일이고, 약속·동아리·기타는 "그 날 있는 일"이라 "마감"이라는
+  // 말 자체가 안 어울린다 — 카테고리별로 라벨과 빈 값 안내 문구를 다르게 보여준다.
+  const isDeadlineLike = task.category === "course";
+  // 약속인데 시각까지 정해져 있으면(23:59는 "시각 모름" 기본값) 날짜 옆에 시각도 같이 보여준다.
+  const hasExactTime =
+    task.category === "appointment" && !!task.dueAt && !task.dueAt.includes("T23:59:00");
   return {
     subject: task.courseNameGuess ?? CATEGORY_LABELS[task.category],
     type: CATEGORY_LABELS[task.category],
-    dueLabel: task.dueAt ? toDateLabel(task.dueAt) : "마감일 미정",
+    dueFieldLabel: isDeadlineLike ? "마감" : "날짜",
+    dueLabel: task.dueAt
+      ? `${toDateLabel(task.dueAt)}${hasExactTime ? ` ${toTimeLabel(task.dueAt)}` : ""}`
+      : isDeadlineLike
+        ? "마감일 미정"
+        : "날짜 미정",
     preference: task.prefersSplit ? "쪼개서 수행" : "한 번에 수행",
   };
 }

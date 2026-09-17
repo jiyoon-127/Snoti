@@ -4,12 +4,12 @@ import type { ParsedRequest } from "@/components/features/quickadd/types";
 export function ParsedFieldsCard({
   request,
 }: {
-  request: Pick<ParsedRequest, "subject" | "type" | "dueLabel" | "preference">;
+  request: Pick<ParsedRequest, "subject" | "type" | "dueFieldLabel" | "dueLabel" | "preference">;
 }) {
   const rows: { label: string; value: string }[] = [
     { label: "과목", value: request.subject },
     { label: "종류", value: request.type },
-    { label: "마감", value: request.dueLabel },
+    { label: request.dueFieldLabel, value: request.dueLabel },
     { label: "선호", value: request.preference },
   ];
 
