@@ -137,6 +137,7 @@ export type UiScheduleBlock = {
   title: string;
   courseId?: string | null;
   courseName?: string;
+  assignmentId?: string | null;
   isAiPlaced: boolean;
   status: ScheduleBlockRow["status"];
   reasons?: { tag: string; description: string }[];
@@ -144,7 +145,16 @@ export type UiScheduleBlock = {
 
 type ScheduleBlockWithCourseRow = Pick<
   ScheduleBlockRow,
-  "id" | "starts_at" | "ends_at" | "tone" | "title" | "course_id" | "is_ai_placed" | "status" | "placement_reasons"
+  | "id"
+  | "starts_at"
+  | "ends_at"
+  | "tone"
+  | "title"
+  | "course_id"
+  | "assignment_id"
+  | "is_ai_placed"
+  | "status"
+  | "placement_reasons"
 > & { courses: { name: string } | null };
 
 function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
@@ -156,6 +166,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     title: row.title,
     courseId: row.course_id,
     courseName: row.courses?.name ?? undefined,
+    assignmentId: row.assignment_id,
     isAiPlaced: row.is_ai_placed,
     status: row.status,
     reasons:
@@ -164,7 +175,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, course_id, is_ai_placed, status, placement_reasons, courses(name)";
+  "id, starts_at, ends_at, tone, title, course_id, assignment_id, is_ai_placed, status, placement_reasons, courses(name)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
@@ -358,6 +369,19 @@ export async function moveScheduleBlock(
 // 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
 export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
   const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 연결된 과제의 이름을 캘린더 일정 상세에서 바로 고쳤을 때, 캘린더에 보이는 일정 제목도
+// 같이 바꿔서 둘이 따로 놀지 않게 한다.
+export async function updateScheduleBlockTitle(
+  supabase: TypedClient,
+  blockId: string,
+  title: string
+): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").update({ title }).eq("id", blockId);
   if (error) {
     throw new Error(error.message);
   }

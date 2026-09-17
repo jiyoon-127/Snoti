@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
@@ -45,6 +45,12 @@ export default function CourseDetailPage({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // meetings/assignments는 "통째로 지우고 다시 넣는" 방식이라, 저장 요청이 겹치면(예: 과제 이름
+  // 입력하고 바로 이어서 날짜도 입력) 두 저장이 서로 순서를 앞지르면서 같은 항목이 중복으로 남는
+  // 경쟁 상태가 생긴다. 큐에 순서대로 넣어서 이전 저장이 끝난 뒤에만 다음 저장이 시작되게 막는다.
+  const meetingsSaveQueue = useRef(Promise.resolve());
+  const assignmentsSaveQueue = useRef(Promise.resolve());
+
   useEffect(() => {
     let cancelled = false;
 
@@ -88,7 +94,7 @@ export default function CourseDetailPage({
 
   function handleMeetingsChange(next: ClassMeeting[]) {
     setCourse((current) => (current ? { ...current, meetings: next } : current));
-    (async () => {
+    meetingsSaveQueue.current = meetingsSaveQueue.current.then(async () => {
       setSaveError(null);
       try {
         const supabase = createClient();
@@ -106,12 +112,12 @@ export default function CourseDetailPage({
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
       }
-    })();
+    });
   }
 
   function handleAssignmentsChange(next: AssignmentInput[]) {
     setCourse((current) => (current ? { ...current, assignments: next } : current));
-    (async () => {
+    assignmentsSaveQueue.current = assignmentsSaveQueue.current.then(async () => {
       setSaveError(null);
       try {
         const supabase = createClient();
@@ -119,7 +125,7 @@ export default function CourseDetailPage({
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
       }
-    })();
+    });
   }
 
   async function handleDelete() {

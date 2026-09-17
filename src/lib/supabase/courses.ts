@@ -6,6 +6,14 @@ import type { AssignmentInput } from "@/components/features/syllabus/Assignments
 
 type TypedClient = SupabaseClient<Database>;
 
+// 마감일은 정했는데 마감 "시각"은 따로 안 정했으면, 그 날 23:59(자정 직전)을 기본값으로 채운다.
+// 마감일이 아예 없으면(null) 시각도 의미가 없으니 그대로 null. 과제가 DB에 저장되는 모든 경로
+// (직접 입력, 검수 화면, 캘린더에서 즉석 등록/수정, 퀵애드)가 이 함수를 거쳐서 일관되게 동작한다.
+export function defaultDueTime(dueDate: string | null, dueTime: string | null): string | null {
+  if (!dueDate) return null;
+  return dueTime ?? "23:59";
+}
+
 export type SavedCourseSummary = {
   id: string;
   name: string;
@@ -75,7 +83,7 @@ export async function saveCourses(
           course_id: insertedCourse.id,
           title: assignment.title,
           due_date: assignment.dueDate,
-          due_time: assignment.dueTime,
+          due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
         }))
       );
 
@@ -266,7 +274,7 @@ export async function replaceCourseAssignments(
       course_id: courseId,
       title: assignment.title,
       due_date: assignment.dueDate,
-      due_time: assignment.dueTime,
+      due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
     }))
   );
   if (insertError) {
@@ -281,4 +289,80 @@ export async function deleteCourse(supabase: TypedClient, courseId: string): Pro
   if (error) {
     throw new Error(error.message);
   }
+}
+
+// 캘린더에서 일정 하나(schedule_blocks.assignment_id)에 연결된 과제 하나만 불러온다 —
+// 일정 상세 화면에서 "이 일정이 어떤 과제인지" 보여주고 고칠 수 있게 하기 위함.
+export async function loadAssignmentById(
+  supabase: TypedClient,
+  assignmentId: string
+): Promise<AssignmentInput | null> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("title, due_date, due_time")
+    .eq("id", assignmentId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) return null;
+
+  return {
+    title: data.title,
+    dueDate: data.due_date,
+    dueTime: data.due_time?.slice(0, 5) ?? null,
+  };
+}
+
+// 캘린더 일정 상세에서 연결된 과제를 그 자리에서 바로 고칠 때 쓴다(id는 그대로 유지) — 0015
+// 마이그레이션에서 assignments에 처음 추가된 update 정책 덕분에, 다른 과제 편집처럼 통째로
+// 지우고 다시 넣지 않아도 된다.
+export async function updateAssignmentById(
+  supabase: TypedClient,
+  assignmentId: string,
+  patch: AssignmentInput
+): Promise<void> {
+  const { error } = await supabase
+    .from("assignments")
+    .update({
+      title: patch.title,
+      due_date: patch.dueDate,
+      due_time: defaultDueTime(patch.dueDate, patch.dueTime),
+    })
+    .eq("id", assignmentId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 과목 없이(또는 과목은 있지만 과제 연결 없이) 만들어진 공부 일정을 캘린더 상세에서 "이제라도" 과제로
+// 등록할 때 쓴다 — 예전 quickadd로 과목을 안 고르고 제목에만 과목명을 적어 넣은 일정 등, 애초에
+// courses/assignments와 아무 연결이 없던 것도 여기서 과목을 고르면 바로 연결까지 끝난다.
+export async function createAssignmentForScheduleBlock(
+  supabase: TypedClient,
+  input: { blockId: string; courseId: string; title: string; dueDate: string | null }
+): Promise<AssignmentInput & { id: string }> {
+  const dueTime = defaultDueTime(input.dueDate, null);
+  const { data: assignment, error: insertError } = await supabase
+    .from("assignments")
+    .insert({ course_id: input.courseId, title: input.title, due_date: input.dueDate, due_time: dueTime })
+    .select("id")
+    .single();
+
+  if (insertError || !assignment) {
+    throw new Error(insertError?.message ?? "과제를 만들지 못했어요.");
+  }
+
+  const { error: linkError } = await supabase
+    .from("schedule_blocks")
+    .update({ course_id: input.courseId, assignment_id: assignment.id })
+    .eq("id", input.blockId);
+
+  if (linkError) {
+    throw new Error(linkError.message);
+  }
+
+  return { id: assignment.id, title: input.title, dueDate: input.dueDate, dueTime };
 }

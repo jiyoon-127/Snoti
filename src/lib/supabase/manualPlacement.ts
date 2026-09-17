@@ -40,13 +40,14 @@ export async function confirmQuickTaskManual(
     throw new Error(insertError.message);
   }
 
-  await maybeCreateAssignmentForQuickTask(supabase, draft);
+  const assignmentId = await maybeCreateAssignmentForQuickTask(supabase, draft);
 
   const endsAt = addMinutesToIso(startsAt, draft.estimatedMinutes ?? 60);
   await saveScheduleBlocks(supabase, [
     {
       user_id: user.id,
       course_id: draft.courseId,
+      assignment_id: assignmentId,
       title: draft.title,
       tone: "study",
       starts_at: startsAt,
@@ -72,7 +73,7 @@ export async function confirmRebalanceManual(
 
   const { data: original } = await supabase
     .from("schedule_blocks")
-    .select("course_id")
+    .select("course_id, assignment_id")
     .eq("id", input.originalBlockId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -81,6 +82,7 @@ export async function confirmRebalanceManual(
     {
       user_id: user.id,
       course_id: original?.course_id ?? null,
+      assignment_id: original?.assignment_id ?? null,
       title: input.title,
       tone: "study",
       starts_at: input.startsAt,
@@ -107,7 +109,7 @@ export async function splitScheduleBlock(
 
   const { data: original, error: originalError } = await supabase
     .from("schedule_blocks")
-    .select("title, course_id")
+    .select("title, course_id, assignment_id")
     .eq("id", input.originalBlockId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -125,6 +127,9 @@ export async function splitScheduleBlock(
     input.sessions.map((session, index) => ({
       user_id: user.id,
       course_id: original.course_id,
+      // 나뉜 세션들도 같은 과제의 공부 시간이므로, 연결된 과제가 있었으면 전부 그대로 물려받는다
+      // (안 그러면 캘린더에서 나눈 세션을 탭했을 때 "연결된 과제" 편집 칸이 사라져 버린다).
+      assignment_id: original.assignment_id,
       title: multi ? `${original.title} · ${index + 1}차` : original.title,
       tone: "study",
       starts_at: session.startsAt,

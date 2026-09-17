@@ -6,17 +6,29 @@ import { ChevronLeftIcon, TrashIcon, SparkleIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
+import { EditableField } from "@/components/features/syllabus/EditableField";
+import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
+import type { AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
 import { createClient } from "@/lib/supabase/client";
 import {
   loadScheduleBlockById,
   loadScheduleBlocks,
   moveScheduleBlock,
+  updateScheduleBlockTitle,
   deleteScheduleBlockById,
   type UiScheduleBlock,
 } from "@/lib/supabase/scheduleBlocks";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
 import {
+  loadAssignmentById,
+  updateAssignmentById,
+  createAssignmentForScheduleBlock,
+  loadCourseSummaries,
+  type SavedCourseSummary,
+} from "@/lib/supabase/courses";
+import {
   toDateLabel,
+  toDateOnly,
   toTimeRangeLabel,
   toMinutes,
   weekdayLabel,
@@ -61,6 +73,17 @@ export default function ScheduleBlockDetailPage({
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // 이 일정에 연결된 과제(quickadd "과목 관련"으로 만든 경우 assignment_id가 붙어 있다) — 있으면
+  // 시간뿐 아니라 과제 이름·마감일·마감 시각도 이 화면에서 바로 고칠 수 있게 한다.
+  const [linkedAssignment, setLinkedAssignment] = useState<AssignmentInput | null>(null);
+  const [assignmentError, setAssignmentError] = useState<string | null>(null);
+
+  // 연결된 과제가 아직 없는 study 일정(과목을 안 고르고 만든 옛날 일정 등)을 "지금이라도" 과제로
+  // 등록할 때 쓰는 과목 선택 — 이미 course_id가 있으면 고를 필요 없이 바로 등록 버튼만 보여준다.
+  const [linkCourses, setLinkCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [linkCourseId, setLinkCourseId] = useState("");
+  const [isLinkingAssignment, setIsLinkingAssignment] = useState(false);
+
   // "시간 바꾸기" 모드
   const [isMoving, setIsMoving] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
@@ -103,6 +126,89 @@ export default function ScheduleBlockDetailPage({
       cancelled = true;
     };
   }, [blockId]);
+
+  useEffect(() => {
+    if (!block?.assignmentId) return;
+    let cancelled = false;
+
+    async function loadLinkedAssignment(assignmentId: string) {
+      try {
+        const supabase = createClient();
+        const result = await loadAssignmentById(supabase, assignmentId);
+        if (!cancelled) setLinkedAssignment(result);
+      } catch (error) {
+        if (!cancelled) {
+          setAssignmentError(error instanceof Error ? error.message : "과제 정보를 불러오지 못했어요.");
+        }
+      }
+    }
+
+    loadLinkedAssignment(block.assignmentId);
+    return () => {
+      cancelled = true;
+    };
+  }, [block?.assignmentId]);
+
+  async function handleAssignmentChange(next: AssignmentInput) {
+    if (!block?.assignmentId) return;
+    setLinkedAssignment(next);
+    setAssignmentError(null);
+    try {
+      const supabase = createClient();
+      await updateAssignmentById(supabase, block.assignmentId, next);
+      if (next.title !== block.title) {
+        await updateScheduleBlockTitle(supabase, block.id, next.title);
+        setBlock((current) => (current ? { ...current, title: next.title } : current));
+      }
+    } catch (error) {
+      setAssignmentError(error instanceof Error ? error.message : "저장하지 못했어요.");
+    }
+  }
+
+  // 연결된 과제가 없는 study 일정이면, 과목을 골라 지금이라도 등록할 수 있게 과목 목록을 불러온다.
+  // 이미 course_id가 있는 일정이면 과목을 새로 고를 필요가 없으니 목록을 안 불러온다.
+  useEffect(() => {
+    if (!block || block.tone !== "study" || block.assignmentId || block.courseId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const supabase = createClient();
+        const result = await loadCourseSummaries(supabase);
+        if (!cancelled) setLinkCourses(result);
+      } catch {
+        if (!cancelled) setLinkCourses([]);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [block]);
+
+  async function handleLinkAssignment() {
+    if (!block) return;
+    const courseId = block.courseId ?? linkCourseId;
+    if (!courseId) return;
+
+    setIsLinkingAssignment(true);
+    setAssignmentError(null);
+    try {
+      const supabase = createClient();
+      const created = await createAssignmentForScheduleBlock(supabase, {
+        blockId: block.id,
+        courseId,
+        title: block.title,
+        dueDate: toDateOnly(block.startsAt),
+      });
+      setBlock((current) => (current ? { ...current, courseId, assignmentId: created.id } : current));
+      setLinkedAssignment({ title: created.title, dueDate: created.dueDate, dueTime: created.dueTime });
+    } catch (error) {
+      setAssignmentError(error instanceof Error ? error.message : "과제로 등록하지 못했어요.");
+    } finally {
+      setIsLinkingAssignment(false);
+    }
+  }
 
   async function loadWeekBlocks(offset: number) {
     setWeekLoadError(null);
@@ -529,6 +635,93 @@ export default function ScheduleBlockDetailPage({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {block.tone === "study" && !block.assignmentId && !linkedAssignment && (
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  이 일정엔 아직 연결된 과제가 없어요. 과제로 등록하면 마감일도 여기서 바로 고칠 수 있어요.
+                </p>
+                {!block.courseId && (
+                  <>
+                    {linkCourses !== null && linkCourses.length === 0 ? (
+                      <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
+                        등록된 과목이 없어요. 학기 탭에서 먼저 과목을 추가해주세요.
+                      </p>
+                    ) : (
+                      <select
+                        value={linkCourseId}
+                        onChange={(event) => setLinkCourseId(event.target.value)}
+                        className="mt-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                      >
+                        <option value="">과목 선택</option>
+                        {(linkCourses ?? []).map((course) => (
+                          <option key={course.id} value={course.id}>
+                            {course.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                )}
+                {assignmentError && (
+                  <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{assignmentError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLinkAssignment}
+                  disabled={isLinkingAssignment || (!block.courseId && !linkCourseId)}
+                  className="mt-3 w-full rounded-xl bg-sky-500 py-3 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {isLinkingAssignment ? "등록 중..." : "과제로 등록하기"}
+                </button>
+              </div>
+            )}
+
+            {block.tone === "study" && linkedAssignment && (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">연결된 과제</p>
+                <EditableField
+                  label="과제 이름"
+                  value={linkedAssignment.title}
+                  onChange={(next) => handleAssignmentChange({ ...linkedAssignment, title: next })}
+                  alwaysEditing
+                />
+                <DateEditableField
+                  label="마감일"
+                  value={linkedAssignment.dueDate}
+                  onChange={(next) =>
+                    handleAssignmentChange({
+                      ...linkedAssignment,
+                      dueDate: next,
+                      dueTime: next ? linkedAssignment.dueTime : null,
+                    })
+                  }
+                  alwaysEditing
+                />
+                {linkedAssignment.dueDate && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
+                    <input
+                      type="time"
+                      step={300}
+                      value={linkedAssignment.dueTime ?? ""}
+                      onChange={(event) =>
+                        handleAssignmentChange({
+                          ...linkedAssignment,
+                          dueTime: event.target.value === "" ? null : event.target.value,
+                        })
+                      }
+                      className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50"
+                    />
+                  </div>
+                )}
+                {assignmentError && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                    {assignmentError}
+                  </div>
+                )}
               </div>
             )}
 

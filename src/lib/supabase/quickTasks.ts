@@ -3,6 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
+import { defaultDueTime } from "@/lib/supabase/courses";
 import { todayDateOnly, addMinutesToIso } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
@@ -37,30 +38,40 @@ export type QuickTaskPlacement = { placed: PlacedBlock[]; unplaced: boolean };
 
 // "과목 관련"으로 등록한 일정이면 assignments에도 같이 기록한다 — 안 그러면 실제 공부 시간은
 // 캘린더에 잡히는데, "다가오는 과제"나 과목 상세의 과제 목록에는 하나도 안 뜨는 반쪽짜리 상태가 된다.
-// 과목을 안 골랐거나(courseId 없음) "과목 관련"이 아니면(약속·동아리·기타) 아무것도 안 한다.
-// dueAt은 이 화면에서 시각까지는 안 받으므로 날짜만 옮기고 due_time은 비워둔다.
+// 과목을 안 골랐거나(courseId 없음) "과목 관련"이 아니면(약속·동아리·기타) 아무것도 안 하고 null을 반환한다.
+// 방금 만든 과제의 id를 돌려줘서, 호출한 쪽이 schedule_blocks.assignment_id로 그대로 연결할 수 있게 한다
+// — 이 연결이 있어야 나중에 캘린더에서 그 일정을 탭했을 때 "마감일 바꾸기"가 진짜로 이 과제를 고치게 된다.
+// dueAt에 시각이 실려 있으면(음성/사진에서 "5시까지" 처럼 언급된 경우) 그대로 쓰고,
+// 없으면 defaultDueTime이 23:59로 채운다.
 export async function maybeCreateAssignmentForQuickTask(
   supabase: TypedClient,
   draft: QuickTaskDraft
-): Promise<void> {
-  if (draft.category !== "course" || !draft.courseId) return;
+): Promise<string | null> {
+  if (draft.category !== "course" || !draft.courseId) return null;
 
+  const dueDate = draft.dueAt ? draft.dueAt.slice(0, 10) : null;
+  const dueTimeFromDraft = draft.dueAt ? draft.dueAt.slice(11, 16) : null;
   const insertPayload: AssignmentInsert = {
     course_id: draft.courseId,
     title: draft.title,
-    due_date: draft.dueAt ? draft.dueAt.slice(0, 10) : null,
+    due_date: dueDate,
+    due_time: defaultDueTime(dueDate, dueTimeFromDraft),
   };
 
-  const { error } = await supabase.from("assignments").insert(insertPayload);
-  if (error) {
-    throw new Error(error.message);
+  const { data, error } = await supabase.from("assignments").insert(insertPayload).select("id").single();
+  if (error || !data) {
+    throw new Error(error?.message ?? "과제를 만들지 못했어요.");
   }
+  return data.id;
 }
 
 // 아직 아무것도 저장하지 않은 상태에서 "빈 시간 어디에 들어갈지"만 미리 계산한다 (DB에 쓰지 않음).
+// assignmentId를 넘기면 그 값이 그대로 PlacedBlock.taskId로 나와서, 확정 시 schedule_blocks.assignment_id로
+// 이어붙일 수 있다 — 안 넘기면(아직 과제를 안 만든 미리보기 단계) 임시 id를 쓴다.
 export async function previewQuickTaskPlacement(
   supabase: TypedClient,
-  draft: QuickTaskDraft
+  draft: QuickTaskDraft,
+  options?: { assignmentId?: string | null }
 ): Promise<QuickTaskPlacement> {
   const semester = await loadSemester(supabase);
   if (!semester) {
@@ -85,7 +96,7 @@ export async function previewQuickTaskPlacement(
     })),
     tasks: [
       {
-        id: "quick-task-preview",
+        id: options?.assignmentId ?? "quick-task-preview",
         courseId: draft.courseId ?? "",
         courseName: draft.title,
         title: draft.title,
@@ -131,14 +142,15 @@ export async function confirmQuickTask(
     throw new Error(insertError.message);
   }
 
-  await maybeCreateAssignmentForQuickTask(supabase, draft);
+  const assignmentId = await maybeCreateAssignmentForQuickTask(supabase, draft);
 
-  const placement = await previewQuickTaskPlacement(supabase, draft);
+  const placement = await previewQuickTaskPlacement(supabase, draft, { assignmentId });
 
   if (placement.placed.length > 0) {
     const inserts: ScheduleBlockInsert[] = placement.placed.map((block) => ({
       user_id: user.id,
       course_id: draft.courseId,
+      assignment_id: assignmentId,
       title: block.title,
       tone: "study",
       starts_at: block.startsAt,
