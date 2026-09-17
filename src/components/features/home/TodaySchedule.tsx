@@ -1,12 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { TONE_CARD_STYLES, TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
-import { CalendarIcon } from "@/components/ui/icons";
+import { CalendarIcon, SparkleIcon } from "@/components/ui/icons";
 import { toMinutes } from "@/lib/scheduling/format";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import type { TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 
 const CALENDAR_ROUTE = "/home/calendar";
+// 과제 마감을 타임라인에 보여줄 때, "마감 시각 1시간 전 ~ 마감 시각"을 하나의 줄로 표시한다
+// (실제 schedule_blocks가 아니라 화면 표시용으로 만든 가짜 구간).
+const DEADLINE_DISPLAY_SPAN_MINUTES = 60;
+
+const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
+  class: "전공",
+  study: "공부",
+  personal: "개인 일정",
+  routine: "정기 할 일",
+};
+
+type TimelineEntry = {
+  id: string;
+  sortKey: string; // 정렬용 ISO
+  timeLabel: string; // "09:00"
+  endTimeLabel: string; // "10:30"
+  title: string;
+  categoryLabel: string;
+  isAiRecommended: boolean;
+  isDeadline: boolean;
+  isPast: boolean;
+  href?: string;
+};
 
 function formatTimeKst(iso: string): string {
   return new Date(iso).toLocaleTimeString("ko-KR", {
@@ -29,73 +52,177 @@ function focusHref(item: UiScheduleBlock): string {
   return `/focus?${params.toString()}`;
 }
 
-function SectionHeader({ onOpenCalendar }: { onOpenCalendar: () => void }) {
-  return (
-    <div className="flex items-center justify-between">
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
-      <button
-        type="button"
-        onClick={onOpenCalendar}
-        aria-label="캘린더 보기"
-        className="flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400"
-      >
-        <CalendarIcon className="h-4 w-4" />
-        캘린더
-      </button>
+function minutesToTimeLabel(totalMinutes: number): string {
+  const clamped = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60);
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function timeLabelToMinutes(time: string): number {
+  const [hh, mm] = time.split(":").map(Number);
+  return hh * 60 + mm;
+}
+
+function buildTimeline(
+  items: UiScheduleBlock[],
+  deadlines: TodayAssignmentDeadline[],
+  nowMinutes: number
+): TimelineEntry[] {
+  const entries: TimelineEntry[] = items.map((item) => ({
+    id: item.id,
+    sortKey: item.startsAt,
+    timeLabel: formatTimeKst(item.startsAt),
+    endTimeLabel: formatTimeKst(item.endsAt),
+    title: item.title,
+    categoryLabel: CATEGORY_LABELS[item.tone],
+    isAiRecommended: item.tone === "study" && item.isAiPlaced,
+    isDeadline: false,
+    isPast: new Date(item.endsAt).getTime() < Date.now(),
+    href: item.tone === "study" ? focusHref(item) : undefined,
+  }));
+
+  for (const deadline of deadlines) {
+    const dueMinutes = timeLabelToMinutes(deadline.dueTime);
+    const startMinutes = dueMinutes - DEADLINE_DISPLAY_SPAN_MINUTES;
+    entries.push({
+      id: `deadline-${deadline.id}`,
+      sortKey: minutesToTimeLabel(startMinutes),
+      timeLabel: minutesToTimeLabel(startMinutes),
+      endTimeLabel: deadline.dueTime,
+      title: `과제 마감 — ${deadline.title}`,
+      categoryLabel: "과제",
+      isAiRecommended: false,
+      isDeadline: true,
+      isPast: dueMinutes < nowMinutes,
+    });
+  }
+
+  entries.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  return entries;
+}
+
+function EntryRow({
+  entry,
+  isNext,
+  onSelect,
+}: {
+  entry: TimelineEntry;
+  isNext: boolean;
+  onSelect?: () => void;
+}) {
+  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < deadline(안 지난 과제 마감) < normal(나머지 예정된 일정)
+  const state = entry.isPast ? "past" : isNext ? "next" : entry.isDeadline ? "deadline" : "normal";
+  const borderClass =
+    state === "past"
+      ? "border-slate-200 dark:border-slate-700"
+      : state === "next"
+        ? "border-sky-400"
+        : state === "deadline"
+          ? "border-amber-400"
+          : "border-slate-200 dark:border-slate-700";
+  const timeClass =
+    state === "past"
+      ? "text-slate-300 dark:text-slate-600"
+      : state === "next"
+        ? "text-sky-600 dark:text-sky-400"
+        : state === "deadline"
+          ? "text-amber-600 dark:text-amber-400"
+          : "text-slate-900 dark:text-slate-50";
+  const titleClass =
+    state === "past"
+      ? "text-slate-400 dark:text-slate-500"
+      : "text-slate-900 dark:text-slate-50";
+  const subtitleClass = state === "past" ? "text-slate-300 dark:text-slate-600" : "text-slate-400 dark:text-slate-500";
+
+  const row = (
+    <div className={`flex items-center gap-3 border-l-4 ${borderClass} py-2.5 pl-3`}>
+      <span className={`w-12 shrink-0 text-sm font-bold ${timeClass}`}>{entry.timeLabel}</span>
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-base font-bold ${titleClass}`}>{entry.title}</p>
+        <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${subtitleClass}`}>
+          {entry.categoryLabel} · {entry.endTimeLabel}까지
+          {entry.isAiRecommended && (
+            <span className="rounded-full bg-sky-100 dark:bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-400">
+              AI 추천
+            </span>
+          )}
+        </p>
+      </div>
     </div>
+  );
+
+  if (!onSelect) return row;
+
+  return (
+    <button type="button" onClick={onSelect} className="text-left">
+      {row}
+    </button>
   );
 }
 
-export function TodaySchedule({ items }: { items: UiScheduleBlock[] }) {
+export function TodaySchedule({
+  items,
+  deadlines = [],
+}: {
+  items: UiScheduleBlock[];
+  deadlines?: TodayAssignmentDeadline[];
+}) {
   const router = useRouter();
   const openCalendar = () => router.push(CALENDAR_ROUTE);
 
-  if (items.length === 0) {
-    return (
-      <div className="flex flex-col gap-2">
-        <SectionHeader onOpenCalendar={openCalendar} />
-        <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
-      </div>
-    );
-  }
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const timeline = buildTimeline(items, deadlines, nowMinutes);
+  const nextEntry = timeline.find((entry) => !entry.isPast) ?? null;
 
   return (
-    <div className="flex flex-col gap-2">
-      <SectionHeader onOpenCalendar={openCalendar} />
-      {items.map((item) => {
-        const style = TONE_CARD_STYLES[item.tone];
-        const href = item.tone === "study" ? focusHref(item) : undefined;
-        const row = (
-          <div className={`flex items-center gap-4 rounded-xl ${style.bg} p-4`}>
-            <span className={`w-14 shrink-0 text-sm font-bold ${style.time}`}>
-              {formatTimeKst(item.startsAt)}
-            </span>
-            <span className="flex flex-col">
-              <span className="text-base font-bold text-slate-900 dark:text-slate-50">
-                {item.title}
-              </span>
-              <span className="text-sm text-slate-500 dark:text-slate-400">
-                {TONE_SUBTITLES[item.tone]}
-              </span>
-            </span>
-          </div>
-        );
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
+        <button
+          type="button"
+          onClick={openCalendar}
+          aria-label="캘린더 보기"
+          className="flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400"
+        >
+          <CalendarIcon className="h-4 w-4" />
+          캘린더
+        </button>
+      </div>
 
-        if (!href) {
-          return <div key={item.id}>{row}</div>;
-        }
+      {nextEntry && (
+        <div className="rounded-xl bg-sky-500 p-4 text-white">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-100">
+            <SparkleIcon className="h-3.5 w-3.5" />
+            다음 일정
+          </p>
+          <p className="mt-1 text-lg font-bold">{nextEntry.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-sky-100">
+            {nextEntry.isDeadline
+              ? `${nextEntry.endTimeLabel}까지`
+              : `${nextEntry.timeLabel} - ${nextEntry.endTimeLabel}`}
+            {nextEntry.isAiRecommended && (
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold">AI 추천</span>
+            )}
+          </p>
+        </div>
+      )}
 
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => router.push(href)}
-            className="text-left"
-          >
-            {row}
-          </button>
-        );
-      })}
+      {timeline.length === 0 ? (
+        <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
+      ) : (
+        <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+          {timeline.map((entry) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              isNext={entry.id === nextEntry?.id}
+              onSelect={entry.href ? () => router.push(entry.href!) : undefined}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

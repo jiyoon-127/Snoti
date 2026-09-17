@@ -28,7 +28,9 @@ export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
     meetingsNeedsReview: analyzed.status === "error" || !data.meetingsConfident,
     midtermDateIso: data.midtermDate,
     finalDateIso: data.finalDate,
-    rawAssignments: data.assignments,
+    // 강의계획서에는 보통 마감 "시각"까지는 안 적혀 있어서 일단 null로 두고,
+    // 필요하면 검수 화면에서 AssignmentsField로 직접 채워 넣는다.
+    rawAssignments: data.assignments.map((assignment) => ({ ...assignment, dueTime: null })),
     analysisFailed: analyzed.status === "error",
     analysisErrorMessage: analyzed.errorMessage ?? null,
   };

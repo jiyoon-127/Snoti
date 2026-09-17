@@ -91,6 +91,7 @@ export type Database = {
           course_id: string;
           title: string;
           due_date: string | null;
+          due_time: string | null;
           created_at: string;
         };
         Insert: {
@@ -98,6 +99,7 @@ export type Database = {
           course_id: string;
           title: string;
           due_date?: string | null;
+          due_time?: string | null;
           created_at?: string;
         };
         Update: {
@@ -105,6 +107,7 @@ export type Database = {
           course_id?: string;
           title?: string;
           due_date?: string | null;
+          due_time?: string | null;
           created_at?: string;
         };
         Relationships: [

@@ -32,7 +32,7 @@ export function ExamDateField({
       return;
     }
     // 체크하는 순간 시험 날짜에 이미 입력해둔 값이 있으면 그대로 과제 마감일로 넘겨준다.
-    onChangeAssignments([...assignments, { title: substituteTitle, dueDate: examDateIso }]);
+    onChangeAssignments([...assignments, { title: substituteTitle, dueDate: examDateIso, dueTime: null }]);
     onChangeExamDate(null);
   }
 

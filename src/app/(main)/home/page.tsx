@@ -20,6 +20,7 @@ import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
 import { loadUnreadCount } from "@/lib/supabase/notifications";
 import { loadUpcomingAssignments, type UpcomingAssignment } from "@/lib/supabase/upcomingAssignments";
 import { loadUpcomingExam, type UpcomingExam } from "@/lib/supabase/upcomingExam";
+import { loadTodayAssignmentDeadlines, type TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
@@ -55,6 +56,7 @@ export default function HomePage() {
   const router = useRouter();
   const [userName, setUserName] = useState<string | null>(null);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [todayDeadlines, setTodayDeadlines] = useState<TodayAssignmentDeadline[] | null>(null);
   const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
   const [upcomingExam, setUpcomingExam] = useState<UpcomingExam | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
@@ -71,6 +73,7 @@ export default function HomePage() {
         const today = todayDateOnly();
         const [
           scheduleResult,
+          todayDeadlinesResult,
           upcomingResult,
           upcomingExamResult,
           streakResult,
@@ -79,6 +82,7 @@ export default function HomePage() {
           unreadCount,
         ] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
+          loadTodayAssignmentDeadlines(supabase),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
           loadStreakInfo(supabase),
@@ -88,6 +92,7 @@ export default function HomePage() {
         ]);
         if (!cancelled) {
           setTodayItems(scheduleResult);
+          setTodayDeadlines(todayDeadlinesResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExam(upcomingExamResult);
           setStreak(streakResult);
@@ -185,7 +190,9 @@ export default function HomePage() {
           {!loadError && todayItems === null && (
             <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
-          {!loadError && todayItems !== null && <TodaySchedule items={todayItems} />}
+          {!loadError && todayItems !== null && (
+            <TodaySchedule items={todayItems} deadlines={todayDeadlines ?? []} />
+          )}
           {!loadError && upcomingAssignments !== null && (
             <HomeCarousel
               panels={[

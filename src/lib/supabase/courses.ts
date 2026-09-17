@@ -75,6 +75,7 @@ export async function saveCourses(
           course_id: insertedCourse.id,
           title: assignment.title,
           due_date: assignment.dueDate,
+          due_time: assignment.dueTime,
         }))
       );
 
@@ -156,7 +157,7 @@ export async function loadCourseDetail(
         .order("weekday", { ascending: true }),
       supabase
         .from("assignments")
-        .select("id, title, due_date")
+        .select("id, title, due_date, due_time")
         .eq("course_id", courseId)
         .order("due_date", { ascending: true }),
     ]);
@@ -185,6 +186,7 @@ export async function loadCourseDetail(
     assignments: (assignmentRows ?? []).map((row) => ({
       title: row.title,
       dueDate: row.due_date,
+      dueTime: row.due_time?.slice(0, 5) ?? null,
     })),
   };
 }
@@ -264,6 +266,7 @@ export async function replaceCourseAssignments(
       course_id: courseId,
       title: assignment.title,
       due_date: assignment.dueDate,
+      due_time: assignment.dueTime,
     }))
   );
   if (insertError) {

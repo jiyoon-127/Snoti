@@ -4,14 +4,17 @@ import { useState } from "react";
 import { CheckIcon, PencilIcon, XIcon } from "@/components/ui/icons";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 
-export type AssignmentInput = { title: string; dueDate: string | null };
+export type AssignmentInput = { title: string; dueDate: string | null; dueTime: string | null };
+
+const TIME_STEP_SECONDS = 5 * 60; // <input type="time">의 분 단위를 5분 간격으로 제한한다.
 
 function createEmptyAssignment(): AssignmentInput {
-  return { title: "", dueDate: null };
+  return { title: "", dueDate: null, dueTime: null };
 }
 
 // 강의계획서 없이 과제를 하나씩 직접 추가/삭제하는 칸 — ClassMeetingsField와 같은 구조.
-// 보통 처음엔 과제 몇 개 이름만 알고 마감일은 모르는 경우가 많아서 마감일은 선택 입력이다.
+// 보통 처음엔 과제 몇 개 이름만 알고 마감일은 모르는 경우가 많아서 마감일·시각은 둘 다 선택 입력이다.
+// 시각은 날짜가 있어야 의미가 있으므로, 날짜를 지우면 시각도 같이 지운다.
 export function AssignmentsField({
   assignments,
   onChange,
@@ -42,6 +45,12 @@ export function AssignmentsField({
       return;
     }
     setDraft((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  }
+
+  function handleDueDateChange(index: number, value: string) {
+    const nextDate = value === "" ? null : value;
+    // 날짜를 지우면 시각만 남는 건 의미가 없으니 같이 지운다.
+    updateAssignment(index, nextDate ? { dueDate: nextDate } : { dueDate: null, dueTime: null });
   }
 
   function removeAssignment(index: number) {
@@ -87,29 +96,41 @@ export function AssignmentsField({
         {visibleAssignments.map((assignment, index) => (
           <div key={index} className="rounded-lg bg-white dark:bg-slate-900 p-3 shadow-sm">
             {isEditingView ? (
-              <div className="flex items-center gap-2">
-                <input
-                  value={assignment.title}
-                  onChange={(event) => updateAssignment(index, { title: event.target.value })}
-                  placeholder="과제 이름"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                />
-                <input
-                  type="date"
-                  value={assignment.dueDate ?? ""}
-                  onChange={(event) =>
-                    updateAssignment(index, { dueDate: event.target.value === "" ? null : event.target.value })
-                  }
-                  className="shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeAssignment(index)}
-                  aria-label="이 과제 삭제"
-                  className="shrink-0 text-slate-300 dark:text-slate-600"
-                >
-                  <XIcon className="h-4 w-4" />
-                </button>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    value={assignment.title}
+                    onChange={(event) => updateAssignment(index, { title: event.target.value })}
+                    placeholder="과제 이름"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeAssignment(index)}
+                    aria-label="이 과제 삭제"
+                    className="shrink-0 text-slate-300 dark:text-slate-600"
+                  >
+                    <XIcon className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={assignment.dueDate ?? ""}
+                    onChange={(event) => handleDueDateChange(index, event.target.value)}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                  />
+                  <input
+                    type="time"
+                    step={TIME_STEP_SECONDS}
+                    value={assignment.dueTime ?? ""}
+                    disabled={!assignment.dueDate}
+                    onChange={(event) =>
+                      updateAssignment(index, { dueTime: event.target.value === "" ? null : event.target.value })
+                    }
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400 disabled:opacity-40"
+                  />
+                </div>
               </div>
             ) : (
               <div className="flex items-center justify-between gap-3">
@@ -117,7 +138,9 @@ export function AssignmentsField({
                   {assignment.title || "(이름 없음)"}
                 </span>
                 <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
-                  {assignment.dueDate ? formatKoreanDateWithWeekday(assignment.dueDate) : "마감일 미정"}
+                  {assignment.dueDate
+                    ? `${formatKoreanDateWithWeekday(assignment.dueDate)}${assignment.dueTime ? ` ${assignment.dueTime}` : ""}`
+                    : "마감일 미정"}
                 </span>
               </div>
             )}
