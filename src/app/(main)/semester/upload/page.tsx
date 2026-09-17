@@ -15,6 +15,40 @@ import {
 // `/semester/upload` — 강의계획서 업로드 (ui_designs/01_upload.png)
 type AttachedFile = { id: string; file: File };
 
+// 휴대폰 카메라 사진은 보통 3000px 넘게 찍히는데, Gemini는 이미지를 해상도 기준으로
+// 토큰을 매겨서 사진이 클수록 분석 비용(토큰)이 확 늘어난다. 글씨를 읽는 데는 이 정도
+// 크기면 충분해서, 업로드 전에 브라우저에서 미리 줄여서 보낸다.
+const MAX_IMAGE_DIMENSION = 1600;
+const IMAGE_QUALITY = 0.85;
+
+async function resizeImageFile(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1) {
+    bitmap.close();
+    return file;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    return file;
+  }
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/jpeg", IMAGE_QUALITY)
+  );
+  if (!blob) return file;
+
+  const newName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+  return new File([blob], newName, { type: "image/jpeg" });
+}
+
 export default function SyllabusUploadPage() {
   const router = useRouter();
   const { setFiles: setContextFiles, setCourses } = useSyllabusUpload();
@@ -25,12 +59,14 @@ export default function SyllabusUploadPage() {
   // 실제 화면 캡처 대신, 이미 저장된 캡처 이미지를 선택하는 방식으로 대체 (TODO: 필요 시 Screen Capture API 검토)
   const captureInputRef = useRef<HTMLInputElement>(null);
 
-  function handleFilesPicked(fileList: FileList | null) {
+  async function handleFilesPicked(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    const picked = Array.from(fileList).map((file) => ({
-      id: crypto.randomUUID(),
-      file,
-    }));
+    const picked = await Promise.all(
+      Array.from(fileList).map(async (file) => ({
+        id: crypto.randomUUID(),
+        file: file.type.startsWith("image/") ? await resizeImageFile(file) : file,
+      }))
+    );
     setFiles((current) => [...current, ...picked]);
   }
 
