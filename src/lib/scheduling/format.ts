@@ -39,6 +39,13 @@ export function todayDateOnly(): string {
   return kstDateOnly(new Date().toISOString());
 }
 
+// 날짜(YYYY-MM-DD)에 일수를 더한다 — 음수도 가능(뒤로 가기). 홈 캘린더 일/주 보기 넘기기 등에서 쓴다.
+export function addDaysIso(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 // "5/14 목" 형태
 export function toDateLabel(iso: string): string {
   const [, month, day] = kstDateOnly(iso).split("-").map(Number);

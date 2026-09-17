@@ -6,13 +6,19 @@ import { MonthCalendar, type CalendarDay } from "@/components/features/semester/
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
-import { ChevronLeftIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { buildCurrentWeekMonToFri, todayDateOnly, toTimeRangeLabel } from "@/lib/scheduling/format";
+import {
+  buildCurrentWeekMonToFri,
+  todayDateOnly,
+  toTimeRangeLabel,
+  toDateLabel,
+  addDaysIso,
+} from "@/lib/scheduling/format";
 
 // `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
 type ViewMode = "day" | "week" | "month";
@@ -25,7 +31,6 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
 
 const REBALANCE_ROUTE = "/home/calendar/rebalance";
 const HOME_ROUTE = "/home";
-const weekDays = buildCurrentWeekMonToFri();
 
 // "YYYY-MM"을 정렬·비교하기 쉬운 정수로 바꾼다 (년*12+월) — /semester 페이지와 같은 방식.
 function monthKey(year: number, month: number): number {
@@ -68,6 +73,8 @@ export default function CalendarPage({
   const [view, setView] = useState<ViewMode>("day");
   const [dismissedConflict, setDismissedConflict] = useState(resolved === "1");
 
+  const [displayedDate, setDisplayedDate] = useState(() => todayDateOnly());
+  const [weekOffset, setWeekOffset] = useState(0);
   const [dayItems, setDayItems] = useState<UiScheduleBlock[] | null>(null);
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
   const [monthLabel, setMonthLabel] = useState("");
@@ -113,12 +120,12 @@ export default function CalendarPage({
         const supabase = createClient();
 
         if (view === "day") {
-          const today = todayDateOnly();
-          const result = await loadScheduleBlocks(supabase, { from: today, to: today });
+          const result = await loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate });
           if (!cancelled) setDayItems(result);
         } else if (view === "week") {
-          const from = weekDays[0].dateIso;
-          const to = weekDays[weekDays.length - 1].dateIso;
+          const days = buildCurrentWeekMonToFri(weekOffset);
+          const from = days[0].dateIso;
+          const to = days[days.length - 1].dateIso;
           const result = await loadScheduleBlocks(supabase, { from, to });
           if (!cancelled) setWeekBlocks(result);
         } else {
@@ -144,7 +151,23 @@ export default function CalendarPage({
     return () => {
       cancelled = true;
     };
-  }, [view, displayedYear, displayedMonth]);
+  }, [view, displayedDate, weekOffset, displayedYear, displayedMonth]);
+
+  function goToPrevDay() {
+    setDisplayedDate((date) => addDaysIso(date, -1));
+  }
+
+  function goToNextDay() {
+    setDisplayedDate((date) => addDaysIso(date, 1));
+  }
+
+  function goToPrevWeek() {
+    setWeekOffset((offset) => offset - 1);
+  }
+
+  function goToNextWeek() {
+    setWeekOffset((offset) => offset + 1);
+  }
 
   function goToPrevMonth() {
     setDisplayedYear((year) => (displayedMonth === 1 ? year - 1 : year));
@@ -163,6 +186,9 @@ export default function CalendarPage({
   function handleSelectBlock(block: UiScheduleBlock) {
     router.push(`/home/calendar/block/${block.id}`);
   }
+
+  const weekDaysForView = buildCurrentWeekMonToFri(weekOffset);
+  const weekRangeLabel = `${weekDaysForView[0].dateIso.slice(5).replace("-", "/")} ~ ${weekDaysForView[weekDaysForView.length - 1].dateIso.slice(5).replace("-", "/")}`;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -206,40 +232,88 @@ export default function CalendarPage({
           </div>
         )}
 
-        {view === "day" &&
-          (dayItems === null ? (
-            <div className="flex justify-center py-16">
-              <Spinner />
+        {view === "day" && (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={goToPrevDay}
+                aria-label="전날"
+                className="p-1 text-slate-400 dark:text-slate-500"
+              >
+                <ChevronLeftIcon className="h-4 w-4" />
+              </button>
+              <p className="text-base font-bold text-slate-900 dark:text-slate-50">
+                {toDateLabel(`${displayedDate}T12:00:00+09:00`)}
+              </p>
+              <button
+                type="button"
+                onClick={goToNextDay}
+                aria-label="다음날"
+                className="p-1 text-slate-400 dark:text-slate-500"
+              >
+                <ChevronRightIcon className="h-4 w-4" />
+              </button>
             </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <DayAgenda items={dayItems} onSelectBlock={handleSelectBlock} />
-              {(() => {
-                const conflict = findConflict(dayItems);
-                if (!conflict || dismissedConflict) return null;
-                return (
-                  <ConflictBanner
-                    newEventText={`${conflict.otherBlock.title} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
-                    conflictText={`${conflict.studyBlock.title} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
-                    aiSuggestion="빈 시간에 다시 배치할 수 있어요"
-                    onCancel={() => setDismissedConflict(true)}
-                    onConfirm={() =>
-                      router.push(`${REBALANCE_ROUTE}?blockId=${conflict.studyBlock.id}`)
-                    }
-                  />
-                );
-              })()}
-            </div>
-          ))}
 
-        {view === "week" &&
-          (weekBlocks === null ? (
-            <div className="flex justify-center py-16">
-              <Spinner />
+            {dayItems === null ? (
+              <div className="flex justify-center py-16">
+                <Spinner />
+              </div>
+            ) : (
+              <>
+                <DayAgenda items={dayItems} onSelectBlock={handleSelectBlock} />
+                {(() => {
+                  const conflict = findConflict(dayItems);
+                  if (!conflict || dismissedConflict) return null;
+                  return (
+                    <ConflictBanner
+                      newEventText={`${conflict.otherBlock.title} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
+                      conflictText={`${conflict.studyBlock.title} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
+                      aiSuggestion="빈 시간에 다시 배치할 수 있어요"
+                      onCancel={() => setDismissedConflict(true)}
+                      onConfirm={() =>
+                        router.push(`${REBALANCE_ROUTE}?blockId=${conflict.studyBlock.id}`)
+                      }
+                    />
+                  );
+                })()}
+              </>
+            )}
+          </div>
+        )}
+
+        {view === "week" && (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={goToPrevWeek}
+                aria-label="이전 주"
+                className="p-1 text-slate-400 dark:text-slate-500"
+              >
+                <ChevronLeftIcon className="h-4 w-4" />
+              </button>
+              <p className="text-base font-bold text-slate-900 dark:text-slate-50">{weekRangeLabel}</p>
+              <button
+                type="button"
+                onClick={goToNextWeek}
+                aria-label="다음 주"
+                className="p-1 text-slate-400 dark:text-slate-500"
+              >
+                <ChevronRightIcon className="h-4 w-4" />
+              </button>
             </div>
-          ) : (
-            <WeekGrid weekDays={weekDays} blocks={weekBlocks} onSelectBlock={handleSelectBlock} />
-          ))}
+
+            {weekBlocks === null ? (
+              <div className="flex justify-center py-16">
+                <Spinner />
+              </div>
+            ) : (
+              <WeekGrid weekDays={weekDaysForView} blocks={weekBlocks} onSelectBlock={handleSelectBlock} />
+            )}
+          </div>
+        )}
 
         {view === "month" &&
           (monthWeeks === null ? (

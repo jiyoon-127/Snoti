@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { StatTile } from "@/components/features/schedule/StatTile";
-import { AlertCircleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { completeScheduleBlock, markScheduleBlockIncomplete } from "@/lib/supabase/scheduleBlocks";
@@ -20,6 +20,7 @@ const DEFAULT_ESTIMATED_MINUTES = 60;
 const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
 const INCOMPLETE_ROUTE = "/focus/incomplete";
+const HOME_ROUTE = "/home";
 
 export default function FocusPage({
   searchParams,
@@ -141,9 +142,19 @@ export default function FocusPage({
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-4 pt-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(HOME_ROUTE)}
+            aria-label="뒤로"
+            className="mt-1 text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+          </div>
         </div>
         <span
           className={
