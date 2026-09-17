@@ -135,6 +135,7 @@ export type UiScheduleBlock = {
   endsAt: string;
   tone: ScheduleBlockRow["tone"];
   title: string;
+  courseId?: string | null;
   courseName?: string;
   isAiPlaced: boolean;
   status: ScheduleBlockRow["status"];
@@ -143,7 +144,7 @@ export type UiScheduleBlock = {
 
 type ScheduleBlockWithCourseRow = Pick<
   ScheduleBlockRow,
-  "id" | "starts_at" | "ends_at" | "tone" | "title" | "is_ai_placed" | "status" | "placement_reasons"
+  "id" | "starts_at" | "ends_at" | "tone" | "title" | "course_id" | "is_ai_placed" | "status" | "placement_reasons"
 > & { courses: { name: string } | null };
 
 function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
@@ -153,6 +154,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     endsAt: row.ends_at,
     tone: row.tone,
     title: row.title,
+    courseId: row.course_id,
     courseName: row.courses?.name ?? undefined,
     isAiPlaced: row.is_ai_placed,
     status: row.status,
@@ -162,7 +164,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, is_ai_placed, status, placement_reasons, courses(name)";
+  "id, starts_at, ends_at, tone, title, course_id, is_ai_placed, status, placement_reasons, courses(name)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
@@ -326,6 +328,36 @@ export async function markScheduleBlockIncomplete(
     .update({ status: "incomplete", actual_minutes: actualMinutes })
     .eq("id", blockId);
 
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더에서 일정을 탭해 "시간 바꾸기"로 새 시간을 고르면 쓴다. 사용자가 직접 고른 시간이므로
+// 더 이상 "AI가 고른 시간"이 아니게 되어 is_ai_placed/placement_reasons를 같이 지운다.
+export async function moveScheduleBlock(
+  supabase: TypedClient,
+  blockId: string,
+  next: { startsAt: string; endsAt: string }
+): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({
+      starts_at: next.startsAt,
+      ends_at: next.endsAt,
+      is_ai_placed: false,
+      placement_reasons: null,
+    })
+    .eq("id", blockId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
+export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
   if (error) {
     throw new Error(error.message);
   }

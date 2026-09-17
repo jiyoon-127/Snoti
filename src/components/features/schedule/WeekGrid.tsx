@@ -28,10 +28,7 @@ function GridCell({
   const style = TONE_GRID_STYLES[block.tone];
   const classes = `block w-full truncate rounded-md border-l-4 ${style.border} ${style.bg} ${style.text} px-2 py-1 text-left text-xs font-semibold`;
 
-  if (block.tone !== "study") {
-    return <div className={classes}>{block.title}</div>;
-  }
-
+  // 어떤 일정이든 탭하면 상세(시간 바꾸기/삭제) 화면으로 갈 수 있다.
   return (
     <button type="button" onClick={() => onSelect(block)} className={classes}>
       {block.title}

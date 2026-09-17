@@ -5,14 +5,18 @@ import { useRouter } from "next/navigation";
 import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
-import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { loadScheduleBlockById, loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
+import { confirmRebalanceManual } from "@/lib/supabase/manualPlacement";
+import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import {
   toDateOnly,
   toTimeRangeLabel,
   toMinutes,
   todayDateOnly,
   weekdayLabel,
+  buildCurrentWeekMonToFri,
+  addMinutesToIso,
 } from "@/lib/scheduling/format";
 import { formatMinutesKorean } from "@/lib/duration";
 
@@ -47,6 +51,13 @@ export default function CalendarRebalancePage({
   const [isPlacing, setIsPlacing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+
+  // "직접 수정" — AI가 빈 시간을 찾아주는 대신, 주간 시간표에서 사용자가 직접 빈 칸을 탭해서 고르는 모드.
+  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [weekLoadError, setWeekLoadError] = useState<string | null>(null);
+  const [manualStartsAt, setManualStartsAt] = useState<string | null>(null);
 
   async function runPreview(currentBlockId: string, remainingMinutes: number) {
     setIsPlacing(true);
@@ -123,12 +134,140 @@ export default function CalendarRebalancePage({
     }
   }
 
+  async function loadWeekBlocks(offset: number) {
+    setWeekLoadError(null);
+    try {
+      const supabase = createClient();
+      const days = buildCurrentWeekMonToFri(offset);
+      const result = await loadScheduleBlocks(supabase, {
+        from: days[0].dateIso,
+        to: days[days.length - 1].dateIso,
+      });
+      // 재배치 대상 블록 자기 자신은 목록에서 빼야 자기 자신과 겹친다고 오판하지 않는다.
+      setWeekBlocks(result.filter((block) => block.id !== blockId));
+    } catch (error) {
+      setWeekLoadError(error instanceof Error ? error.message : "일정을 불러오지 못했어요.");
+    }
+  }
+
+  function openManualMode() {
+    setMode("manual");
+    setManualStartsAt(null);
+    setWeekOffset(0);
+    setWeekBlocks(null);
+    loadWeekBlocks(0);
+  }
+
+  function changeWeek(delta: number) {
+    const next = weekOffset + delta;
+    setWeekOffset(next);
+    setManualStartsAt(null);
+    setWeekBlocks(null);
+    loadWeekBlocks(next);
+  }
+
+  async function handleConfirmManual() {
+    if (!blockId || !original || !manualStartsAt) return;
+
+    setIsConfirming(true);
+    setConfirmError(null);
+    try {
+      const supabase = createClient();
+      await confirmRebalanceManual(supabase, {
+        originalBlockId: blockId,
+        title: original.title,
+        startsAt: manualStartsAt,
+        endsAt: addMinutesToIso(manualStartsAt, toMinutes(original.startsAt, original.endsAt)),
+      });
+      router.push(RESOLVED_CALENDAR_ROUTE);
+    } catch (error) {
+      setConfirmError(error instanceof Error ? error.message : "저장하지 못했어요.");
+      setIsConfirming(false);
+    }
+  }
+
   const remainingMinutes = original ? toMinutes(original.startsAt, original.endsAt) : null;
 
   if (!loadError && original === null) {
     return (
       <div className="flex h-full items-center justify-center">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (mode === "manual" && original) {
+    const days = buildCurrentWeekMonToFri(weekOffset);
+    const weekLabel =
+      weekOffset === 0
+        ? "이번 주"
+        : `${days[0].dateIso.slice(5).replace("-", "/")} ~ ${days[days.length - 1].dateIso.slice(5).replace("-", "/")}`;
+
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setMode("auto")}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">직접 시간 고르기</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              {original.title} · {formatMinutesKorean(remainingMinutes ?? 0)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          {weekLoadError && (
+            <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {weekLoadError}
+            </div>
+          )}
+
+          {weekBlocks === null ? (
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+          ) : (
+            <WeekSlotPicker
+              weekDays={days}
+              blocks={weekBlocks}
+              durationMinutes={remainingMinutes ?? 0}
+              selectedStartsAt={manualStartsAt}
+              onPick={setManualStartsAt}
+              onPrevWeek={() => changeWeek(-1)}
+              onNextWeek={() => changeWeek(1)}
+              weekLabel={weekLabel}
+            />
+          )}
+
+          {manualStartsAt && (
+            <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
+              {weekdayLabel(manualStartsAt)}요일{" "}
+              {toTimeRangeLabel(manualStartsAt, addMinutesToIso(manualStartsAt, remainingMinutes ?? 0))}에 배치할게요
+            </div>
+          )}
+
+          {confirmError && (
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {confirmError}
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={handleConfirmManual}
+            disabled={!manualStartsAt || isConfirming}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          >
+            {isConfirming ? "저장 중..." : "이 시간으로 확정"}
+          </button>
+        </div>
       </div>
     );
   }
@@ -264,7 +403,7 @@ export default function CalendarRebalancePage({
           </button>
           <button
             type="button"
-            onClick={() => router.push(CALENDAR_ROUTE)}
+            onClick={openManualMode}
             className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
           >
             직접 수정

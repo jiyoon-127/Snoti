@@ -1,0 +1,624 @@
+"use client";
+
+import { use, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronLeftIcon, TrashIcon, SparkleIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
+import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
+import { TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
+import { createClient } from "@/lib/supabase/client";
+import {
+  loadScheduleBlockById,
+  loadScheduleBlocks,
+  moveScheduleBlock,
+  deleteScheduleBlockById,
+  type UiScheduleBlock,
+} from "@/lib/supabase/scheduleBlocks";
+import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
+import {
+  toDateLabel,
+  toTimeRangeLabel,
+  toMinutes,
+  weekdayLabel,
+  buildCurrentWeekMonToFri,
+  addMinutesToIso,
+} from "@/lib/scheduling/format";
+
+// 통째로 하나였던 시간을 count개로 나눌 때 각 세션 길이(분) — 5분 단위로 반올림하고,
+// 나머지는 마지막 세션에 몰아줘서 합계가 원래 시간과 정확히 같게 맞춘다.
+function splitDurations(totalMinutes: number, count: number): number[] {
+  const base = Math.max(5, Math.round(totalMinutes / count / 5) * 5);
+  const durations = Array.from({ length: count }, () => base);
+  const remainder = totalMinutes - base * count;
+  durations[durations.length - 1] = Math.max(5, durations[durations.length - 1] + remainder);
+  return durations;
+}
+
+const SPLIT_COUNT_OPTIONS = [2, 3, 4];
+
+// `/home/calendar/block/[blockId]` — 캘린더에서 일정 하나를 탭했을 때: 시간 바꾸기/삭제.
+// AI가 배치한 이유를 보여주는 온보딩 전용 화면(`/semester/schedule-preview/[blockId]`)과는 달리,
+// 어떤 톤(class/study/personal/routine)의 일정이든 여기로 들어올 수 있다.
+const CALENDAR_ROUTE = "/home/calendar";
+
+const REASON_TONE_CLASS: Record<string, string> = {
+  마감: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  중요도: "bg-sky-50 dark:bg-sky-500/10 text-sky-500 dark:text-sky-400",
+  빈시간: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+};
+
+export default function ScheduleBlockDetailPage({
+  params,
+}: {
+  params: Promise<{ blockId: string }>;
+}) {
+  const router = useRouter();
+  const { blockId } = use(params);
+
+  const [block, setBlock] = useState<UiScheduleBlock | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // "시간 바꾸기" 모드
+  const [isMoving, setIsMoving] = useState(false);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [weekLoadError, setWeekLoadError] = useState<string | null>(null);
+  const [newStartsAt, setNewStartsAt] = useState<string | null>(null);
+  const [isSavingMove, setIsSavingMove] = useState(false);
+
+  // "나눠서 하기" 모드 — 1) 몇 개로 나눌지 고르고 2) 세션마다 시간을 하나씩 고른다.
+  const [isSplitting, setIsSplitting] = useState(false);
+  const [splitStep, setSplitStep] = useState<"count" | "pick">("count");
+  const [splitCount, setSplitCount] = useState(2);
+  const [splitDurationsList, setSplitDurationsList] = useState<number[]>([]);
+  const [splitPicks, setSplitPicks] = useState<string[]>([]);
+  const [splitWeekOffset, setSplitWeekOffset] = useState(0);
+  const [splitWeekBlocks, setSplitWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [splitWeekLoadError, setSplitWeekLoadError] = useState<string | null>(null);
+  const [isSavingSplit, setIsSavingSplit] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const supabase = createClient();
+        const result = await loadScheduleBlockById(supabase, blockId);
+        if (!cancelled) {
+          if (!result) setLoadError("일정을 찾을 수 없어요.");
+          else setBlock(result);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "일정을 불러오지 못했어요.");
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [blockId]);
+
+  async function loadWeekBlocks(offset: number) {
+    setWeekLoadError(null);
+    try {
+      const supabase = createClient();
+      const days = buildCurrentWeekMonToFri(offset);
+      const result = await loadScheduleBlocks(supabase, {
+        from: days[0].dateIso,
+        to: days[days.length - 1].dateIso,
+      });
+      setWeekBlocks(result.filter((item) => item.id !== blockId));
+    } catch (error) {
+      setWeekLoadError(error instanceof Error ? error.message : "일정을 불러오지 못했어요.");
+    }
+  }
+
+  function startMoving() {
+    setIsMoving(true);
+    setNewStartsAt(null);
+    setWeekOffset(0);
+    setWeekBlocks(null);
+    loadWeekBlocks(0);
+  }
+
+  function changeWeek(delta: number) {
+    const next = weekOffset + delta;
+    setWeekOffset(next);
+    setNewStartsAt(null);
+    setWeekBlocks(null);
+    loadWeekBlocks(next);
+  }
+
+  async function handleConfirmMove() {
+    if (!block || !newStartsAt) return;
+    const durationMinutes = toMinutes(block.startsAt, block.endsAt);
+
+    setIsSavingMove(true);
+    setActionError(null);
+    try {
+      const supabase = createClient();
+      const newEndsAt = addMinutesToIso(newStartsAt, durationMinutes);
+      await moveScheduleBlock(supabase, block.id, { startsAt: newStartsAt, endsAt: newEndsAt });
+      router.push(CALENDAR_ROUTE);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "저장하지 못했어요.");
+      setIsSavingMove(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!block) return;
+    setIsDeleting(true);
+    setActionError(null);
+    try {
+      const supabase = createClient();
+      await deleteScheduleBlockById(supabase, block.id);
+      router.push(CALENDAR_ROUTE);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "삭제하지 못했어요.");
+      setIsDeleting(false);
+    }
+  }
+
+  async function loadSplitWeekBlocks(offset: number) {
+    setSplitWeekLoadError(null);
+    try {
+      const supabase = createClient();
+      const days = buildCurrentWeekMonToFri(offset);
+      const result = await loadScheduleBlocks(supabase, {
+        from: days[0].dateIso,
+        to: days[days.length - 1].dateIso,
+      });
+      setSplitWeekBlocks(result.filter((item) => item.id !== blockId));
+    } catch (error) {
+      setSplitWeekLoadError(error instanceof Error ? error.message : "일정을 불러오지 못했어요.");
+    }
+  }
+
+  function startSplitting() {
+    setIsSplitting(true);
+    setSplitStep("count");
+    setSplitCount(2);
+    setSplitPicks([]);
+    setSplitDurationsList([]);
+  }
+
+  function confirmSplitCount() {
+    if (!block) return;
+    const total = toMinutes(block.startsAt, block.endsAt);
+    setSplitDurationsList(splitDurations(total, splitCount));
+    setSplitPicks([]);
+    setSplitStep("pick");
+    setSplitWeekOffset(0);
+    setSplitWeekBlocks(null);
+    loadSplitWeekBlocks(0);
+  }
+
+  function changeSplitWeek(delta: number) {
+    const next = splitWeekOffset + delta;
+    setSplitWeekOffset(next);
+    setSplitWeekBlocks(null);
+    loadSplitWeekBlocks(next);
+  }
+
+  function resetSplitPicks() {
+    setSplitPicks([]);
+  }
+
+  async function handleConfirmSplit() {
+    if (!block || splitPicks.length !== splitDurationsList.length) return;
+
+    setIsSavingSplit(true);
+    setActionError(null);
+    try {
+      const supabase = createClient();
+      const sessions = splitPicks.map((startsAt, index) => ({
+        startsAt,
+        endsAt: addMinutesToIso(startsAt, splitDurationsList[index]),
+      }));
+      await splitScheduleBlock(supabase, { originalBlockId: block.id, sessions });
+      router.push(CALENDAR_ROUTE);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "저장하지 못했어요.");
+      setIsSavingSplit(false);
+    }
+  }
+
+  if (!loadError && block === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
+  if (isMoving && block) {
+    const days = buildCurrentWeekMonToFri(weekOffset);
+    const weekLabel =
+      weekOffset === 0
+        ? "이번 주"
+        : `${days[0].dateIso.slice(5).replace("-", "/")} ~ ${days[days.length - 1].dateIso.slice(5).replace("-", "/")}`;
+    const durationMinutes = toMinutes(block.startsAt, block.endsAt);
+
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setIsMoving(false)}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">시간 바꾸기</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{block.title}</p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          {weekLoadError && (
+            <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {weekLoadError}
+            </div>
+          )}
+
+          {weekBlocks === null ? (
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+          ) : (
+            <WeekSlotPicker
+              weekDays={days}
+              blocks={weekBlocks}
+              durationMinutes={durationMinutes}
+              selectedStartsAt={newStartsAt}
+              onPick={setNewStartsAt}
+              onPrevWeek={() => changeWeek(-1)}
+              onNextWeek={() => changeWeek(1)}
+              weekLabel={weekLabel}
+            />
+          )}
+
+          {newStartsAt && (
+            <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
+              {weekdayLabel(newStartsAt)}요일 {toTimeRangeLabel(newStartsAt, addMinutesToIso(newStartsAt, durationMinutes))}로 옮길게요
+            </div>
+          )}
+
+          {actionError && (
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {actionError}
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={handleConfirmMove}
+            disabled={!newStartsAt || isSavingMove}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          >
+            {isSavingMove ? "저장 중..." : "이 시간으로 옮기기"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isSplitting && block && splitStep === "count") {
+    const total = toMinutes(block.startsAt, block.endsAt);
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setIsSplitting(false)}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">나눠서 하기</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              {block.title} · 총 {total}분
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          <p className="text-sm text-slate-500 dark:text-slate-400">몇 번으로 나눌까요?</p>
+          <div className="mt-2 flex gap-2">
+            {SPLIT_COUNT_OPTIONS.map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => setSplitCount(count)}
+                className={
+                  splitCount === count
+                    ? "flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
+                    : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                }
+              >
+                {count}번
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-slate-400 dark:text-slate-500">
+            한 번에 약 {Math.round(total / splitCount / 5) * 5}분씩, 이어서 시간을 하나씩 고를게요
+          </p>
+        </div>
+
+        <div className="px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={confirmSplitCount}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
+          >
+            시간 고르러 가기 →
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isSplitting && block && splitStep === "pick") {
+    const days = buildCurrentWeekMonToFri(splitWeekOffset);
+    const weekLabel =
+      splitWeekOffset === 0
+        ? "이번 주"
+        : `${days[0].dateIso.slice(5).replace("-", "/")} ~ ${days[days.length - 1].dateIso.slice(5).replace("-", "/")}`;
+    const currentIndex = splitPicks.length;
+    const isDone = currentIndex >= splitDurationsList.length;
+    const currentDuration = splitDurationsList[currentIndex] ?? 0;
+    const pseudoPickedBlocks: UiScheduleBlock[] = splitPicks.map((startsAt, index) => ({
+      id: `split-pick-${index}`,
+      startsAt,
+      endsAt: addMinutesToIso(startsAt, splitDurationsList[index]),
+      tone: "study",
+      title: `${index + 1}차로 고른 시간`,
+      isAiPlaced: false,
+      status: "scheduled",
+    }));
+
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setSplitStep("count")}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">나눠서 하기</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              {block.title} · {Math.min(currentIndex + 1, splitCount)}/{splitCount}번째{" "}
+              {!isDone && `· ${currentDuration}분`}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          {splitWeekLoadError && (
+            <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {splitWeekLoadError}
+            </div>
+          )}
+
+          {!isDone &&
+            (splitWeekBlocks === null ? (
+              <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+            ) : (
+              <WeekSlotPicker
+                weekDays={days}
+                blocks={[...splitWeekBlocks, ...pseudoPickedBlocks]}
+                durationMinutes={currentDuration}
+                selectedStartsAt={null}
+                onPick={(startsAt) => setSplitPicks((current) => [...current, startsAt])}
+                onPrevWeek={() => changeSplitWeek(-1)}
+                onNextWeek={() => changeSplitWeek(1)}
+                weekLabel={weekLabel}
+              />
+            ))}
+
+          {splitPicks.length > 0 && (
+            <div className="mt-4 flex flex-col gap-2">
+              {splitPicks.map((startsAt, index) => (
+                <div
+                  key={startsAt}
+                  className="rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300"
+                >
+                  {index + 1}차 · {weekdayLabel(startsAt)}요일{" "}
+                  {toTimeRangeLabel(startsAt, addMinutesToIso(startsAt, splitDurationsList[index]))}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={resetSplitPicks}
+                className="w-fit text-xs font-semibold text-slate-400 dark:text-slate-500 underline"
+              >
+                처음부터 다시 고르기
+              </button>
+            </div>
+          )}
+
+          {actionError && (
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {actionError}
+            </div>
+          )}
+        </div>
+
+        {isDone && (
+          <div className="px-4 pb-8 pt-4">
+            <button
+              type="button"
+              onClick={handleConfirmSplit}
+              disabled={isSavingSplit}
+              className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+            >
+              {isSavingSplit ? "저장 중..." : "이대로 나누기"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="flex items-center gap-3 px-4 pt-6">
+        <button
+          type="button"
+          onClick={() => router.push(CALENDAR_ROUTE)}
+          aria-label="뒤로"
+          className="text-slate-400 dark:text-slate-500"
+        >
+          <ChevronLeftIcon className="h-5 w-5" />
+        </button>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">{block?.title ?? "일정 상세"}</h1>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 py-6">
+        {loadError && (
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            {loadError}
+          </div>
+        )}
+
+        {block && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
+              <p className="text-xs font-bold text-sky-500 dark:text-sky-400">{TONE_SUBTITLES[block.tone]}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{block.title}</p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
+              </p>
+            </div>
+
+            {block.tone === "study" && block.reasons && block.reasons.length > 0 && (
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  <SparkleIcon className="h-4 w-4 text-sky-400" />
+                  AI가 이렇게 배치했어요
+                </p>
+                <div className="mt-3 flex flex-col gap-3">
+                  {block.reasons.map((reason, index) => (
+                    <div
+                      key={`${reason.tag}-${index}`}
+                      className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 p-4"
+                    >
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                          REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        {reason.tag}
+                      </span>
+                      <span className="text-sm text-slate-700 dark:text-slate-200">{reason.description}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {block.tone === "class" && (
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+                수업 시간은 여기서 바로 못 바꿔요 — 과목 상세에서 바꾸면 그 과목의 모든 수업 일정에
+                반영돼요.
+                {block.courseId && (
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/semester/course/${block.courseId}`)}
+                    className="mt-2 block font-bold text-amber-800 dark:text-amber-200 underline"
+                  >
+                    과목 상세로 이동 →
+                  </button>
+                )}
+              </div>
+            )}
+
+            {block.tone === "personal" && (
+              <div className="rounded-xl bg-violet-50 dark:bg-violet-500/10 px-4 py-3 text-sm text-violet-700 dark:text-violet-300">
+                가져온 캘린더 일정이에요. 자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음
+                동기화 때 다시 나타날 수 있어요.
+              </div>
+            )}
+
+            {actionError && (
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                {actionError}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+              {(block.tone === "study" || block.tone === "routine") && (
+                <button
+                  type="button"
+                  onClick={startMoving}
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-3.5 text-sm font-bold text-slate-600 dark:text-slate-300"
+                >
+                  시간 바꾸기
+                </button>
+              )}
+
+              {(block.tone === "study" || block.tone === "routine") &&
+                toMinutes(block.startsAt, block.endsAt) >= 20 && (
+                  <button
+                    type="button"
+                    onClick={startSplitting}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-3.5 text-sm font-bold text-slate-600 dark:text-slate-300"
+                  >
+                    나눠서 하기
+                  </button>
+                )}
+
+              {!confirmingDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 py-3.5 text-sm font-bold text-rose-600 dark:text-rose-400"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                  일정 삭제
+                </button>
+              ) : (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
+                  <p className="text-sm text-rose-600 dark:text-rose-400">정말 삭제할까요?</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDelete(false)}
+                      disabled={isDeleting}
+                      className="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 py-2.5 text-sm font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDelete}
+                      disabled={isDeleting}
+                      className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                    >
+                      {isDeleting ? "삭제 중..." : "삭제하기"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

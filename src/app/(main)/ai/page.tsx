@@ -7,31 +7,24 @@ import { VoiceInputPanel } from "@/components/features/quickadd/VoiceInputPanel"
 import { PhotoInputPanel } from "@/components/features/quickadd/PhotoInputPanel";
 import { ManualInputPanel } from "@/components/features/quickadd/ManualInputPanel";
 import { ParsedFieldsCard } from "@/components/features/quickadd/ParsedFieldsCard";
-import { DurationChips, type DurationValue } from "@/components/features/quickadd/DurationChips";
+import { DurationChips, DURATION_MINUTES, type DurationValue } from "@/components/features/quickadd/DurationChips";
 import { SplitTimelineCard } from "@/components/features/quickadd/SplitTimelineCard";
 import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quickadd/toParsedRequest";
 import type { ParsedRequest } from "@/components/features/quickadd/types";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import { createClient } from "@/lib/supabase/client";
 import { previewQuickTaskPlacement, confirmQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
+import { confirmQuickTaskManual } from "@/lib/supabase/manualPlacement";
+import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { XIcon } from "@/components/ui/icons";
+import { formatMinutesKorean } from "@/lib/duration";
+import { buildCurrentWeekMonToFri, toTimeRangeLabel, weekdayLabel, addMinutesToIso } from "@/lib/scheduling/format";
 
 // `/ai` — 빠른 입력 (ui_designs/10_voice_input.png, 11_split.png)
 const HOME_ROUTE = "/home";
 
-const DURATION_MINUTES: Record<Exclude<DurationValue, "custom">, number> = {
-  1: 60,
-  2: 120,
-  3: 180,
-};
-const DEFAULT_DURATION: DurationValue = 2;
-
-function guessDuration(estimatedMinutes: number | null): DurationValue {
-  if (estimatedMinutes === null) return DEFAULT_DURATION;
-  if (estimatedMinutes <= 75) return 1;
-  if (estimatedMinutes <= 150) return 2;
-  return 3;
-}
+const DEFAULT_DURATION: Exclude<DurationValue, "custom"> = 2;
 
 type CapturedTask = {
   task: AnalyzedQuickTask;
@@ -41,7 +34,7 @@ type CapturedTask = {
 
 export default function QuickAddPage() {
   const router = useRouter();
-  const [phase, setPhase] = useState<"capture" | "result">("capture");
+  const [phase, setPhase] = useState<"capture" | "result" | "manual-place">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
   const [captured, setCaptured] = useState<CapturedTask | null>(null);
   const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
@@ -50,6 +43,12 @@ export default function QuickAddPage() {
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // "직접 시간 고르기" — AI 자동 배치 대신 주간 시간표에서 사용자가 직접 빈 칸을 탭해서 고르는 흐름.
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [weekLoadError, setWeekLoadError] = useState<string | null>(null);
+  const [manualStartsAt, setManualStartsAt] = useState<string | null>(null);
 
   function handleChangeMethod(method: QuickAddMethod) {
     setActiveMethod(method);
@@ -63,12 +62,17 @@ export default function QuickAddPage() {
     meta: { source: "voice" | "photo" | "manual"; transcript?: string }
   ) {
     setCaptured({ task, source: meta.source, transcript: meta.transcript });
-    setDuration(guessDuration(task.estimatedMinutes));
+    // 예상 소요시간이 이미 있으면(직접 입력, 또는 음성/사진에서 언급된 경우) 그 값을 그대로 쓰고
+    // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
+    setDuration(DEFAULT_DURATION);
     setPlaceError(null);
   }
 
+  // 예상 소요시간이 이미 채워져 있으면(직접 입력 폼, 또는 AI가 음성/사진에서 추출) 그 정확한 값을 쓰고,
+  // 비어 있을 때만 follow-up 칩(duration state)으로 고른 값을 쓴다.
   function currentMinutes(): number {
-    if (duration === "custom") return captured?.task.estimatedMinutes ?? 60;
+    if (captured?.task.estimatedMinutes != null) return captured.task.estimatedMinutes;
+    if (duration === "custom") return DURATION_MINUTES[DEFAULT_DURATION];
     return DURATION_MINUTES[duration];
   }
 
@@ -120,8 +124,131 @@ export default function QuickAddPage() {
     }
   }
 
+  async function loadWeekBlocks(offset: number) {
+    setWeekLoadError(null);
+    try {
+      const supabase = createClient();
+      const days = buildCurrentWeekMonToFri(offset);
+      const result = await loadScheduleBlocks(supabase, {
+        from: days[0].dateIso,
+        to: days[days.length - 1].dateIso,
+      });
+      setWeekBlocks(result);
+    } catch (error) {
+      setWeekLoadError(error instanceof Error ? error.message : "일정을 불러오지 못했어요.");
+    }
+  }
+
+  function openManualPlace() {
+    setPhase("manual-place");
+    setManualStartsAt(null);
+    setWeekOffset(0);
+    setWeekBlocks(null);
+    loadWeekBlocks(0);
+  }
+
+  function changeWeek(delta: number) {
+    const next = weekOffset + delta;
+    setWeekOffset(next);
+    setManualStartsAt(null);
+    setWeekBlocks(null);
+    loadWeekBlocks(next);
+  }
+
+  async function handleConfirmManual() {
+    const draft = buildDraft();
+    if (!draft || !manualStartsAt) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmQuickTaskManual(supabase, draft, manualStartsAt);
+      router.push(HOME_ROUTE);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
+      setIsSaving(false);
+    }
+  }
+
+  if (phase === "manual-place" && captured) {
+    const days = buildCurrentWeekMonToFri(weekOffset);
+    const weekLabel =
+      weekOffset === 0
+        ? "이번 주"
+        : `${days[0].dateIso.slice(5).replace("-", "/")} ~ ${days[days.length - 1].dateIso.slice(5).replace("-", "/")}`;
+
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-center gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setPhase("capture")}
+            aria-label="뒤로"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            <XIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">직접 시간 고르기</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              {captured.task.title} · {formatMinutesKorean(currentMinutes())}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          {weekLoadError && (
+            <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {weekLoadError}
+            </div>
+          )}
+
+          {weekBlocks === null ? (
+            <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+          ) : (
+            <WeekSlotPicker
+              weekDays={days}
+              blocks={weekBlocks}
+              durationMinutes={currentMinutes()}
+              selectedStartsAt={manualStartsAt}
+              onPick={setManualStartsAt}
+              onPrevWeek={() => changeWeek(-1)}
+              onNextWeek={() => changeWeek(1)}
+              weekLabel={weekLabel}
+            />
+          )}
+
+          {manualStartsAt && (
+            <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
+              {weekdayLabel(manualStartsAt)}요일{" "}
+              {toTimeRangeLabel(manualStartsAt, addMinutesToIso(manualStartsAt, currentMinutes()))}에 배치할게요
+            </div>
+          )}
+
+          {saveError && (
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {saveError}
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={handleConfirmManual}
+            disabled={!manualStartsAt || isSaving}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          >
+            {isSaving ? "저장 중..." : "이 시간으로 확정"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (phase === "result" && parsedRequest) {
-    const durationLabel = duration === "custom" ? "직접" : `${duration}h`;
+    const durationLabel = formatMinutesKorean(currentMinutes());
     return (
       <div className="flex flex-1 flex-col">
         <div className="px-4 pt-6">
@@ -239,7 +366,9 @@ export default function QuickAddPage() {
                 </span>
               )}
               <ParsedFieldsCard request={toQuickTaskSummary(captured.task)} />
-              <DurationChips value={duration} onChange={setDuration} />
+              {captured.task.estimatedMinutes == null && (
+                <DurationChips value={duration} onChange={setDuration} />
+              )}
 
               {placeError && (
                 <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
@@ -254,6 +383,13 @@ export default function QuickAddPage() {
                 className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
               >
                 {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
+              </button>
+              <button
+                type="button"
+                onClick={openManualPlace}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+              >
+                내가 직접 시간 고르기
               </button>
             </>
           )}

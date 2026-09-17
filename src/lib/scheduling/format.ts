@@ -85,9 +85,10 @@ export function weekdayIndexMonFirst(iso: string): number {
 export type WeekDayInfo = { label: string; date: number; isToday: boolean; dateIso: string };
 
 // 오늘이 포함된 주의 월~금 날짜 목록을 만든다. WeekGrid에 그대로 prop으로 넘기면 된다.
-export function buildCurrentWeekMonToFri(): WeekDayInfo[] {
+// weekOffset: 0=이번 주, 1=다음 주, -1=지난 주 (직접 배치 화면에서 주 단위로 넘길 때 씀).
+export function buildCurrentWeekMonToFri(weekOffset = 0): WeekDayInfo[] {
   const todayIso = todayDateOnly();
-  const mondayOffsetDays = -weekdayIndexMonFirst(`${todayIso}T00:00:00+09:00`);
+  const mondayOffsetDays = -weekdayIndexMonFirst(`${todayIso}T00:00:00+09:00`) + weekOffset * 7;
   const monday = new Date(`${todayIso}T00:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() + mondayOffsetDays);
 
@@ -102,4 +103,23 @@ export function buildCurrentWeekMonToFri(): WeekDayInfo[] {
       dateIso,
     };
   });
+}
+
+// 날짜(YYYY-MM-DD) + 시(0~23)를 KST(+09:00 고정 오프셋) timestamptz 문자열로 만든다.
+// schedule_blocks.starts_at/ends_at에 그대로 넣을 수 있는 형태.
+export function toKstDateTimeIso(dateIso: string, hour: number, minute = 0): string {
+  return `${dateIso}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+09:00`;
+}
+
+// KST ISO 문자열에 분을 더한다 — 자정을 넘어가면 다음 날짜로 자연스럽게 넘어간다
+// (직접 배치에서 21시 시작 + 3시간처럼 자정을 넘는 경우를 안전하게 처리하기 위함).
+export function addMinutesToIso(iso: string, minutes: number): string {
+  const shifted = new Date(new Date(iso).getTime() + minutes * 60000);
+  const kst = new Date(shifted.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(kst.getUTCDate()).padStart(2, "0");
+  const hh = String(kst.getUTCHours()).padStart(2, "0");
+  const mm = String(kst.getUTCMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d}T${hh}:${mm}:00+09:00`;
 }

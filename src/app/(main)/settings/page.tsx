@@ -7,12 +7,8 @@ import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
-import {
-  PreferredWindowsField,
-  bucketsToPreferredWindows,
-  preferredWindowsToBuckets,
-  type PreferredBucketKey,
-} from "@/components/features/settings/PreferredWindowsField";
+import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
+import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -38,7 +34,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [account, setAccount] = useState<AccountState | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
-  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,7 +72,7 @@ export default function SettingsPage() {
           });
           setDisplayName(profile?.displayName ?? "");
           if (profile) {
-            setPreferredBuckets(preferredWindowsToBuckets(profile.preferredWindows));
+            setPreferredWindows(profile.preferredWindows);
             setDailyMaxMinutesInput(
               profile.preferredDailyMaxMinutes !== null
                 ? String(profile.preferredDailyMaxMinutes)
@@ -132,12 +128,12 @@ export default function SettingsPage() {
     }
   }
 
-  async function persistPreferences(nextBuckets: Set<PreferredBucketKey>, nextDailyMaxInput: string) {
+  async function persistPreferences(nextWindows: PreferredWindow[], nextDailyMaxInput: string) {
     try {
       const supabase = createClient();
       const parsedDailyMax = Number(nextDailyMaxInput);
       await updatePreferences(supabase, {
-        preferredWindows: bucketsToPreferredWindows(nextBuckets),
+        preferredWindows: nextWindows,
         preferredDailyMaxMinutes:
           nextDailyMaxInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
@@ -148,19 +144,14 @@ export default function SettingsPage() {
     }
   }
 
-  function handleToggleBucket(key: PreferredBucketKey) {
-    setPreferredBuckets((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      persistPreferences(next, dailyMaxMinutesInput);
-      return next;
-    });
+  function handleChangeWindows(next: PreferredWindow[]) {
+    setPreferredWindows(next);
+    persistPreferences(next, dailyMaxMinutesInput);
   }
 
   function handleDailyMaxMinutesChange(value: string) {
     setDailyMaxMinutesInput(value);
-    persistPreferences(preferredBuckets, value);
+    persistPreferences(preferredWindows, value);
   }
 
   async function handleCreateAccount(event: React.FormEvent) {
@@ -281,8 +272,8 @@ export default function SettingsPage() {
               onChange={handleSaveDisplayName}
             />
             <PreferredWindowsField
-              selectedBuckets={preferredBuckets}
-              onToggleBucket={handleToggleBucket}
+              windows={preferredWindows}
+              onChange={handleChangeWindows}
               dailyMaxMinutes={dailyMaxMinutesInput}
               onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
             />

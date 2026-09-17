@@ -10,7 +10,13 @@ function formatTimeKst(iso: string): string {
   });
 }
 
-export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
+export function DayAgenda({
+  items,
+  onSelectBlock,
+}: {
+  items: UiScheduleBlock[];
+  onSelectBlock: (block: UiScheduleBlock) => void;
+}) {
   if (items.length === 0) {
     return <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>;
   }
@@ -20,15 +26,17 @@ export function DayAgenda({ items }: { items: UiScheduleBlock[] }) {
       {items.map((item) => {
         const style = TONE_CARD_STYLES[item.tone];
         return (
-          <div
+          <button
             key={item.id}
-            className={`flex items-center gap-4 rounded-xl ${style.bg} p-4`}
+            type="button"
+            onClick={() => onSelectBlock(item)}
+            className={`flex items-center gap-4 rounded-xl ${style.bg} p-4 text-left`}
           >
             <span className={`w-14 shrink-0 text-sm font-semibold ${style.time}`}>
               {formatTimeKst(item.startsAt)}
             </span>
             <span className="text-base text-slate-700 dark:text-slate-200">{item.title}</span>
-          </div>
+          </button>
         );
       })}
     </div>

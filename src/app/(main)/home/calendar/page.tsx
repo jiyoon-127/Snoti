@@ -161,7 +161,7 @@ export default function CalendarPage({
   const canGoNext = !semesterBounds || displayedKey < monthKey(semesterBounds.endYear, semesterBounds.endMonth);
 
   function handleSelectBlock(block: UiScheduleBlock) {
-    router.push(`/semester/schedule-preview/${block.id}`);
+    router.push(`/home/calendar/block/${block.id}`);
   }
 
   return (
@@ -213,7 +213,7 @@ export default function CalendarPage({
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-              <DayAgenda items={dayItems} />
+              <DayAgenda items={dayItems} onSelectBlock={handleSelectBlock} />
               {(() => {
                 const conflict = findConflict(dayItems);
                 if (!conflict || dismissedConflict) return null;

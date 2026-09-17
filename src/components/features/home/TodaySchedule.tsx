@@ -37,9 +37,10 @@ function SectionHeader({ onOpenCalendar }: { onOpenCalendar: () => void }) {
         type="button"
         onClick={onOpenCalendar}
         aria-label="캘린더 보기"
-        className="text-slate-400 dark:text-slate-500"
+        className="flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400"
       >
-        <CalendarIcon className="h-5 w-5" />
+        <CalendarIcon className="h-4 w-4" />
+        캘린더
       </button>
     </div>
   );

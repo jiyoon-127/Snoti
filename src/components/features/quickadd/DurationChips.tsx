@@ -1,11 +1,20 @@
 export type DurationValue = 1 | 2 | 3 | "custom";
 
-const OPTIONS: { value: DurationValue; label: string }[] = [
+export const DURATION_OPTIONS: { value: DurationValue; label: string }[] = [
   { value: 1, label: "1시간" },
   { value: 2, label: "2시간" },
   { value: 3, label: "3시간" },
   { value: "custom", label: "직접" },
 ];
+
+// ManualInputPanel(직접 입력 폼)와 이 파일의 follow-up 카드가 같은 분 단위 매핑을 쓴다.
+export const DURATION_MINUTES: Record<Exclude<DurationValue, "custom">, number> = {
+  1: 60,
+  2: 120,
+  3: 180,
+};
+
+const OPTIONS = DURATION_OPTIONS;
 
 export function DurationChips({
   value,

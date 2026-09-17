@@ -15,9 +15,8 @@ import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/schedule
 import { updatePreferences } from "@/lib/supabase/profile";
 import {
   PreferredWindowsField,
-  bucketsToPreferredWindows,
-  type PreferredBucketKey,
 } from "@/components/features/settings/PreferredWindowsField";
+import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { PlusIcon, XIcon } from "@/components/ui/icons";
 
 // `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
@@ -47,19 +46,10 @@ export default function SemesterSetupPage() {
   const [semesterStart, setSemesterStart] = useState("");
   const [semesterEnd, setSemesterEnd] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
-  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  function toggleBucket(key: PreferredBucketKey) {
-    setPreferredBuckets((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
 
   function patchCourse(id: string, patch: Partial<Course>) {
     setCourses((current) =>
@@ -114,7 +104,7 @@ export default function SemesterSetupPage() {
       // 4) 선호 학습 시간대 · 하루 최대 학습 시간 저장
       const parsedDailyMax = Number(dailyMaxMinutesInput);
       await updatePreferences(supabase, {
-        preferredWindows: bucketsToPreferredWindows(preferredBuckets),
+        preferredWindows,
         preferredDailyMaxMinutes:
           dailyMaxMinutesInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
@@ -159,8 +149,8 @@ export default function SemesterSetupPage() {
 
         <div className="mt-4">
           <PreferredWindowsField
-            selectedBuckets={preferredBuckets}
-            onToggleBucket={toggleBucket}
+            windows={preferredWindows}
+            onChange={setPreferredWindows}
             dailyMaxMinutes={dailyMaxMinutesInput}
             onDailyMaxMinutesChange={setDailyMaxMinutesInput}
           />
