@@ -23,8 +23,10 @@ import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import { regenerateClassBlocksForCourse } from "@/lib/supabase/scheduleBlocks";
 
 // `/semester/course/[courseId]` — 과목 상세: 학기 화면에서 과목 카드를 누르면 들어온다.
-// 여기서 고치는 값은 EditableField류 컴포넌트의 기본 동작(연필→체크)대로, 필드 하나 저장할 때마다
-// 바로 DB에 반영한다 — 강의계획서 검수 화면과 달리 이미 저장된 과목을 "가끔 고치는" 화면이라서다.
+// 목록형 필드(수업 시간·평가 비율·과제)는 전부 alwaysEditing으로 쓴다 — 예전엔 연필→체크를 눌러야
+// 저장되는 기본 동작 그대로 썼는데, "새 항목을 추가하고 체크를 안 눌러서 저장이 안 되는" 실제
+// 데이터 유실 사고가 있었다(과제 하나가 DB에 아예 안 들어가 있었음). alwaysEditing이면 입력할 때마다
+// 바로바로 저장되어서 이런 실수가 구조적으로 안 생긴다.
 const BACK_ROUTE = "/semester";
 const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
 const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
@@ -184,6 +186,7 @@ export default function CourseDetailPage({
               meetings={course.meetings}
               needsReview={false}
               onChange={handleMeetingsChange}
+              alwaysEditing
             />
             <ExamDateField
               label="중간고사"
@@ -214,9 +217,14 @@ export default function CourseDetailPage({
                 setCourse((current) => (current ? { ...current, weights: next } : current));
                 persistFields({ weights: next });
               }}
+              alwaysEditing
             />
 
-            <AssignmentsField assignments={course.assignments} onChange={handleAssignmentsChange} />
+            <AssignmentsField
+              assignments={course.assignments}
+              onChange={handleAssignmentsChange}
+              alwaysEditing
+            />
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
               {!confirmingDelete ? (

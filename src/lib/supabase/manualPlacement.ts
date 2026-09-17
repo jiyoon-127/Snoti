@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
-import type { QuickTaskDraft } from "@/lib/supabase/quickTasks";
+import { maybeCreateAssignmentForQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
 import { addMinutesToIso } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
@@ -39,6 +39,8 @@ export async function confirmQuickTaskManual(
   if (insertError) {
     throw new Error(insertError.message);
   }
+
+  await maybeCreateAssignmentForQuickTask(supabase, draft);
 
   const endsAt = addMinutesToIso(startsAt, draft.estimatedMinutes ?? 60);
   await saveScheduleBlocks(supabase, [

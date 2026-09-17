@@ -212,6 +212,7 @@ export default function SyllabusReviewPage() {
             onChange={(next) =>
               patchCourse({ meetings: next, meetingsNeedsReview: false })
             }
+            alwaysEditing
           />
           <ExamDateField
             key={`${course.id}-midterm`}
@@ -221,6 +222,7 @@ export default function SyllabusReviewPage() {
             substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
             onChangeExamDate={(next) => patchCourse({ midtermDateIso: next })}
             onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
           <ExamDateField
             key={`${course.id}-final`}
@@ -230,11 +232,13 @@ export default function SyllabusReviewPage() {
             substituteTitle={FINAL_SUBSTITUTE_TITLE}
             onChangeExamDate={(next) => patchCourse({ finalDateIso: next })}
             onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
           <AssignmentsField
             key={`${course.id}-assignments`}
             assignments={course.rawAssignments}
             onChange={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
           <GradeWeightsField
             key={`${course.id}-weights`}
@@ -243,6 +247,7 @@ export default function SyllabusReviewPage() {
             onChange={(next) =>
               patchCourse({ weights: next, weightsNeedsReview: false })
             }
+            alwaysEditing
           />
         </div>
 

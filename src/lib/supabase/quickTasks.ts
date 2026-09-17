@@ -8,6 +8,7 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 type TypedClient = SupabaseClient<Database>;
 type QuickTaskInsert = Database["public"]["Tables"]["quick_tasks"]["Insert"];
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
+type AssignmentInsert = Database["public"]["Tables"]["assignments"]["Insert"];
 
 export type QuickTaskDraft = {
   title: string;
@@ -33,6 +34,28 @@ function fallbackDueDate(): string {
 }
 
 export type QuickTaskPlacement = { placed: PlacedBlock[]; unplaced: boolean };
+
+// "과목 관련"으로 등록한 일정이면 assignments에도 같이 기록한다 — 안 그러면 실제 공부 시간은
+// 캘린더에 잡히는데, "다가오는 과제"나 과목 상세의 과제 목록에는 하나도 안 뜨는 반쪽짜리 상태가 된다.
+// 과목을 안 골랐거나(courseId 없음) "과목 관련"이 아니면(약속·동아리·기타) 아무것도 안 한다.
+// dueAt은 이 화면에서 시각까지는 안 받으므로 날짜만 옮기고 due_time은 비워둔다.
+export async function maybeCreateAssignmentForQuickTask(
+  supabase: TypedClient,
+  draft: QuickTaskDraft
+): Promise<void> {
+  if (draft.category !== "course" || !draft.courseId) return;
+
+  const insertPayload: AssignmentInsert = {
+    course_id: draft.courseId,
+    title: draft.title,
+    due_date: draft.dueAt ? draft.dueAt.slice(0, 10) : null,
+  };
+
+  const { error } = await supabase.from("assignments").insert(insertPayload);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
 
 // 아직 아무것도 저장하지 않은 상태에서 "빈 시간 어디에 들어갈지"만 미리 계산한다 (DB에 쓰지 않음).
 export async function previewQuickTaskPlacement(
@@ -107,6 +130,8 @@ export async function confirmQuickTask(
   if (insertError) {
     throw new Error(insertError.message);
   }
+
+  await maybeCreateAssignmentForQuickTask(supabase, draft);
 
   const placement = await previewQuickTaskPlacement(supabase, draft);
 
