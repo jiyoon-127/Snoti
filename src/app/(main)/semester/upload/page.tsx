@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadMethodCard } from "@/components/features/syllabus/UploadMethodCard";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
@@ -53,22 +53,73 @@ export default function SyllabusUploadPage() {
   const router = useRouter();
   const { setFiles: setContextFiles, setCourses } = useSyllabusUpload();
   const [files, setFiles] = useState<AttachedFile[]>([]);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   // 실제 화면 캡처 대신, 이미 저장된 캡처 이미지를 선택하는 방식으로 대체 (TODO: 필요 시 Screen Capture API 검토)
   const captureInputRef = useRef<HTMLInputElement>(null);
+  // 드래그가 자식 요소들 사이를 넘나들 때마다 dragenter/dragleave가 반복돼서, 카운터로 세어
+  // 0이 될 때만("페이지 밖으로 완전히 나갔을 때") 드롭 영역 강조를 꺼야 깜빡이지 않는다.
+  const dragDepthRef = useRef(0);
 
-  async function handleFilesPicked(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
+  async function addFiles(newFiles: File[]) {
+    if (newFiles.length === 0) return;
     const picked = await Promise.all(
-      Array.from(fileList).map(async (file) => ({
+      newFiles.map(async (file) => ({
         id: crypto.randomUUID(),
         file: file.type.startsWith("image/") ? await resizeImageFile(file) : file,
       }))
     );
     setFiles((current) => [...current, ...picked]);
   }
+
+  function handleFilesPicked(fileList: FileList | null) {
+    if (!fileList) return;
+    addFiles(Array.from(fileList));
+  }
+
+  function handleDragEnter(event: React.DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingOver(true);
+  }
+
+  function handleDragOver(event: React.DragEvent) {
+    // 브라우저 기본 동작은 "드롭 불가" 표시라, 여기서 막아야 실제로 드롭이 된다
+    event.preventDefault();
+  }
+
+  function handleDragLeave(event: React.DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingOver(false);
+  }
+
+  function handleDrop(event: React.DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingOver(false);
+    handleFilesPicked(event.dataTransfer.files);
+  }
+
+  // 강의계획서를 캡처해서 클립보드에 복사해온 경우(예: Ctrl+PrtScn) 바로 붙여넣을 수 있게.
+  useEffect(() => {
+    function handlePaste(event: ClipboardEvent) {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      const pastedFiles = Array.from(items)
+        .filter((item) => item.kind === "file")
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file !== null);
+      if (pastedFiles.length > 0) {
+        addFiles(pastedFiles);
+      }
+    }
+
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, []);
 
   function removeFile(id: string) {
     setFiles((current) => current.filter((file) => file.id !== id));
@@ -92,7 +143,17 @@ export default function SyllabusUploadPage() {
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">한 학기 흐름을 자동 정리</p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={
+          isDraggingOver
+            ? "flex-1 overflow-y-auto rounded-2xl border-2 border-dashed border-sky-400 bg-sky-50/50 dark:bg-sky-500/10 px-4 py-6"
+            : "flex-1 overflow-y-auto border-2 border-dashed border-transparent px-4 py-6"
+        }
+      >
         <div className="flex flex-col gap-3">
           <UploadMethodCard
             icon={<DocumentIcon className="h-5 w-5" />}
@@ -116,7 +177,7 @@ export default function SyllabusUploadPage() {
 
         <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
-          여러 파일 동시 업로드 가능
+          여러 파일 동시 업로드 · 드래그해서 놓기 · 복사한 이미지 붙여넣기(Ctrl+V) 가능
         </div>
         <p className="mt-2 px-1 text-xs text-slate-400 dark:text-slate-500">
           한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요

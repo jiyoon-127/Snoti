@@ -38,7 +38,7 @@ export function FatigueCheckinCard({
   }
 
   return (
-    <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
+    <div className="rounded-xl border border-sky-100 dark:border-sky-500/20 bg-sky-50 dark:bg-sky-500/10 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4 shrink-0" />
         오늘 컨디션 어때요?
