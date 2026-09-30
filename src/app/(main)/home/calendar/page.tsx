@@ -18,6 +18,7 @@ import {
   toTimeRangeLabel,
   toDateLabel,
   addDaysIso,
+  scheduleBlockDisplayTitle,
 } from "@/lib/scheduling/format";
 
 // `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
@@ -268,8 +269,8 @@ export default function CalendarPage({
                   if (!conflict || dismissedConflict) return null;
                   return (
                     <ConflictBanner
-                      newEventText={`${conflict.otherBlock.title} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
-                      conflictText={`${conflict.studyBlock.title} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
+                      newEventText={`${scheduleBlockDisplayTitle(conflict.otherBlock)} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
+                      conflictText={`${scheduleBlockDisplayTitle(conflict.studyBlock)} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
                       aiSuggestion="빈 시간에 다시 배치할 수 있어요"
                       onCancel={() => setDismissedConflict(true)}
                       onConfirm={() =>

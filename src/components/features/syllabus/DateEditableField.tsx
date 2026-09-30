@@ -107,7 +107,8 @@ export function DateEditableField({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               autoFocus
-              className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+              // 저장 전엔 흐릿하게 — 체크를 눌러야 진해지면서 "저장됐다"는 게 바로 보인다.
+              className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-400 dark:text-slate-500 outline-none"
             />
             <button
               type="button"

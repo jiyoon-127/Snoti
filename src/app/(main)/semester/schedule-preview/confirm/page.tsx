@@ -12,6 +12,7 @@ import {
   toDurationLabel,
   toTimeRangeLabel,
   todayDateOnly,
+  scheduleBlockDisplayTitle,
 } from "@/lib/scheduling/format";
 import { FlameIcon, SparkleIcon } from "@/components/ui/icons";
 
@@ -151,7 +152,7 @@ export default function SchedulePreviewConfirmPage({
                 </div>
                 <div className="flex-1">
                   <p className="text-base font-bold text-slate-900 dark:text-slate-50">
-                    {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
+                    {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
                   </p>
                   <p className="text-sm text-slate-400 dark:text-slate-500">
                     {toTimeRangeLabel(block.startsAt, block.endsAt)}

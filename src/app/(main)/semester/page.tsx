@@ -18,7 +18,18 @@ const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
 
-const CARD_COLORS = ["bg-rose-100 dark:bg-rose-500/15", "bg-amber-100 dark:bg-amber-500/15", "bg-emerald-100 dark:bg-emerald-500/15", "bg-violet-100 dark:bg-violet-500/15"];
+// 과목이 5개 넘어가면 4색으로는 겹쳐서 옆 카드랑 구분이 안 됐다 — 한 학기 보통 수강 과목 수를
+// 감안해 8색으로 늘렸다(그 이상이면 다시 겹치지만 흔치 않은 경우).
+const CARD_COLORS = [
+  "bg-rose-100 dark:bg-rose-500/15",
+  "bg-amber-100 dark:bg-amber-500/15",
+  "bg-emerald-100 dark:bg-emerald-500/15",
+  "bg-violet-100 dark:bg-violet-500/15",
+  "bg-sky-100 dark:bg-sky-500/15",
+  "bg-orange-100 dark:bg-orange-500/15",
+  "bg-teal-100 dark:bg-teal-500/15",
+  "bg-fuchsia-100 dark:bg-fuchsia-500/15",
+];
 
 // "YYYY-MM"을 정렬·비교하기 쉬운 정수로 바꾼다 (년*12+월).
 function monthKey(year: number, month: number): number {

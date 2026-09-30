@@ -7,6 +7,7 @@ import {
   toHourKst,
   toKstDateTimeIso,
   addMinutesToIso,
+  scheduleBlockDisplayTitle,
   type WeekDayInfo,
 } from "@/lib/scheduling/format";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
@@ -114,7 +115,7 @@ export function WeekSlotPicker({
                         <div
                           className={`h-7 w-full truncate rounded-md border-l-4 ${style.border} ${style.bg} ${style.text} px-2 py-1 text-left text-xs font-semibold`}
                         >
-                          {occupied.title}
+                          {scheduleBlockDisplayTitle(occupied)}
                         </div>
                       </div>
                     );

@@ -17,6 +17,8 @@ import {
   weekdayLabel,
   buildCurrentWeek,
   addMinutesToIso,
+  withCourseBracket,
+  scheduleBlockDisplayTitle,
 } from "@/lib/scheduling/format";
 import { formatMinutesKorean } from "@/lib/duration";
 
@@ -217,7 +219,7 @@ export default function CalendarRebalancePage({
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">직접 시간 고르기</h1>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              {original.title} · {formatMinutesKorean(remainingMinutes ?? 0)}
+              {scheduleBlockDisplayTitle(original)} · {formatMinutesKorean(remainingMinutes ?? 0)}
             </p>
           </div>
         </div>
@@ -286,7 +288,7 @@ export default function CalendarRebalancePage({
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">일정 재배치</h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {original?.title}
+            {original ? scheduleBlockDisplayTitle(original) : null}
           </p>
         </div>
       </div>
@@ -310,7 +312,7 @@ export default function CalendarRebalancePage({
                 </span>
                 <div>
                   <p className="text-base text-slate-400 dark:text-slate-500 line-through">
-                    {original.title} · {formatMinutesKorean(remainingMinutes ?? 0)}
+                    {scheduleBlockDisplayTitle(original)} · {formatMinutesKorean(remainingMinutes ?? 0)}
                   </p>
                   <p className="text-sm font-semibold text-rose-400">
                     다른 일정과 충돌
@@ -357,7 +359,7 @@ export default function CalendarRebalancePage({
                     </span>
                     <div>
                       <p className="text-base font-bold text-slate-900 dark:text-slate-50">
-                        {session.title}
+                        {withCourseBracket(original?.courseName, session.title)}
                         {placement.placed.length > 1 ? ` · ${index + 1}차` : ""}
                       </p>
                       <p className="text-sm text-slate-500 dark:text-slate-400">

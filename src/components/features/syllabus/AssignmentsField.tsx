@@ -4,7 +4,9 @@ import { useState } from "react";
 import { CheckIcon, PencilIcon, XIcon } from "@/components/ui/icons";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 
-export type AssignmentInput = { title: string; dueDate: string | null; dueTime: string | null };
+// id가 있으면 DB에 이미 있는 과제(수정 대상), 없으면 이 화면에서 새로 추가한 과제(삽입 대상)다.
+// replaceCourseAssignments가 이 값으로 "지우고 다시 넣기" 대신 진짜 수정/삽입/삭제를 구분한다.
+export type AssignmentInput = { id?: string; title: string; dueDate: string | null; dueTime: string | null };
 
 const TIME_STEP_SECONDS = 5 * 60; // <input type="time">의 분 단위를 5분 간격으로 제한한다.
 

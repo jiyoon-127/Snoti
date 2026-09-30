@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
-import { toDateLabel, toDurationLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
+import { toDateLabel, toDurationLabel, toTimeRangeLabel, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import { ChevronLeftIcon, SparkleIcon } from "@/components/ui/icons";
 
 // `/semester/schedule-preview/[blockId]` — AI 배치 이유 (ui_designs/07_reasoning.png)
@@ -93,7 +93,9 @@ export default function ScheduleReasoningPage({
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">{block.title}</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+            {scheduleBlockDisplayTitle(block)}
+          </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
           </p>
@@ -104,7 +106,7 @@ export default function ScheduleReasoningPage({
         <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
           <p className="text-xs font-bold text-sky-500 dark:text-sky-400">학습 블록</p>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
-            {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
+            {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>
         </div>

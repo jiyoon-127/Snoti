@@ -192,6 +192,7 @@ export async function loadCourseDetail(
       endTime: row.end_time.slice(0, 5),
     })),
     assignments: (assignmentRows ?? []).map((row) => ({
+      id: row.id,
       title: row.title,
       dueDate: row.due_date,
       dueTime: row.due_time?.slice(0, 5) ?? null,
@@ -256,29 +257,70 @@ export async function replaceCourseMeetings(
   }
 }
 
-// assignments에도 update 정책이 없어(insert/delete만) 통째로 지우고 다시 넣는 방식으로 바꾼다.
+// 예전엔 assignments에 update 정책이 없어서 통째로 지우고 다시 넣었는데, 그러면 남아있는 과제도
+// 매번 새 id로 다시 만들어져서 schedule_blocks.assignment_id 연결이 끊겼다(FK가 on delete set null
+// 이라 기존 캘린더 일정은 안 지워지고 그냥 연결만 끊김) — 그 상태에서 자동 배치가 다시 돌면 "이미
+// 배치된 과제"를 못 알아보고 똑같은 과제를 또 배치해서 캘린더에 같은 일정이 중복으로 쌓이는 실제
+// 버그가 있었다. 0015 마이그레이션으로 update 정책이 생긴 뒤로는, id가 있는 과제는 진짜 update로
+// 그대로 유지하고, id가 없는(새로 추가된) 과제만 insert, 화면에서 빠진 과제만 delete한다.
 export async function replaceCourseAssignments(
   supabase: TypedClient,
   courseId: string,
   assignments: AssignmentInput[]
 ): Promise<void> {
-  const { error: deleteError } = await supabase.from("assignments").delete().eq("course_id", courseId);
-  if (deleteError) {
-    throw new Error(deleteError.message);
+  const { data: existingRows, error: loadError } = await supabase
+    .from("assignments")
+    .select("id")
+    .eq("course_id", courseId);
+  if (loadError) {
+    throw new Error(loadError.message);
   }
 
-  if (assignments.length === 0) return;
+  const existingIds = new Set((existingRows ?? []).map((row) => row.id));
+  const incomingIds = new Set(assignments.filter((a) => a.id).map((a) => a.id as string));
 
-  const { error: insertError } = await supabase.from("assignments").insert(
-    assignments.map((assignment) => ({
-      course_id: courseId,
-      title: assignment.title,
-      due_date: assignment.dueDate,
-      due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
-    }))
-  );
-  if (insertError) {
-    throw new Error(insertError.message);
+  const idsToDelete = [...existingIds].filter((id) => !incomingIds.has(id));
+  const toUpdate = assignments.filter((a) => a.id && existingIds.has(a.id));
+  const toInsert = assignments.filter((a) => !a.id || !existingIds.has(a.id));
+
+  if (idsToDelete.length > 0) {
+    const { error: deleteError } = await supabase.from("assignments").delete().in("id", idsToDelete);
+    if (deleteError) {
+      throw new Error(deleteError.message);
+    }
+  }
+
+  if (toUpdate.length > 0) {
+    const results = await Promise.all(
+      toUpdate.map((assignment) =>
+        supabase
+          .from("assignments")
+          .update({
+            title: assignment.title,
+            due_date: assignment.dueDate,
+            due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
+          })
+          .eq("id", assignment.id as string)
+      )
+    );
+    const firstError = results.find((result) => result.error)?.error;
+    if (firstError) {
+      throw new Error(firstError.message);
+    }
+  }
+
+  if (toInsert.length > 0) {
+    const { error: insertError } = await supabase.from("assignments").insert(
+      toInsert.map((assignment) => ({
+        course_id: courseId,
+        title: assignment.title,
+        due_date: assignment.dueDate,
+        due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
+      }))
+    );
+    if (insertError) {
+      throw new Error(insertError.message);
+    }
   }
 }
 
@@ -365,4 +407,28 @@ export async function createAssignmentForScheduleBlock(
   }
 
   return { id: assignment.id, title: input.title, dueDate: input.dueDate, dueTime };
+}
+
+// 캘린더 일정 상세에서 이미 연결된 과제를 "다른 과목 걸로 잘못 골랐다" 싶을 때 과목을 다시 고를 수
+// 있게 한다 — assignments.course_id(진짜 FK)와 schedule_blocks.course_id를 둘 다 새 과목으로
+// 옮긴다. 제목의 [과목명] 접두어는 호출한 쪽에서 새로 붙여서 따로 저장한다.
+export async function moveAssignmentToCourse(
+  supabase: TypedClient,
+  input: { assignmentId: string; blockId: string; courseId: string }
+): Promise<void> {
+  const { error: assignmentError } = await supabase
+    .from("assignments")
+    .update({ course_id: input.courseId })
+    .eq("id", input.assignmentId);
+  if (assignmentError) {
+    throw new Error(assignmentError.message);
+  }
+
+  const { error: blockError } = await supabase
+    .from("schedule_blocks")
+    .update({ course_id: input.courseId })
+    .eq("id", input.blockId);
+  if (blockError) {
+    throw new Error(blockError.message);
+  }
 }

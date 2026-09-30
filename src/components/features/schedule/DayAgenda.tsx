@@ -1,5 +1,6 @@
 import { TONE_CARD_STYLES, TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 
 const DOT_COLORS: Record<UiScheduleBlock["tone"], string> = {
   class: "bg-amber-400",
@@ -59,7 +60,7 @@ export function DayAgenda({
 
             <span className={`mb-3 flex-1 rounded-xl ${style.bg} p-4`}>
               <span className="block text-base font-bold text-slate-900 dark:text-slate-50">
-                {item.title}
+                {scheduleBlockDisplayTitle(item)}
               </span>
               <span className="block text-sm text-slate-500 dark:text-slate-400">
                 {TONE_SUBTITLES[item.tone]} · {formatTimeKst(item.endsAt)}까지

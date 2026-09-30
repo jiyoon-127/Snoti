@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { CalendarIcon, SparkleIcon } from "@/components/ui/icons";
-import { toMinutes } from "@/lib/scheduling/format";
+import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import type { TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 
@@ -46,7 +46,7 @@ function focusHref(item: UiScheduleBlock): string {
   const minutes = toMinutes(item.startsAt, item.endsAt);
   const params = new URLSearchParams({
     blockId: item.id,
-    title: item.title,
+    title: withCourseBracket(item.courseName, item.title),
     minutes: String(minutes),
   });
   return `/focus?${params.toString()}`;
@@ -74,7 +74,7 @@ function buildTimeline(
     sortKey: item.startsAt,
     timeLabel: formatTimeKst(item.startsAt),
     endTimeLabel: formatTimeKst(item.endsAt),
-    title: item.title,
+    title: scheduleBlockDisplayTitle(item),
     categoryLabel: CATEGORY_LABELS[item.tone],
     isAiRecommended: item.tone === "study" && item.isAiPlaced,
     isDeadline: false,
@@ -90,7 +90,7 @@ function buildTimeline(
       sortKey: minutesToTimeLabel(startMinutes),
       timeLabel: minutesToTimeLabel(startMinutes),
       endTimeLabel: deadline.dueTime,
-      title: `과제 마감 — ${deadline.title}`,
+      title: `과제 마감 — ${withCourseBracket(deadline.courseName, deadline.title)}`,
       categoryLabel: "과제",
       isAiRecommended: false,
       isDeadline: true,

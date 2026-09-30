@@ -77,6 +77,27 @@ export function toTimeRangeLabel(startsAt: string, endsAt: string): string {
   return `${toTimeLabel(startsAt)} — ${toTimeLabel(endsAt)}`;
 }
 
+// 캘린더에서 어떤 과목의 공부 시간인지 한눈에 보이도록 제목 앞에 [과목명]을 붙인다. DB에 저장할 때
+// 미리 붙여두지 않고 "표시할 때마다" 계산한다 — 과목명을 바꾸거나 다른 과목으로 옮기면 courses 테이블
+// 값이 바로 최신이라, 저장된 제목 문자열을 일일이 찾아 고쳐줄 필요 없이 항상 맞게 보인다.
+export function withCourseBracket(courseName: string | null | undefined, title: string): string {
+  return courseName ? `[${courseName}] ${title}` : title;
+}
+
+// class 블록(수업 시간)은 제목이 과목명 그 자체이고, study 블록(공부 시간)은 "[과목명] 과제명"이다.
+// 둘 다 저장된 title 문자열을 그대로 믿지 않고 courseName(그때그때 조인되는 값)을 우선해서 만든다 —
+// 그래야 과목명을 나중에 바꾸거나 다른 과목으로 옮겨도, 저장된 문자열을 찾아 고쳐줄 필요 없이
+// 캘린더 어디서든 항상 최신 과목명으로 보인다.
+export function scheduleBlockDisplayTitle(block: {
+  tone: string;
+  title: string;
+  courseName?: string | null;
+}): string {
+  if (block.tone === "class") return block.courseName ?? block.title;
+  if (block.tone === "study") return withCourseBracket(block.courseName, block.title);
+  return block.title;
+}
+
 export function toMinutes(startsAt: string, endsAt: string): number {
   return Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / (60 * 1000));
 }

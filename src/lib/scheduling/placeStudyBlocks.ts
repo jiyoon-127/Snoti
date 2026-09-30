@@ -13,7 +13,6 @@
 export type PlacementTask = {
   id: string; // assignments 테이블의 실제 id — schedule_blocks.assignment_id로 그대로 저장된다
   courseId: string;
-  courseName: string;
   title: string;
   dueDate: string; // ISO 날짜 (YYYY-MM-DD)
   gradeWeight: number; // 0~100, 이 과제가 속한 과목의 평가 비율

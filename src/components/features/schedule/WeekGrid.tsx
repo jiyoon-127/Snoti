@@ -1,6 +1,6 @@
 import { TONE_GRID_STYLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
-import { toDateOnly, toHourKst, type WeekDayInfo } from "@/lib/scheduling/format";
+import { toDateOnly, toHourKst, scheduleBlockDisplayTitle, type WeekDayInfo } from "@/lib/scheduling/format";
 
 // 대표 시간대 9~21시를 매시간 단위로 보여준다 (그 주에 실제 존재하는 시간대만 계산하는 대신,
 // 디자인이 깨지지 않는 선에서 단순하게 넓은 고정 범위를 쓰기로 함)
@@ -31,7 +31,7 @@ function GridCell({
   // 어떤 일정이든 탭하면 상세(시간 바꾸기/삭제) 화면으로 갈 수 있다.
   return (
     <button type="button" onClick={() => onSelect(block)} className={classes}>
-      {block.title}
+      {scheduleBlockDisplayTitle(block)}
     </button>
   );
 }

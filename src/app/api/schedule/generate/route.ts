@@ -99,7 +99,6 @@ export async function POST() {
         tasks.push({
           id: assignment.id,
           courseId: course.id,
-          courseName: course.name,
           title: assignment.title,
           dueDate: assignment.due_date,
           gradeWeight: course.grade_weight_assignment,

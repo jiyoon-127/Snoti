@@ -35,6 +35,10 @@
   --color-rose-500: oklch(58% 0.16 16.439);
   --color-amber-500: oklch(70% 0.13 70.08);
   --color-violet-500: oklch(55% 0.17 292.717);
+  /* 과목 카드 색상 팔레트를 8색으로 늘리며 추가된 색들 — 같은 방식(color-mix로 어둡게)으로 맞춤 */
+  --color-orange-500: color-mix(in oklch, #f97316 65%, black);
+  --color-teal-500: color-mix(in oklch, #14b8a6 65%, black);
+  --color-fuchsia-500: color-mix(in oklch, #d946ef 65%, black);
 }
 
 body {

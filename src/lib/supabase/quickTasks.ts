@@ -98,7 +98,6 @@ export async function previewQuickTaskPlacement(
       {
         id: options?.assignmentId ?? "quick-task-preview",
         courseId: draft.courseId ?? "",
-        courseName: draft.title,
         title: draft.title,
         dueDate,
         gradeWeight: DEFAULT_GRADE_WEIGHT,

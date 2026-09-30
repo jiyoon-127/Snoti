@@ -23,6 +23,7 @@ import {
   loadAssignmentById,
   updateAssignmentById,
   createAssignmentForScheduleBlock,
+  moveAssignmentToCourse,
   loadCourseSummaries,
   type SavedCourseSummary,
 } from "@/lib/supabase/courses";
@@ -34,6 +35,7 @@ import {
   weekdayLabel,
   buildCurrentWeek,
   addMinutesToIso,
+  scheduleBlockDisplayTitle,
 } from "@/lib/scheduling/format";
 
 // 통째로 하나였던 시간을 count개로 나눌 때 각 세션 길이(분) — 5분 단위로 반올림하고,
@@ -156,6 +158,8 @@ export default function ScheduleBlockDetailPage({
     try {
       const supabase = createClient();
       await updateAssignmentById(supabase, block.assignmentId, next);
+      // schedule_blocks.title엔 [과목명]을 안 붙이고 순수 제목만 저장한다 — 캘린더에 보여줄 때
+      // courseName과 합쳐서 즉석으로 만드니, 여기선 과제 제목이 바뀐 것만 그대로 반영하면 된다.
       if (next.title !== block.title) {
         await updateScheduleBlockTitle(supabase, block.id, next.title);
         setBlock((current) => (current ? { ...current, title: next.title } : current));
@@ -165,10 +169,10 @@ export default function ScheduleBlockDetailPage({
     }
   }
 
-  // 연결된 과제가 없는 study 일정이면, 과목을 골라 지금이라도 등록할 수 있게 과목 목록을 불러온다.
-  // 이미 course_id가 있는 일정이면 과목을 새로 고를 필요가 없으니 목록을 안 불러온다.
+  // study 일정이면 과목 목록을 불러온다 — 연결된 과제가 없으면 지금이라도 등록할 때, 이미 연결돼
+  // 있으면 "잘못 고른 과목을 다시 고를 때" 드롭다운을 채우는 데 둘 다 같은 목록을 쓴다.
   useEffect(() => {
-    if (!block || block.tone !== "study" || block.assignmentId || block.courseId) return;
+    if (!block || block.tone !== "study") return;
     let cancelled = false;
 
     (async () => {
@@ -201,12 +205,43 @@ export default function ScheduleBlockDetailPage({
         title: block.title,
         dueDate: toDateOnly(block.startsAt),
       });
-      setBlock((current) => (current ? { ...current, courseId, assignmentId: created.id } : current));
+      const courseName =
+        block.courseName ?? (linkCourses ?? []).find((entry) => entry.id === courseId)?.name ?? null;
+      setBlock((current) =>
+        current
+          ? { ...current, courseId, assignmentId: created.id, courseName: courseName ?? current.courseName }
+          : current
+      );
       setLinkedAssignment({ title: created.title, dueDate: created.dueDate, dueTime: created.dueTime });
     } catch (error) {
       setAssignmentError(error instanceof Error ? error.message : "과제로 등록하지 못했어요.");
     } finally {
       setIsLinkingAssignment(false);
+    }
+  }
+
+  // 이미 과제가 연결된 일정이라도 "잘못된 과목을 골랐다" 싶으면 과목을 다시 고를 수 있게 한다 —
+  // assignments.course_id(실제 FK)와 schedule_blocks.course_id를 새 과목으로 옮긴다. 캘린더 제목의
+  // [과목명]은 courseName에서 즉석으로 계산되니 따로 안 고쳐도 다음에 볼 때 바로 새 과목으로 보인다.
+  async function handleCourseReassign(newCourseId: string) {
+    if (!block || !block.assignmentId || !newCourseId || newCourseId === block.courseId) return;
+
+    setAssignmentError(null);
+    try {
+      const supabase = createClient();
+      await moveAssignmentToCourse(supabase, {
+        assignmentId: block.assignmentId,
+        blockId: block.id,
+        courseId: newCourseId,
+      });
+      const newCourseName = (linkCourses ?? []).find((entry) => entry.id === newCourseId)?.name ?? null;
+      setBlock((current) =>
+        current
+          ? { ...current, courseId: newCourseId, courseName: newCourseName ?? current.courseName }
+          : current
+      );
+    } catch (error) {
+      setAssignmentError(error instanceof Error ? error.message : "과목을 바꾸지 못했어요.");
     }
   }
 
@@ -365,7 +400,9 @@ export default function ScheduleBlockDetailPage({
           </button>
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">시간 바꾸기</h1>
-            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{block.title}</p>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              {scheduleBlockDisplayTitle(block)}
+            </p>
           </div>
         </div>
 
@@ -434,7 +471,7 @@ export default function ScheduleBlockDetailPage({
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">나눠서 하기</h1>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              {block.title} · 총 {total}분
+              {scheduleBlockDisplayTitle(block)} · 총 {total}분
             </p>
           </div>
         </div>
@@ -508,7 +545,8 @@ export default function ScheduleBlockDetailPage({
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">나눠서 하기</h1>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              {block.title} · {Math.min(currentIndex + 1, splitCount)}/{splitCount}번째{" "}
+              {scheduleBlockDisplayTitle(block)} ·{" "}
+              {Math.min(currentIndex + 1, splitCount)}/{splitCount}번째{" "}
               {!isDone && `· ${currentDuration}분`}
             </p>
           </div>
@@ -592,7 +630,9 @@ export default function ScheduleBlockDetailPage({
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">{block?.title ?? "일정 상세"}</h1>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+          {block ? scheduleBlockDisplayTitle(block) : "일정 상세"}
+        </h1>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
@@ -606,7 +646,9 @@ export default function ScheduleBlockDetailPage({
           <div className="flex flex-col gap-4">
             <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
               <p className="text-xs font-bold text-sky-500 dark:text-sky-400">{TONE_SUBTITLES[block.tone]}</p>
-              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{block.title}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                {scheduleBlockDisplayTitle(block)}
+              </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
               </p>
@@ -682,11 +724,26 @@ export default function ScheduleBlockDetailPage({
             {block.tone === "study" && linkedAssignment && (
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">연결된 과제</p>
+                {linkCourses && linkCourses.length > 0 && (
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <span className="text-sm text-slate-400 dark:text-slate-500">과목</span>
+                    <select
+                      value={block.courseId ?? ""}
+                      onChange={(event) => handleCourseReassign(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                    >
+                      {linkCourses.map((course) => (
+                        <option key={course.id} value={course.id}>
+                          {course.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <EditableField
                   label="과제 이름"
                   value={linkedAssignment.title}
                   onChange={(next) => handleAssignmentChange({ ...linkedAssignment, title: next })}
-                  alwaysEditing
                 />
                 <DateEditableField
                   label="마감일"
@@ -698,7 +755,6 @@ export default function ScheduleBlockDetailPage({
                       dueTime: next ? linkedAssignment.dueTime : null,
                     })
                   }
-                  alwaysEditing
                 />
                 {linkedAssignment.dueDate && (
                   <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">

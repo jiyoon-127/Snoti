@@ -92,6 +92,14 @@ export default function CourseDetailPage({
     }
   }
 
+  // 캘린더에 보이는 수업/공부 일정 제목은 courses.name을 그때그때 조인해서 즉석으로 만들기 때문에
+  // (scheduleBlockDisplayTitle), 여기서 과목명만 바꾸면 캘린더에도 자동으로 새 이름이 반영된다 —
+  // schedule_blocks를 따로 찾아 고쳐줄 필요가 없다.
+  async function handleNameChange(next: string) {
+    setCourse((current) => (current ? { ...current, name: next } : current));
+    persistFields({ name: next });
+  }
+
   function handleMeetingsChange(next: ClassMeeting[]) {
     setCourse((current) => (current ? { ...current, meetings: next } : current));
     meetingsSaveQueue.current = meetingsSaveQueue.current.then(async () => {
@@ -183,10 +191,7 @@ export default function CourseDetailPage({
             <EditableField
               label="과목명"
               value={course.name}
-              onChange={(next) => {
-                setCourse((current) => (current ? { ...current, name: next } : current));
-                persistFields({ name: next });
-              }}
+              onChange={handleNameChange}
             />
             <ClassMeetingsField
               meetings={course.meetings}
