@@ -250,7 +250,7 @@ export default function CourseDetailPage({
               ) : (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm text-rose-600 dark:text-rose-400">
-                    정말 삭제할까요? 이 과목의 과제·수업 시간 정보가 함께 삭제돼요.
+                    정말 삭제할까요? 이 과목의 과제·수업 시간 정보와, 캘린더에 이미 배치된 이 과목 관련 일정도 함께 삭제돼요.
                   </p>
                   <div className="flex items-center gap-2">
                     <button

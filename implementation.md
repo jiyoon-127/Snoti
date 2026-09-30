@@ -302,7 +302,7 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 ### 6.1 과목 상세 화면 — 조회/수정/삭제
 
-`/semester` 과목 카드를 누르면 `/semester/course/[courseId]`로 들어간다. 과목명·수업시간·중간/기말고사·평가비율·과제를 각각 그 자리에서 고칠 수 있고(필드 하나 저장할 때마다 바로 DB에 반영), 하단의 "과목 삭제"는 실수 방지를 위해 한 번 더 확인을 거친다. 삭제하면 `assignments`/`course_meetings`는 FK cascade로 같이 지워지고, 이미 배치된 `schedule_blocks`는 `course_id`만 null로 비워진 채 남는다(캘린더 기록 자체를 지우지는 않음).
+`/semester` 과목 카드를 누르면 `/semester/course/[courseId]`로 들어간다. 과목명·수업시간·중간/기말고사·평가비율·과제를 각각 그 자리에서 고칠 수 있고(필드 하나 저장할 때마다 바로 DB에 반영), 하단의 "과목 삭제"는 실수 방지를 위해 한 번 더 확인을 거친다. 삭제하면 `assignments`/`course_meetings`는 FK cascade로 같이 지워지고, `deleteCourse`가 그 과목의 `schedule_blocks`(수업·공부 일정)도 먼저 명시적으로 지운 다음 과목을 지운다 — 처음엔 `schedule_blocks.course_id`가 `on delete set null`이라 일정 자체는 캘린더에 그대로 남기고 연결만 끊었는데, 과목이 없어졌는데 그 과목 이름이 붙은 일정만 캘린더에 계속 남아있으면 혼란스럽다는 피드백을 받고 일정까지 같이 지우도록 바꿨다.
 
 `course_meetings`에는 여전히 update 정책이 없어(insert/delete만) 수정을 "전체 삭제 후 다시 삽입" 방식으로 처리한다(`replaceCourseMeetings`). `assignments`는 이후 update 정책이 추가돼(`0015_assignment_update_policy.sql`), `replaceCourseAssignments`도 전체 삭제 대신 기존 행은 id로 찾아 update, 새로 추가된 행만 insert, 화면에서 지운 행만 delete하는 방식으로 다시 짰다 — 이유는 6.5절 참고.
 

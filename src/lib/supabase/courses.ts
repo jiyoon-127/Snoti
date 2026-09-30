@@ -327,6 +327,17 @@ export async function replaceCourseAssignments(
 // 과목을 삭제한다 — assignments/course_meetings는 DB에서 cascade로 같이 삭제되고,
 // 이미 배치된 schedule_blocks는 (on delete set null이라) course_id만 비워진 채 남는다.
 export async function deleteCourse(supabase: TypedClient, courseId: string): Promise<void> {
+  // schedule_blocks.course_id는 on delete set null이라, 과목만 지우면 관련 일정(수업/공부 시간)은
+  // 캘린더에 course_id만 빈 채로 계속 남는다 — 과목 자체가 없어졌는데 그 과목 관련 일정만 캘린더에
+  // 남아있으면 혼란스러우니, 과목을 지우기 전에 그 과목의 일정부터 먼저 지운다.
+  const { error: blocksError } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("course_id", courseId);
+  if (blocksError) {
+    throw new Error(blocksError.message);
+  }
+
   const { error } = await supabase.from("courses").delete().eq("id", courseId);
   if (error) {
     throw new Error(error.message);
