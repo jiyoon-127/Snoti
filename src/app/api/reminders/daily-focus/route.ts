@@ -56,6 +56,8 @@ function earliestStartMinutesForWeekday(windows: PreferredWindow[], weekday: num
   return Math.min(...applicable.map((window) => timeToMinutes(window.startTime)));
 }
 
+// Vercel Cron은 항상 GET으로 호출한다(auto-sync/route.ts와 같은 패턴) — POST는 그대로 두고
+// GET에서 같은 로직을 타도록 별칭을 추가한다.
 export async function POST(request: Request) {
   if (CRON_SECRET) {
     const authHeader = request.headers.get("authorization");
@@ -118,3 +120,5 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ remindersSent, checkedUsers: profiles?.length ?? 0 });
 }
+
+export const GET = POST;

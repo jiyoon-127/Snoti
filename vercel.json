@@ -3,6 +3,10 @@
     {
       "path": "/api/calendar/auto-sync",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/reminders/daily-focus",
+      "schedule": "0 12 * * *"
     }
   ]
 }
