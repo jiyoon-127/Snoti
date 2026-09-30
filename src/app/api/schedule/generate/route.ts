@@ -15,6 +15,13 @@ const DAILY_MAX_MINUTES = 180;
 // 완료 기록 기반 보정 계수(명세서 #12)는 데이터가 이 정도는 쌓여야 신뢰할 만하다고 보고 적용한다.
 const MIN_SAMPLE_SIZE_FOR_CORRECTION = 5;
 
+// 하루 학습량 상한 안전장치: 사용자가 설정에서 하루 최대 학습 시간을 3시간(DAILY_MAX_MINUTES)보다
+// 길게 잡아도, 처음엔 하루 3시간을 넘게 배치하지 않는다 — 첫 배치부터 너무 빡빡하면 그대로 안 하게
+// 되기 쉽다. 최근 완료율이 좋으면("잘 하고 있으면") 그제서야 사용자가 원래 설정한 값까지 풀어준다.
+const RECENT_COMPLETION_WINDOW_DAYS = 14;
+const GOOD_TRACK_RECORD_MIN_SAMPLES = 5;
+const GOOD_TRACK_RECORD_COMPLETION_RATE = 0.7;
+
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 
 export async function POST() {
@@ -63,23 +70,51 @@ export async function POST() {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
     }
 
-    const [profile, recentAvgFatigue, schedulingStats, courseDifficulty] = await Promise.all([
-      loadProfile(supabase),
-      loadRecentAvgFatigue(supabase),
-      supabase
-        .from("user_scheduling_stats")
-        .select("duration_correction_factor, sample_size")
-        .eq("user_id", user.id)
-        .maybeSingle()
-        .then(({ data }) => data),
-      loadCourseDifficulty(supabase),
-    ]);
+    const recentSince = new Date(Date.now() - RECENT_COMPLETION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+    const [profile, recentAvgFatigue, schedulingStats, courseDifficulty, recentResolvedBlocks] =
+      await Promise.all([
+        loadProfile(supabase),
+        loadRecentAvgFatigue(supabase),
+        supabase
+          .from("user_scheduling_stats")
+          .select("duration_correction_factor, sample_size")
+          .eq("user_id", user.id)
+          .maybeSingle()
+          .then(({ data }) => data),
+        loadCourseDifficulty(supabase),
+        supabase
+          .from("schedule_blocks")
+          .select("status")
+          .eq("user_id", user.id)
+          .eq("tone", "study")
+          .in("status", ["completed", "incomplete"])
+          .gte("starts_at", recentSince)
+          .then(({ data }) => data ?? []),
+      ]);
 
     // 완료 기록이 충분히(5건 이상) 쌓인 사용자만 보정 계수를 반영하고, 그 전까지는 기존 로직 그대로 동작한다.
     const durationCorrectionFactor =
       schedulingStats && schedulingStats.sample_size >= MIN_SAMPLE_SIZE_FOR_CORRECTION
         ? Number(schedulingStats.duration_correction_factor)
         : 1;
+
+    // 최근 2주간 완료/미완료가 갈린 학습 일정이 5건 이상이고, 그중 70% 이상을 완료했으면
+    // "잘 하고 있다"고 보고 사용자가 설정한 하루 최대 학습 시간을 그대로 쓴다. 아니면(신규
+    // 사용자 포함) 안전하게 하루 3시간(DAILY_MAX_MINUTES)까지만 배치한다.
+    const recentCompletionRate =
+      recentResolvedBlocks.length > 0
+        ? recentResolvedBlocks.filter((block) => block.status === "completed").length /
+          recentResolvedBlocks.length
+        : 0;
+    const hasGoodTrackRecord =
+      recentResolvedBlocks.length >= GOOD_TRACK_RECORD_MIN_SAMPLES &&
+      recentCompletionRate >= GOOD_TRACK_RECORD_COMPLETION_RATE;
+
+    const requestedDailyMaxMinutes = profile?.preferredDailyMaxMinutes ?? DAILY_MAX_MINUTES;
+    const effectiveDailyMaxMinutes = hasGoodTrackRecord
+      ? requestedDailyMaxMinutes
+      : Math.min(requestedDailyMaxMinutes, DAILY_MAX_MINUTES);
 
     // 이 화면(배치 결과)에 다시 들어올 때마다 이 API가 재호출될 수 있어서,
     // 이미 study 블록이 배치된 과제는 또 배치하지 않도록 건너뛴다 (중복 생성 방지).
@@ -116,7 +151,7 @@ export async function POST() {
         endsAt: block.ends_at,
       })),
       tasks,
-      dailyMaxMinutes: profile?.preferredDailyMaxMinutes ?? DAILY_MAX_MINUTES,
+      dailyMaxMinutes: effectiveDailyMaxMinutes,
       preferredWindows: profile?.preferredWindows,
       recentAvgFatigue,
     });

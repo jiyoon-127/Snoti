@@ -77,7 +77,10 @@ const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
 const FATIGUE_THRESHOLD = 4; // 이 값 이상이면 "많이 지쳤다"고 본다
 const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상한을 20% 낮춘다
-const BUFFER_MINUTES = 10; // 앞뒤 일정(수업/다른 학습 세션)과 최소 이만큼은 띄운다
+// 앞뒤 일정(수업/다른 학습 세션)과 최소 이만큼은 띄운다. 예전엔 10분이라 세션끼리 거의 붙어서
+// 배치돼 하루가 빡빡해 보였다("사용자 피드백: 과제1 15~16시면 16~17시는 그냥 비워두고 과제2는
+// 17~18시로") — 세션 사이에 눈에 띄는 빈 시간이 실제로 남도록 60분으로 늘렸다.
+const BUFFER_MINUTES = 60;
 const BUFFER_MS = BUFFER_MINUTES * 60 * 1000;
 
 // DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(우리가 저장할 때 쓴 +09:00 표시가 남아있지 않음),
