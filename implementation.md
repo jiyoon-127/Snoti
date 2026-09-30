@@ -80,8 +80,12 @@ profiles ──1:N── courses ──1:N── assignments
 | `src/lib/scheduling/streakMilestones.ts` | 스트릭 3/7/14/30/60/100일 달성 시 축하 메시지 결정 (순수 함수) |
 | `src/lib/supabase/courseDifficulty.ts` | 과목별 체감 난이도(`perceived_difficulty`) 평균 계산 → 배치 시 예상 시간 보정 (표본 3건 미만은 미적용) |
 | `src/components/features/syllabus/ExamDateField.tsx` | 시험 날짜 입력 — "없음" 선택, "시험 대신 과제로 대체" 체크박스(날짜를 과제 마감일로 바로 전환) |
-| `src/components/features/syllabus/AssignmentsField.tsx` | 과제 이름+마감일(선택)을 여러 개 추가/삭제하는 입력 — 강의계획서 검수/직접 입력/과목 상세 3곳에서 공용 |
+| `src/components/features/syllabus/AssignmentsField.tsx` | 과제 이름+마감일(선택)을 여러 개 추가/삭제하는 입력 — 강의계획서 검수/직접 입력/과목 상세 3곳에서 공용. `AssignmentInput`이 선택적 `id`를 들고 다녀서, 과목 상세에서 저장할 때 기존 행인지 새 행인지 구분할 수 있다(6.5절) |
 | `src/app/(main)/semester/course/[courseId]/page.tsx` | 과목 상세 — 이름·수업시간·시험·평가비율·과제를 확인/수정하고 과목을 삭제할 수 있다 |
+| `src/app/(main)/home/calendar/block/[blockId]/page.tsx` | 캘린더 일정 상세 — 시간 변경/나눠서 하기/삭제뿐 아니라, 연결된 과제가 있으면 과제 이름·마감일·마감 시각을 그 자리에서 바로 고치고, 과목도 다시 고를 수 있다(6.6절) |
+| `src/components/features/syllabus/EditableField.tsx`, `DateEditableField.tsx` | 연필→체크 인라인 편집 필드 — 편집 중에는 글자를 흐리게, 체크로 저장하면 진하게 바꿔서 "체크를 안 눌러 저장이 안 되는" 실수를 시각적으로 막는다(7.4절) |
+| `src/lib/image/resizeImage.ts` | 업로드된 사진을 AI에 보내기 전 브라우저에서 리사이즈(긴 변 1600px, JPEG) — 강의계획서 업로드·퀵애드 사진 인식 양쪽에서 공용(6.8절) |
+| `src/lib/scheduling/format.ts` | 날짜/시간 포맷 헬퍼 + `scheduleBlockDisplayTitle`/`withCourseBracket` — 일정 제목에 `[과목명]`을 저장 시점이 아니라 보여줄 때마다 계산해서 붙인다(6.7절) |
 | `src/lib/supabase/*.ts` | 테이블별 조회/저장 함수 (courses, scheduleBlocks, quickTasks, checkins, profile, friends, report, rebalance …) |
 | `src/app/api/schedule/generate/route.ts` | 스케줄링 엔진 호출 API — 최초 배치 |
 | `src/app/api/checkins/route.ts` | 컨디션 체크인 저장 |
@@ -258,7 +262,7 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 `/semester` 과목 카드를 누르면 `/semester/course/[courseId]`로 들어간다. 과목명·수업시간·중간/기말고사·평가비율·과제를 각각 그 자리에서 고칠 수 있고(필드 하나 저장할 때마다 바로 DB에 반영), 하단의 "과목 삭제"는 실수 방지를 위해 한 번 더 확인을 거친다. 삭제하면 `assignments`/`course_meetings`는 FK cascade로 같이 지워지고, 이미 배치된 `schedule_blocks`는 `course_id`만 null로 비워진 채 남는다(캘린더 기록 자체를 지우지는 않음).
 
-`course_meetings`/`assignments` 테이블에는 update 정책이 없고 insert/delete만 있어서, 수정은 "전체 삭제 후 다시 삽입" 방식으로 처리한다(`replaceCourseMeetings`, `replaceCourseAssignments`).
+`course_meetings`에는 여전히 update 정책이 없어(insert/delete만) 수정을 "전체 삭제 후 다시 삽입" 방식으로 처리한다(`replaceCourseMeetings`). `assignments`는 이후 update 정책이 추가돼(`0015_assignment_update_policy.sql`), `replaceCourseAssignments`도 전체 삭제 대신 기존 행은 id로 찾아 update, 새로 추가된 행만 insert, 화면에서 지운 행만 delete하는 방식으로 다시 짰다 — 이유는 6.5절 참고.
 
 **버그였던 것 — 수업 시간을 나중에 추가해도 캘린더에 안 뜨는 문제**: `generateClassBlocks`(실제 `schedule_blocks` 생성)는 `saveCourses`(최초 저장) 시점에만 호출됐다. 과목 상세에서 수업 시간을 나중에 추가/수정하면 `course_meetings`만 바뀌고 실제 캘린더 일정은 그대로였다. `regenerateClassBlocksForCourse`(그 과목의 기존 `class` 톤 블록을 지우고 지금 수업 시간 기준으로 학기 전체를 다시 생성)를 만들어 `ClassMeetingsField`의 onChange에 연결해 해결했다.
 
@@ -276,6 +280,38 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 `placeStudyBlocks`의 탐색 범위가 "오늘부터 마감 전날까지"였는데, 마감일이 오늘·내일이면 "마감 전날"이 탐색 시작일보다 앞서게 돼서 범위가 통째로 비어버렸다. 빈 시간이 실제로 있어도 항상 배치 실패로 떨어지는 버그였고, 정상 범위가 비었을 때만 마감일 당일까지는 예외적으로 허용하도록 고쳤다(4.1절 3단계).
 
+### 6.5 데이터 정합성 — 저장 요청 경쟁 상태와 "지우고 다시 넣기"가 만든 중복 배치
+
+사용자 리포트("같은 일정이 캘린더에 두 번 뜬다")를 추적해 실제로 서로 다른 두 가지 버그를 찾아 고쳤다.
+
+**① 저장 요청 경쟁 상태(race condition).** 과목 상세 화면의 수업 시간·과제 목록은 alwaysEditing이라 입력할 때마다 바로 저장을 호출한다. 과제 이름을 입력하고 바로 이어서 날짜를 입력하는 것처럼 저장 요청이 짧은 간격으로 연달아 나가면, "통째로 지우고 다시 넣는" 두 요청이 서로 순서를 앞지르면서(늦게 시작한 요청의 delete가 먼저 끝난 insert 뒤에 끼어드는 식으로) 같은 항목이 두 번 남는 경우가 있었다. `handleMeetingsChange`/`handleAssignmentsChange`에 `useRef(Promise.resolve())` 큐를 하나씩 두고, 새 저장 요청을 큐에 체이닝해서 이전 저장이 끝난 뒤에만 다음 저장이 시작되도록 막았다.
+
+**② "지우고 다시 넣기"가 배치 중복 탐지를 무력화한 문제.** 더 근본적인 원인은 `replaceCourseAssignments`가 (6.1절에서 바뀌기 전까지는) 과제 목록을 저장할 때마다 기존 행을 전부 지우고 새 id로 다시 만들었다는 것이다. `schedule_blocks.assignment_id`는 `on delete set null` FK라, 과제 행이 지워지면 이미 배치된 캘린더 일정은 안 지워지고 `assignment_id`만 null로 빠진다. 그 상태에서 `/api/schedule/generate`가 다시 돌면, "이미 배치된 과제인지" 판단 기준(`schedule_blocks` 중 `assignment_id`가 살아있는 것들의 집합)에 이 일정이 더 이상 걸리지 않아서, 같은 과제를 또 새로 배치해버린다 — 결과적으로 제목·마감일이 똑같은 캘린더 일정이 두 개(하나는 연결이 끊긴 옛 블록, 하나는 새로 배치된 블록) 남는다.
+
+과목 상세에서 과제 하나만 추가/수정해도 그 과목의 다른 과제까지 전부 재배치되는 게 이 버그의 전형적인 발동 조건이었다. 근본 수정은 6.1절에서 설명한 `replaceCourseAssignments`의 id 기반 diff 방식 재작성이다 — 기존 과제의 id가 더 이상 안 바뀌니 `assignment_id` 연결이 끊기지 않고, 자동 배치의 중복 탐지도 정상 동작한다.
+
+### 6.6 캘린더 일정 상세에서 과제 직접 관리 — 연결·재연결·과목 재선택
+
+`/home/calendar/block/[blockId]`(일정 상세)에서 study 톤 일정에 연결된 과제가 있으면, 과제 이름·마감일·마감 시각을 그 화면에서 바로 고칠 수 있다(`EditableField`/`DateEditableField` + `handleAssignmentChange` → `updateAssignmentById`). 연결된 과제가 아직 없는 일정(과목을 안 고르고 만들어진 옛날 quickadd 항목 등)은 "이 일정엔 아직 연결된 과제가 없어요" 안내와 함께 과목을 골라 그 자리에서 과제로 등록할 수 있고(`createAssignmentForScheduleBlock`), 이미 연결돼 있어도 잘못된 과목을 골랐으면 드롭다운으로 다시 고를 수 있다(`moveAssignmentToCourse` — `assignments.course_id`와 `schedule_blocks.course_id`를 함께 옮긴다).
+
+### 6.7 일정 제목의 `[과목명]` — 저장이 아니라 그때그때 계산
+
+캘린더에서 어떤 과목의 공부 시간인지 한눈에 보이도록 일정 제목 앞에 `[과목명]`을 붙이는 기능을 처음 만들 때는, 배치/생성 시점에 `schedule_blocks.title`에 `"[과목명] 과제명"` 문자열을 미리 구워서 저장했다. 그런데 이 방식은 과목명을 바꾸거나(6.1절 이름 수정) 과제를 다른 과목으로 옮기면(6.6절) 저장돼있던 문자열은 그대로 남는다는 문제가 있었다 — 그 경로마다 관련 `schedule_blocks` 행을 찾아 title을 다시 써주는 코드를 따로 만들어야 했고, 빠뜨리는 경로가 생길 때마다 옛날 과목명이 캘린더에 남는 버그가 재발했다.
+
+그래서 저장 방식 자체를 바꿨다: `schedule_blocks.title`에는 순수 제목만 저장하고(과제명 그대로, 브라켓 없음), `[과목명]`은 캘린더 어디서 보여주든 그 순간 `courses.name`을 조인해온 `courseName`으로 즉석에서 만든다 — `src/lib/scheduling/format.ts`의 `scheduleBlockDisplayTitle(block)`이 이 계산을 한다(study 톤이면 `[과목명] 제목`, class 톤이면 제목 대신 `courseName`을 그대로 쓰고, 그 외 톤은 제목을 그대로 쓴다). 이렇게 하면 과목명을 바꾸거나 과제를 다른 과목으로 옮겨도, 관련 일정을 찾아 title을 고쳐주는 코드가 아예 필요 없다 — 다음에 그 화면을 볼 때 courses 테이블의 최신 값으로 항상 맞게 보인다.
+
+기존에 이미 브라켓이 구워져 저장된 행들은 이 계산이 한 번 더 브라켓을 덧씌워서 `"[과목명] [과목명] 제목"`처럼 겹쳐 보이는 문제가 있었다 — 마이그레이션(`0016_cleanup_baked_in_course_brackets.sql`)으로 study 톤 일정의 제목 앞에 남아있던 선행 브라켓을 한 번에 벗겨내서 해결했다.
+
+### 6.8 강의계획서/사진 업로드 UX — 드래그·붙여넣기·이미지 압축·다중 사진 병합
+
+강의계획서 업로드(`/semester/upload`)와 퀵애드 사진 인식(`PhotoInputPanel`) 둘 다 파일 선택 버튼 클릭 외에, 드래그해서 놓기와 클립보드 붙여넣기(Ctrl+V — 화면 캡처를 바로 붙여넣는 용도)를 지원한다.
+
+사진은 업로드 전에 브라우저에서 긴 변 1600px로 리사이즈해서 JPEG로 압축한다(`src/lib/image/resizeImage.ts`) — Gemini는 이미지를 해상도 기준으로 토큰을 매기기 때문에, 휴대폰 카메라로 찍은 원본(보통 3000px 이상)을 그대로 보내면 분석 비용이 불필요하게 커진다. 실측 기준 전송 용량이 원본 대비 약 1/3 수준으로 줄었다.
+
+퀵애드 사진 인식은 원래 사진 한 장을 고르면 바로 분석까지 자동으로 넘어가는 구조였는데, 사진을 여러 장(예: 칠판 앞/뒤, 공지 여러 페이지) 넣고 싶어도 방법이 없었고, 클릭 한 번이 바로 분석 시작이라 잘못 눌렀을 때 되돌리기도 애매했다. 사진을 최대 5장까지 목록에 쌓아두고 "분석하기" 버튼을 눌러야 실제 분석이 시작되도록 바꿨고(`PhotoInputPanel`), 여러 장을 한 번에 보내면 서버가 "같은 할 일에 대한 사진 여러 장"으로 안내해 한 번의 Gemini 요청으로 합쳐서 인식한다(`extractQuickTask`의 `images` 배열, `/api/quickadd/analyze`).
+
+강의계획서 업로드는 반대로 "여러 과목을 한 번에 업로드"(파일/사진 그룹마다 별도 과목으로 분석)를 시도했다가, 한 번의 업로드 세션에서 과목이 여러 개로 나뉘는 게 오히려 헷갈린다는 피드백을 받고 되돌렸다 — 지금은 한 세션에서 올리는 자료는(몇 개를 몇 번에 나눠 넣든) 전부 한 과목으로 합쳐서 분석한다. 다른 과목은 이 화면을 다시 열어서(학기 화면의 "+ 과목 추가") 따로 올려야 한다. 서버(`/api/syllabus/analyze`)는 여전히 그룹 단위로 나눠 처리하는 구조(`groupSizes`)를 그대로 두고 있어서, 나중에 다시 여러 과목 업로드가 필요해지면 클라이언트만 바꾸면 된다.
+
 ## 7. UI/UX 정비
 
 ### 7.1 디자인 토큰 정리
@@ -290,14 +326,18 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 "홈 화면 위젯" 요청에 대한 v0. 웹앱은 OS 수준 권한이 없어 다른 앱처럼 실시간 갱신되는 진짜 위젯을 만들 수 없다(네이티브 앱 전환이 필요한 영역이라 이번 범위 밖). 대신 `manifest.ts`에 `shortcuts`(오늘 일정/빠른 입력/집중 시작)를 추가해, 홈 화면에 설치한 아이콘을 길게 눌렀을 때 뜨는 바로가기 메뉴로 가장 비슷하게 흉내냈다(Android/데스크톱 크롬만 지원, iOS Safari는 미지원).
 
+### 7.4 연필→체크 편집 — "체크를 안 눌러서 저장이 안 됨"을 시각적으로 막기
+
+과목명·과제 마감일처럼 연필→체크 두 단계로 편집하는 필드(`EditableField`, `DateEditableField`)는, 체크 버튼이 눈에 잘 안 띄어서 값을 고쳐놓고도 체크를 안 눌러 저장이 안 되는 경우가 있었다(사용자 피드백). 편집 중인 입력창 글자색을 저장 전에는 흐리게, 체크를 눌러 저장되면 진하게 바꿔서 "흐리다 = 아직 저장 안 됐다"가 바로 보이게 했다. 6.6절의 과제 이름/마감일 편집도 원래는 체크 없이 바로 저장되는 alwaysEditing 방식이었는데, "수정 버튼이 안 보인다"는 피드백을 받고 이 필드들도 연필→체크 방식으로 되돌려서 같은 흐림 효과를 적용받게 했다 — 목록형 필드(수업 시간·평가 비율·과제, 6.1절)처럼 "새 항목이 통째로 날아가는" 위험이 없는 단일 필드는 이 방식이 더 안전하다.
+
 ---
 
 ## 8. API 엔드포인트
 
 | 엔드포인트 | 메서드 | 역할 |
 |---|---|---|
-| `/api/syllabus/analyze` | POST | 강의계획서 PDF 분석 |
-| `/api/quickadd/analyze` | POST | 빠른 입력(텍스트/사진) 분석 |
+| `/api/syllabus/analyze` | POST | 강의계획서 PDF/사진 분석. `groupSizes`로 업로드된 파일들을 과목 단위 그룹으로 나눠 그룹마다 하나의 결과로 합쳐 추출한다(6.8절) |
+| `/api/quickadd/analyze` | POST | 빠른 입력(텍스트/사진) 분석. 사진은 `images` 배열로 여러 장을 한 번에 받아 "같은 할 일의 여러 장"으로 합쳐 인식한다(6.8절) |
 | `/api/schedule/generate` | POST | 스케줄링 엔진 호출 — 최초 배치 |
 | `/api/checkins` | POST | 오늘의 컨디션 체크인 저장 |
 | `/api/calendar/export.ics` | GET | 현재 일정을 표준 캘린더 파일로 내보내기 (사용자가 버튼을 눌렀을 때만 호출되는 옵트인 방식) |
@@ -326,8 +366,12 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 | 과목 상세(조회/수정/삭제), 과제 CRUD, 시험→대체 과제 전환 (6.1~6.2절) | 완료 | |
 | 체감 난이도 기반 배치 보정 (6.3절) | 완료 | 표본 3건 미만인 과목은 보정 없음 |
 | 수업 간 버퍼(10분), 스트릭 마일스톤 축하, 자동 배치 "당일 마감" 버그 수정, .docx 강의계획서 지원 | 완료 | |
+| 데이터 정합성 버그 수정 — 저장 경쟁 상태, "지우고 다시 넣기"로 인한 중복 배치 (6.5절) | 완료 | `replaceCourseAssignments` id 기반 diff로 재작성 |
+| 캘린더 일정 상세 — 과제 편집/신규 연결/과목 재선택 (6.6절) | 완료 | |
+| 일정 제목 `[과목명]` 표시를 저장 대신 실시간 계산으로 전환 (6.7절) | 완료 | 레거시 데이터 정리 마이그레이션(0016) 포함 |
+| 업로드 UX(드래그·붙여넣기), AI 이미지 리사이즈, 퀵애드 사진 여러 장 병합 인식 (6.8절) | 완료 | |
 | 리포트 이미지로 캡처해 공유/저장, 피드백 보내기 | 완료 | |
-| UI 디자인 시스템 정립, 전역 로딩 상태 통일, PWA 앱 바로가기 (7절) | 완료 | |
+| UI 디자인 시스템 정립, 전역 로딩 상태 통일, PWA 앱 바로가기, 연필→체크 편집 흐림 피드백 (7절) | 완료 | |
 | 다중 모드 스코어링·시험 강화·간격 복습 (4.2~4.4절) | 설계 완료, 착수 예정 | 다음 라운드 최우선 과제 |
 | 빈 시간 탐색 구조 개선 (4.6절) | 설계 완료, 착수 예정 | |
 
