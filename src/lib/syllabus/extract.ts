@@ -124,43 +124,50 @@ export function isAllowedDocumentMediaType(value: string): value is AllowedDocum
   return (ALLOWED_DOCUMENT_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
+// files가 여러 장이면(예: 종이 강의계획서를 페이지별로 나눠 찍은 사진들) 전부 같은 강의계획서의
+// 페이지로 보고 한 번의 요청에 같이 넣어서 하나의 과목 결과로 합쳐 추출한다.
 export async function extractSyllabusCourse({
-  base64,
-  mediaType,
+  files,
 }: {
-  base64: string;
-  mediaType: string;
+  files: { base64: string; mediaType: string }[];
 }): Promise<SyllabusCourse> {
   if (AI_MOCK_MODE) {
     return pickMockSyllabusCourse();
   }
 
-  const isSupported =
-    mediaType === "application/pdf" ||
-    isAllowedImageMediaType(mediaType) ||
-    isAllowedDocumentMediaType(mediaType);
-  if (!isSupported) {
-    throw new Error(`지원하지 않는 파일 형식이에요: ${mediaType}`);
+  const contentParts: Part[] = [];
+  for (const { base64, mediaType } of files) {
+    const isSupported =
+      mediaType === "application/pdf" ||
+      isAllowedImageMediaType(mediaType) ||
+      isAllowedDocumentMediaType(mediaType);
+    if (!isSupported) {
+      throw new Error(`지원하지 않는 파일 형식이에요: ${mediaType}`);
+    }
+
+    if (isAllowedDocumentMediaType(mediaType)) {
+      const { value: extractedText } = await mammoth.extractRawText({
+        buffer: Buffer.from(base64, "base64"),
+      });
+      // 텍스트가 거의 없어도(예: 표/그림뿐인 문서) 에러를 던지지 않는다 — 아래에서 평소처럼
+      // "확인 필요" 결과로 안전하게 떨어지도록 시스템 프롬프트의 fallback 규칙에 맡긴다.
+      contentParts.push({ text: `[강의계획서 워드 문서 내용]\n${extractedText}` });
+    } else {
+      contentParts.push({ inlineData: { mimeType: mediaType, data: base64 } });
+    }
   }
 
-  let contentPart: Part;
-  if (isAllowedDocumentMediaType(mediaType)) {
-    const { value: extractedText } = await mammoth.extractRawText({
-      buffer: Buffer.from(base64, "base64"),
-    });
-    // 텍스트가 거의 없어도(예: 표/그림뿐인 문서) 에러를 던지지 않는다 — 아래에서 평소처럼
-    // "확인 필요" 결과로 안전하게 떨어지도록 시스템 프롬프트의 fallback 규칙에 맡긴다.
-    contentPart = { text: `[강의계획서 워드 문서 내용]\n${extractedText}` };
-  } else {
-    contentPart = { inlineData: { mimeType: mediaType, data: base64 } };
-  }
+  const instruction =
+    files.length > 1
+      ? "이 여러 장의 사진/문서는 모두 같은 강의계획서(같은 과목)의 서로 다른 페이지입니다. 전부 종합해서 하나의 과목 정보로 추출해주세요."
+      : "이 강의계획서에서 정보를 추출해주세요.";
 
   const response = await genAI.models.generateContent({
     model: AI_MODEL,
     contents: [
       {
         role: "user",
-        parts: [contentPart, { text: "이 강의계획서에서 정보를 추출해주세요." }],
+        parts: [...contentParts, { text: instruction }],
       },
     ],
     config: {

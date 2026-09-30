@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const MAX_BASE64_LENGTH = 20 * 1024 * 1024 * 1.4; // base64는 원본보다 약 33% 커지므로 넉넉하게 잡음(최대 20MB 원본 기준)
+const MAX_IMAGES = 5; // 한 할 일에 사진 여러 장(칠판 여러 각도, 공지 여러 페이지 등) — 너무 많아지면 토큰 낭비라 상한을 둠
 
 export type AnalyzedQuickTask = {
   title: string;
@@ -47,28 +48,45 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
 
   const hasText = typeof body?.text === "string" && body.text.trim().length > 0;
-  const hasImage = typeof body?.base64 === "string" && body.base64.length > 0;
+  const images: { base64: string; mediaType: string }[] = Array.isArray(body?.images)
+    ? body.images
+    : [];
+  const hasImages = images.length > 0;
 
-  if (!body || (!hasText && !hasImage)) {
+  if (!body || (!hasText && !hasImages)) {
     return NextResponse.json(
-      { error: "text 또는 base64 입력이 필요해요." },
+      { error: "text 또는 images 입력이 필요해요." },
       { status: 400 }
     );
   }
 
-  if (hasImage && body.base64.length > MAX_BASE64_LENGTH) {
+  if (images.length > MAX_IMAGES) {
     return NextResponse.json(
-      { error: "이미지 파일이 너무 커요. (최대 20MB)" },
+      { error: `사진은 한 번에 최대 ${MAX_IMAGES}장까지 보낼 수 있어요.` },
       { status: 400 }
     );
+  }
+
+  for (const image of images) {
+    if (typeof image.base64 !== "string" || image.base64.length === 0) {
+      return NextResponse.json({ error: "잘못된 이미지 데이터예요." }, { status: 400 });
+    }
+    if (image.base64.length > MAX_BASE64_LENGTH) {
+      return NextResponse.json(
+        { error: "이미지 파일이 너무 커요. (최대 20MB)" },
+        { status: 400 }
+      );
+    }
   }
 
   try {
     const quickTask = hasText
       ? await extractQuickTask({ text: body.text })
       : await extractQuickTask({
-          base64: body.base64,
-          mediaType: typeof body.mediaType === "string" ? body.mediaType : "image/jpeg",
+          images: images.map((image) => ({
+            base64: image.base64,
+            mediaType: typeof image.mediaType === "string" ? image.mediaType : "image/jpeg",
+          })),
         });
 
     const supabase = await createClient();

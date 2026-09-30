@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadMethodCard } from "@/components/features/syllabus/UploadMethodCard";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
+import { resizeImageFile } from "@/lib/image/resizeImage";
 import {
   DocumentIcon,
   CameraIcon,
@@ -13,45 +14,14 @@ import {
 } from "@/components/ui/icons";
 
 // `/semester/upload` — 강의계획서 업로드 (ui_designs/01_upload.png)
+// 한 번의 업로드 세션 = 한 과목. 여기서 올리는 파일/사진은 몇 개든, 어떤 방식으로 넣든 전부
+// 하나의 과목 자료로 합쳐서 분석한다. 다른 과목을 추가하려면 이 화면을 다시 열어야 한다
+// (학기 화면의 "+ 과목 추가"로 다시 들어올 수 있음).
 type AttachedFile = { id: string; file: File };
-
-// 휴대폰 카메라 사진은 보통 3000px 넘게 찍히는데, Gemini는 이미지를 해상도 기준으로
-// 토큰을 매겨서 사진이 클수록 분석 비용(토큰)이 확 늘어난다. 글씨를 읽는 데는 이 정도
-// 크기면 충분해서, 업로드 전에 브라우저에서 미리 줄여서 보낸다.
-const MAX_IMAGE_DIMENSION = 1600;
-const IMAGE_QUALITY = 0.85;
-
-async function resizeImageFile(file: File): Promise<File> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
-  if (scale === 1) {
-    bitmap.close();
-    return file;
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bitmap.close();
-    return file;
-  }
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", IMAGE_QUALITY)
-  );
-  if (!blob) return file;
-
-  const newName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
-  return new File([blob], newName, { type: "image/jpeg" });
-}
 
 export default function SyllabusUploadPage() {
   const router = useRouter();
-  const { setFiles: setContextFiles, setCourses } = useSyllabusUpload();
+  const { setFileGroups, setCourses } = useSyllabusUpload();
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
@@ -72,6 +42,10 @@ export default function SyllabusUploadPage() {
       }))
     );
     setFiles((current) => [...current, ...picked]);
+  }
+
+  function removeFile(id: string) {
+    setFiles((current) => current.filter((file) => file.id !== id));
   }
 
   function handleFilesPicked(fileList: FileList | null) {
@@ -121,14 +95,11 @@ export default function SyllabusUploadPage() {
     return () => window.removeEventListener("paste", handlePaste);
   }, []);
 
-  function removeFile(id: string) {
-    setFiles((current) => current.filter((file) => file.id !== id));
-  }
-
   function handleAnalyze() {
     // 이번 업로드 세션을 새로 시작하는 것이므로 이전 분석 결과는 비운다
     setCourses(null);
-    setContextFiles(files.map((entry) => entry.file));
+    // 이 화면에서 올린 건 전부 한 과목 자료라, 그룹을 하나로만 만든다.
+    setFileGroups([files.map((entry) => entry.file)]);
     router.push("/semester/analyzing");
   }
 
@@ -177,10 +148,11 @@ export default function SyllabusUploadPage() {
 
         <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
           <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
-          여러 파일 동시 업로드 · 드래그해서 놓기 · 복사한 이미지 붙여넣기(Ctrl+V) 가능
+          여러 파일 동시 업로드 · 드래그해서 놓기 · 복사한 이미지 붙여넣기(Ctrl+V)
         </div>
         <p className="mt-2 px-1 text-xs text-slate-400 dark:text-slate-500">
-          한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요
+          여기서 올리는 자료는 모두 한 과목으로 합쳐서 분석돼요. 다른 과목은 이 화면을 다시 열어서
+          따로 올려주세요. 한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요
         </p>
 
         {files.length > 0 && (

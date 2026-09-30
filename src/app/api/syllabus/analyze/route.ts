@@ -68,16 +68,46 @@ export async function POST(request: Request) {
     }
   }
 
+  // groupSizes: 종이 강의계획서를 여러 장 사진으로 찍어 올린 경우, 그 사진들이 "같은 과목"이라는
+  // 걸 서버에 알려주는 값 — files를 앞에서부터 이 크기만큼씩 잘라서 한 그룹(=한 과목)으로 묶는다.
+  // 안 보내면(예: 예전 클라이언트 호환) 파일 하나당 그룹 하나로 취급한다.
+  const groupSizesRaw = formData.get("groupSizes");
+  let groupSizes: number[];
+  try {
+    groupSizes = groupSizesRaw ? JSON.parse(String(groupSizesRaw)) : files.map(() => 1);
+  } catch {
+    return NextResponse.json({ error: "잘못된 요청이에요." }, { status: 400 });
+  }
+
+  const isValidGroupSizes =
+    Array.isArray(groupSizes) &&
+    groupSizes.every((size) => Number.isInteger(size) && size > 0) &&
+    groupSizes.reduce((sum, size) => sum + size, 0) === files.length;
+  if (!isValidGroupSizes) {
+    return NextResponse.json({ error: "잘못된 요청이에요." }, { status: 400 });
+  }
+
+  const fileGroups: File[][] = [];
+  let cursor = 0;
+  for (const size of groupSizes) {
+    fileGroups.push(files.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
   const results = await Promise.all(
-    files.map(async (file): Promise<AnalyzedSyllabusCourse> => {
+    fileGroups.map(async (group): Promise<AnalyzedSyllabusCourse> => {
+      const sourceFileName = group.map((file) => file.name).join(", ");
       try {
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const base64 = buffer.toString("base64");
-        const mediaType = file.type || "application/pdf";
-        const data = await extractSyllabusCourse({ base64, mediaType });
+        const groupFiles = await Promise.all(
+          group.map(async (file) => {
+            const buffer = Buffer.from(await file.arrayBuffer());
+            return { base64: buffer.toString("base64"), mediaType: file.type || "application/pdf" };
+          })
+        );
+        const data = await extractSyllabusCourse({ files: groupFiles });
         return {
           id: crypto.randomUUID(),
-          sourceFileName: file.name,
+          sourceFileName,
           status: "ok",
           data,
         };
@@ -85,7 +115,7 @@ export async function POST(request: Request) {
         const rawMessage = error instanceof Error ? error.message : String(error);
         return {
           id: crypto.randomUUID(),
-          sourceFileName: file.name,
+          sourceFileName,
           status: "error",
           data: FALLBACK_COURSE,
           errorMessage: describeAnalysisError(rawMessage),

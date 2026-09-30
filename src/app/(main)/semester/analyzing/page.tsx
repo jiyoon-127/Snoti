@@ -22,7 +22,7 @@ const UPLOAD_ROUTE = "/semester/upload";
 
 export default function SyllabusAnalyzingPage() {
   const router = useRouter();
-  const { files, setCourses } = useSyllabusUpload();
+  const { fileGroups, setCourses } = useSyllabusUpload();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [fetchState, setFetchState] = useState<"pending" | "done" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function SyllabusAnalyzingPage() {
 
   // 마운트 시 1회: 파일이 없으면 업로드로 되돌리고, 있으면 실제 분석 요청을 보낸다
   useEffect(() => {
-    if (files.length === 0) {
+    if (fileGroups.length === 0) {
       router.replace(UPLOAD_ROUTE);
       return;
     }
@@ -45,9 +45,12 @@ export default function SyllabusAnalyzingPage() {
     async function analyze() {
       try {
         const formData = new FormData();
-        for (const file of files) {
-          formData.append("files", file);
+        for (const group of fileGroups) {
+          for (const file of group) {
+            formData.append("files", file);
+          }
         }
+        formData.append("groupSizes", JSON.stringify(fileGroups.map((group) => group.length)));
         const response = await fetch("/api/syllabus/analyze", {
           method: "POST",
           body: formData,
