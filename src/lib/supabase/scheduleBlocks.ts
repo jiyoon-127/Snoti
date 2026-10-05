@@ -141,6 +141,9 @@ export type UiScheduleBlock = {
   isAiPlaced: boolean;
   status: ScheduleBlockRow["status"];
   reasons?: { tag: string; description: string }[];
+  possibleDuplicateOfAssignmentId?: string | null;
+  possibleDuplicateAssignmentTitle?: string;
+  externalCategory?: string | null;
 };
 
 type ScheduleBlockWithCourseRow = Pick<
@@ -155,7 +158,9 @@ type ScheduleBlockWithCourseRow = Pick<
   | "is_ai_placed"
   | "status"
   | "placement_reasons"
-> & { courses: { name: string } | null };
+  | "possible_duplicate_of_assignment_id"
+  | "external_category"
+> & { courses: { name: string } | null; duplicate_assignment: { title: string } | null };
 
 function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
   return {
@@ -171,11 +176,14 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     status: row.status,
     reasons:
       (row.placement_reasons as { tag: string; description: string }[] | null) ?? undefined,
+    possibleDuplicateOfAssignmentId: row.possible_duplicate_of_assignment_id,
+    possibleDuplicateAssignmentTitle: row.duplicate_assignment?.title ?? undefined,
+    externalCategory: row.external_category,
   };
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, course_id, assignment_id, is_ai_placed, status, placement_reasons, courses(name)";
+  "id, starts_at, ends_at, tone, title, course_id, assignment_id, is_ai_placed, status, placement_reasons, possible_duplicate_of_assignment_id, external_category, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
@@ -369,6 +377,40 @@ export async function moveScheduleBlock(
 // 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
 export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
   const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 가져온(personal) 캘린더 일정에 "이건 이 과목 거야" 하고 과목만 붙여줄 때 쓴다. 과제로
+// 등록하는 건 아니라서(assignment_id는 그대로 null) assignments 테이블은 안 건드리고
+// schedule_blocks.course_id만 바꾼다 — courseId를 null로 주면 지정을 해제한다.
+export async function updateScheduleBlockCourse(
+  supabase: TypedClient,
+  blockId: string,
+  courseId: string | null
+): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").update({ course_id: courseId }).eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더로 가져온 일정이 "이미 등록된 과제와 같은 거다"라고 사용자가 확인했을 때: 중복으로
+// 들어온(가져온) 쪽 일정을 지운다. 원본 과제 쪽은 그대로 둔다.
+export async function confirmCalendarImportDuplicate(supabase: TypedClient, blockId: string): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// "아니에요, 둘 다 다른 일정이에요"라고 확인했을 때: 일정은 그대로 두고 중복 의심 표시만 지운다.
+export async function dismissCalendarImportDuplicate(supabase: TypedClient, blockId: string): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ possible_duplicate_of_assignment_id: null })
+    .eq("id", blockId);
   if (error) {
     throw new Error(error.message);
   }

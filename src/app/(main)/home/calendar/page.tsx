@@ -6,10 +6,16 @@ import { MonthCalendar, type CalendarDay } from "@/components/features/semester/
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
+import { DuplicateBanner } from "@/components/features/schedule/DuplicateBanner";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
-import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import {
+  loadScheduleBlocks,
+  confirmCalendarImportDuplicate,
+  dismissCalendarImportDuplicate,
+  type UiScheduleBlock,
+} from "@/lib/supabase/scheduleBlocks";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import {
@@ -188,6 +194,32 @@ export default function CalendarPage({
     router.push(`/home/calendar/block/${block.id}`);
   }
 
+  // "맞아요, 지우기" — 가져온 일정이 기존 과제와 같은 거라고 확인됨 → 가져온 쪽만 지운다.
+  async function handleConfirmDuplicate(blockId: string) {
+    try {
+      const supabase = createClient();
+      await confirmCalendarImportDuplicate(supabase, blockId);
+      setDayItems((items) => (items ?? []).filter((item) => item.id !== blockId));
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
+  }
+
+  // "아니에요, 둘 다 둘게요" — 다른 일정이라고 확인됨 → 둘 다 두고 의심 표시만 지운다.
+  async function handleDismissDuplicate(blockId: string) {
+    try {
+      const supabase = createClient();
+      await dismissCalendarImportDuplicate(supabase, blockId);
+      setDayItems((items) =>
+        (items ?? []).map((item) =>
+          item.id === blockId ? { ...item, possibleDuplicateOfAssignmentId: null } : item
+        )
+      );
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
+  }
+
   const weekDaysForView = buildCurrentWeek(weekOffset);
   const weekRangeLabel = `${weekDaysForView[0].dateIso.slice(5).replace("-", "/")} ~ ${weekDaysForView[weekDaysForView.length - 1].dateIso.slice(5).replace("-", "/")}`;
 
@@ -264,6 +296,18 @@ export default function CalendarPage({
             ) : (
               <>
                 <DayAgenda items={dayItems} onSelectBlock={handleSelectBlock} />
+                {(() => {
+                  const duplicateBlock = dayItems.find((item) => item.possibleDuplicateOfAssignmentId);
+                  if (!duplicateBlock) return null;
+                  return (
+                    <DuplicateBanner
+                      importedText={scheduleBlockDisplayTitle(duplicateBlock)}
+                      assignmentText={duplicateBlock.possibleDuplicateAssignmentTitle ?? "등록된 과제"}
+                      onConfirmDuplicate={() => handleConfirmDuplicate(duplicateBlock.id)}
+                      onDismiss={() => handleDismissDuplicate(duplicateBlock.id)}
+                    />
+                  );
+                })()}
                 {(() => {
                   const conflict = findConflict(dayItems);
                   if (!conflict || dismissedConflict) return null;

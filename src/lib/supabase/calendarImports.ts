@@ -11,37 +11,40 @@ export type CalendarImportSummary = {
   lastSyncedAt: string | null;
 };
 
-// 설정 화면에서 "자동 정기 동기화" 토글을 보여주려고, 로그인한 사용자가 URL로 구독해둔
-// 캘린더 가져오기를 불러온다 (파일 업로드는 URL이 없어서 자동 재동기화 대상이 아니다).
-export async function loadUrlCalendarImport(
-  supabase: TypedClient
-): Promise<CalendarImportSummary | null> {
+// 설정 화면에 "동기화한 캘린더" 목록으로 보여주려고, 로그인한 사용자가 등록해둔 캘린더 가져오기를
+// 전부 불러온다 (URL 구독형이든 파일 업로드든 다 포함, 최근 동기화한 순).
+export async function loadCalendarImports(supabase: TypedClient): Promise<CalendarImportSummary[]> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) return [];
 
   const { data, error } = await supabase
     .from("calendar_imports")
     .select("id, label, source_url, auto_sync_enabled, last_synced_at")
     .eq("user_id", user.id)
-    .not("source_url", "is", null)
-    .order("last_synced_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order("last_synced_at", { ascending: false });
 
   if (error) {
     throw new Error(error.message);
   }
-  if (!data) return null;
 
-  return {
-    id: data.id,
-    label: data.label,
-    sourceUrl: data.source_url,
-    autoSyncEnabled: data.auto_sync_enabled,
-    lastSyncedAt: data.last_synced_at,
-  };
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    label: row.label,
+    sourceUrl: row.source_url,
+    autoSyncEnabled: row.auto_sync_enabled,
+    lastSyncedAt: row.last_synced_at,
+  }));
+}
+
+// 설정 화면에서 더 이상 필요 없는 캘린더 가져오기를 지울 때 쓴다. schedule_blocks.calendar_import_id가
+// on delete cascade라서, 이 캘린더로 가져왔던 일정들도 같이 지워진다.
+export async function deleteCalendarImport(supabase: TypedClient, importId: string): Promise<void> {
+  const { error } = await supabase.from("calendar_imports").delete().eq("id", importId);
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function setCalendarAutoSyncEnabled(

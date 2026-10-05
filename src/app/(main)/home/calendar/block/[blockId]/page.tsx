@@ -15,9 +15,11 @@ import {
   loadScheduleBlocks,
   moveScheduleBlock,
   updateScheduleBlockTitle,
+  updateScheduleBlockCourse,
   deleteScheduleBlockById,
   type UiScheduleBlock,
 } from "@/lib/supabase/scheduleBlocks";
+import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
 import {
   loadAssignmentById,
@@ -171,8 +173,9 @@ export default function ScheduleBlockDetailPage({
 
   // study 일정이면 과목 목록을 불러온다 — 연결된 과제가 없으면 지금이라도 등록할 때, 이미 연결돼
   // 있으면 "잘못 고른 과목을 다시 고를 때" 드롭다운을 채우는 데 둘 다 같은 목록을 쓴다.
+  // personal(가져온 캘린더) 일정도 "이건 이 과목 거야" 하고 과목을 지정할 수 있게 같은 목록을 쓴다.
   useEffect(() => {
-    if (!block || block.tone !== "study") return;
+    if (!block || (block.tone !== "study" && block.tone !== "personal")) return;
     let cancelled = false;
 
     (async () => {
@@ -242,6 +245,35 @@ export default function ScheduleBlockDetailPage({
       );
     } catch (error) {
       setAssignmentError(error instanceof Error ? error.message : "과목을 바꾸지 못했어요.");
+    }
+  }
+
+  // 가져온(personal) 일정에 과목을 지정/변경/해제할 때 쓴다. 과제로 등록하는 게 아니라서
+  // assignments 테이블은 건드리지 않고 schedule_blocks.course_id만 바꾼다. 이 일정이 KLMS 같은
+  // 곳에서 받은 분류 코드(externalCategory)를 갖고 있으면, "이 코드 = 이 과목"으로 기억해둬서
+  // 다음부터는 같은 코드의 일정이 자동으로 이 과목으로 분류되게 한다.
+  async function handleAssignCourseToImportedBlock(courseId: string) {
+    if (!block) return;
+    const nextCourseId = courseId === "" ? null : courseId;
+
+    setAssignmentError(null);
+    try {
+      const supabase = createClient();
+      await updateScheduleBlockCourse(supabase, block.id, nextCourseId);
+      if (nextCourseId && block.externalCategory) {
+        await learnCalendarImportCourseMapping(supabase, {
+          externalCategory: block.externalCategory,
+          courseId: nextCourseId,
+        });
+      }
+      const newCourseName = nextCourseId
+        ? (linkCourses ?? []).find((entry) => entry.id === nextCourseId)?.name
+        : undefined;
+      setBlock((current) =>
+        current ? { ...current, courseId: nextCourseId, courseName: newCourseName } : current
+      );
+    } catch (error) {
+      setAssignmentError(error instanceof Error ? error.message : "과목을 지정하지 못했어요.");
     }
   }
 
@@ -798,9 +830,38 @@ export default function ScheduleBlockDetailPage({
             )}
 
             {block.tone === "personal" && (
-              <div className="rounded-xl bg-violet-50 dark:bg-violet-500/10 px-4 py-3 text-sm text-violet-700 dark:text-violet-300">
-                가져온 캘린더 일정이에요. 자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음
-                동기화 때 다시 나타날 수 있어요.
+              <div className="flex flex-col gap-2">
+                <div className="rounded-xl bg-violet-50 dark:bg-violet-500/10 px-4 py-3 text-sm text-violet-700 dark:text-violet-300">
+                  가져온 캘린더 일정이에요. 자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음
+                  동기화 때 다시 나타날 수 있어요.
+                </div>
+                {linkCourses && linkCourses.length > 0 && (
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <span className="text-sm text-slate-400 dark:text-slate-500">과목 지정 (선택)</span>
+                    <select
+                      value={block.courseId ?? ""}
+                      onChange={(event) => handleAssignCourseToImportedBlock(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                    >
+                      <option value="">지정 안 함</option>
+                      {linkCourses.map((course) => (
+                        <option key={course.id} value={course.id}>
+                          {course.name}
+                        </option>
+                      ))}
+                    </select>
+                    {block.externalCategory && (
+                      <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
+                        여기서 고르면, 같은 분류의 다른 일정들도 다음부터 자동으로 이 과목으로 분류돼요
+                      </p>
+                    )}
+                  </div>
+                )}
+                {assignmentError && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                    {assignmentError}
+                  </div>
+                )}
               </div>
             )}
 

@@ -47,6 +47,10 @@ export type IcsEvent = {
   dtstart: string; // ISO (오프셋 포함) — schedule_blocks.starts_at / quick_tasks.due_at 그대로 넘기면 됨
   dtend: string;
   summary: string;
+  // KLMS(Moodle) 등 일부 캘린더는 이벤트마다 과목 코드를 CATEGORIES로 붙여준다(예: "EE.20001_2026_3").
+  // 과목 자동 분류(calendar_import_course_mappings)에 쓴다 — 여러 개면 첫 번째 것만 쓴다.
+  // buildIcsCalendar(내보내기)는 이 값을 안 쓰므로 선택 필드다.
+  category?: string | null;
 };
 
 export function buildIcsCalendar(events: IcsEvent[]): string {
@@ -104,6 +108,8 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
   const result: IcsEvent[] = [];
 
   for (const event of events) {
+    const category = event.categories?.[0] ?? null;
+
     if (event.rrule) {
       const instances = ical.expandRecurringEvent(event, { from: rangeStart, to: rangeEnd });
       for (const instance of instances) {
@@ -112,6 +118,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
           dtstart: instance.start.toISOString(),
           dtend: instance.end.toISOString(),
           summary: textOf(instance.summary, "제목 없음"),
+          category,
         });
       }
       continue;
@@ -129,6 +136,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       dtstart: start.toISOString(),
       dtend: end.toISOString(),
       summary: textOf(event.summary, "제목 없음"),
+      category,
     });
   }
 
@@ -145,6 +153,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       dtstart: start.toISOString(),
       dtend: due.toISOString(),
       summary: textOf(todo.summary, "제목 없음"),
+      category: todo.categories?.[0] ?? null,
     });
   }
 

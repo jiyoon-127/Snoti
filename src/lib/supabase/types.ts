@@ -138,6 +138,8 @@ export type Database = {
           placement_reasons: Json | null;
           calendar_import_id: string | null;
           external_uid: string | null;
+          possible_duplicate_of_assignment_id: string | null;
+          external_category: string | null;
           created_at: string;
         };
         Insert: {
@@ -157,6 +159,8 @@ export type Database = {
           placement_reasons?: Json | null;
           calendar_import_id?: string | null;
           external_uid?: string | null;
+          possible_duplicate_of_assignment_id?: string | null;
+          external_category?: string | null;
           created_at?: string;
         };
         Update: {
@@ -176,6 +180,8 @@ export type Database = {
           placement_reasons?: Json | null;
           calendar_import_id?: string | null;
           external_uid?: string | null;
+          possible_duplicate_of_assignment_id?: string | null;
+          external_category?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -198,6 +204,13 @@ export type Database = {
             columns: ["calendar_import_id"];
             isOneToOne: false;
             referencedRelation: "calendar_imports";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "schedule_blocks_possible_duplicate_of_assignment_id_fkey";
+            columns: ["possible_duplicate_of_assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
             referencedColumns: ["id"];
           },
         ];
@@ -520,6 +533,38 @@ export type Database = {
           created_at?: string;
         };
         Relationships: [];
+      };
+      calendar_import_course_mappings: {
+        Row: {
+          id: string;
+          user_id: string;
+          external_category: string;
+          course_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          external_category: string;
+          course_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          external_category?: string;
+          course_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "calendar_import_course_mappings_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       feedback: {
         Row: {

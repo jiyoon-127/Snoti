@@ -94,7 +94,8 @@ export function scheduleBlockDisplayTitle(block: {
   courseName?: string | null;
 }): string {
   if (block.tone === "class") return block.courseName ?? block.title;
-  if (block.tone === "study") return withCourseBracket(block.courseName, block.title);
+  // personal(가져온 캘린더 일정)도 사용자가 과목을 지정해두면 study와 똑같이 [과목명]을 붙여서 보여준다.
+  if (block.tone === "study" || block.tone === "personal") return withCourseBracket(block.courseName, block.title);
   return block.title;
 }
 
