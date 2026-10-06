@@ -38,6 +38,19 @@ export async function loadCalendarImports(supabase: TypedClient): Promise<Calend
   }));
 }
 
+// 목록에서 캘린더 이름(라벨)을 사용자가 알아보기 쉬운 이름으로 바꿀 때 쓴다 — 파일명이나
+// "공개 URL 캘린더" 같은 기본값 대신 "KLMS", "팀플 캘린더" 처럼 직접 정할 수 있게 한다.
+export async function renameCalendarImport(
+  supabase: TypedClient,
+  importId: string,
+  label: string
+): Promise<void> {
+  const { error } = await supabase.from("calendar_imports").update({ label }).eq("id", importId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 설정 화면에서 더 이상 필요 없는 캘린더 가져오기를 지울 때 쓴다. schedule_blocks.calendar_import_id가
 // on delete cascade라서, 이 캘린더로 가져왔던 일정들도 같이 지워진다.
 export async function deleteCalendarImport(supabase: TypedClient, importId: string): Promise<void> {

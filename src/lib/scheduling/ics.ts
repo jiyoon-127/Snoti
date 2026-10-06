@@ -85,9 +85,21 @@ export function buildIcsCalendar(events: IcsEvent[]): string {
 const IMPORT_RANGE_DAYS_BEFORE = 7;
 const IMPORT_RANGE_DAYS_AFTER = 200;
 
-function textOf(value: ParameterValue<string> | undefined, fallback: string): string {
+// Moodle 계열(KLMS 등) 캘린더는 과제 마감 이벤트 제목 끝에 기계적으로 " is due"를 붙인다.
+// 근데 이건 Moodle만의 습관이라, 다른 캘린더(Google/Outlook 등)에서 어쩌다 제목이 실제로
+// "...is due"로 끝나는 경우까지 똑같이 잘라버리면 안 된다 — 그래서 PRODID로 Moodle이
+// 확인됐을 때만 이 정리를 적용한다.
+const TITLE_SUFFIX_PATTERNS = [/\s+is due$/i];
+
+function textOf(
+  value: ParameterValue<string> | undefined,
+  fallback: string,
+  shouldCleanSuffix: boolean
+): string {
   if (!value) return fallback;
-  return typeof value === "string" ? value : value.val;
+  const raw = typeof value === "string" ? value : value.val;
+  if (!shouldCleanSuffix) return raw;
+  return TITLE_SUFFIX_PATTERNS.reduce((result, pattern) => result.replace(pattern, ""), raw).trim();
 }
 
 // ICS 텍스트를 파싱해서 표준 이벤트 목록으로 돌려준다. 반복 일정(RRULE)은 오늘 -7일~+90일
@@ -95,6 +107,9 @@ function textOf(value: ParameterValue<string> | undefined, fallback: string): st
 // (schedule_blocks의 (user_id, external_uid) 유니크 인덱스 기준 upsert가 정확히 동작하게) 반환한다.
 export function parseIcsCalendar(icsText: string): IcsEvent[] {
   const parsed = ical.sync.parseICS(icsText);
+  // 캘린더 전체의 PRODID(이 파일을 누가 만들었는지)를 보고 Moodle(KLMS 등) 여부를 판단한다 —
+  // 이벤트별이 아니라 캘린더 전체에 한 번 붙는 값이라 여기서 한 번만 확인하면 된다.
+  const isMoodleSource = /moodle/i.test(parsed.vcalendar?.prodid ?? "");
   const components = Object.values(parsed);
   const events = components.filter((component): component is VEvent => component?.type === "VEVENT");
   // 학교 LMS(KLMS 등 Moodle 계열) 캘린더는 과제 마감일을 VEVENT가 아니라 VTODO(할 일, DUE 날짜만
@@ -117,7 +132,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
           uid: `${event.uid}-${instance.start.toISOString()}`,
           dtstart: instance.start.toISOString(),
           dtend: instance.end.toISOString(),
-          summary: textOf(instance.summary, "제목 없음"),
+          summary: textOf(instance.summary, "제목 없음", isMoodleSource),
           category,
         });
       }
@@ -135,7 +150,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       uid: event.uid,
       dtstart: start.toISOString(),
       dtend: end.toISOString(),
-      summary: textOf(event.summary, "제목 없음"),
+      summary: textOf(event.summary, "제목 없음", isMoodleSource),
       category,
     });
   }
@@ -152,7 +167,7 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       uid: todo.uid,
       dtstart: start.toISOString(),
       dtend: due.toISOString(),
-      summary: textOf(todo.summary, "제목 없음"),
+      summary: textOf(todo.summary, "제목 없음", isMoodleSource),
       category: todo.categories?.[0] ?? null,
     });
   }

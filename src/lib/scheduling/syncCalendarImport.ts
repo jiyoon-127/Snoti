@@ -56,6 +56,9 @@ export type SyncResult = {
   createdCount: number;
   updatedCount: number;
   removedCount: number;
+  // 과목 코드는 있는데 아직 어느 과목인지 모르는(매핑이 없는) 것들 — 코드별로 하나씩만,
+  // 예시로 실제 이벤트 제목 하나를 같이 돌려줘서 설정 화면에서 "이거 무슨 과목이에요?"로 물어볼 수 있게 한다.
+  unmappedCategories: { category: string; exampleTitle: string }[];
 };
 
 // calendar_imports 행 하나(importId)에 새로 파싱한 이벤트들을 반영한다: external_uid가 이미 있으면
@@ -97,10 +100,18 @@ export async function syncIcsEventsIntoScheduleBlocks(
   const hasAnyCategory = events.some((event) => event.category);
   const courseMappings = hasAnyCategory ? await loadCourseMappings(supabase, userId) : new Map<string, string>();
 
+  const unmappedCategoryExamples = new Map<string, string>();
+
   for (const event of events) {
     seenUids.add(event.uid);
     const existing = existingByUid.get(event.uid);
     const autoCourseId = event.category ? courseMappings.get(event.category) ?? null : null;
+
+    if (event.category && !autoCourseId && !(existing?.course_id)) {
+      if (!unmappedCategoryExamples.has(event.category)) {
+        unmappedCategoryExamples.set(event.category, event.summary);
+      }
+    }
 
     if (existing) {
       // 이미 과목이 지정돼 있으면(자동이든 사용자가 직접 골랐든) 덮어쓰지 않는다 — 아직 비어있고
@@ -161,5 +172,9 @@ export async function syncIcsEventsIntoScheduleBlocks(
     createdCount: toInsert.length,
     updatedCount,
     removedCount: staleIds.length,
+    unmappedCategories: Array.from(unmappedCategoryExamples, ([category, exampleTitle]) => ({
+      category,
+      exampleTitle,
+    })),
   };
 }
