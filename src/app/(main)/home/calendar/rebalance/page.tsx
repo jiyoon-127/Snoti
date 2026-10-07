@@ -26,6 +26,17 @@ import { formatMinutesKorean } from "@/lib/duration";
 const CALENDAR_ROUTE = "/home/calendar";
 const RESOLVED_CALENDAR_ROUTE = "/home/calendar?resolved=1";
 
+// placement_reasons의 tag 종류 (src/lib/scheduling/placeStudyBlocks.ts의 PlacementReason 참고) —
+// schedule-preview/[blockId] 페이지의 "AI 배치 이유" 화면과 같은 색 규칙을 쓴다. 재배치도 "왜
+// 이 시간에 다시 넣었는지" 근거 없이 결과만 보여주고 있었는데("확정" 버튼만 있고 이유가 안 보임),
+// 재조정이 이 프로젝트의 핵심 기능이라는 방향에 맞춰 여기도 같은 근거 표시를 붙였다.
+const REASON_TONE_CLASS: Record<string, string> = {
+  마감: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  중요도: "bg-sky-50 dark:bg-sky-500/10 text-sky-500 dark:text-sky-400",
+  빈시간: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  선호시간: "bg-violet-50 dark:bg-violet-500/10 text-violet-600 dark:text-violet-400",
+};
+
 function relativeDayLabel(iso: string): string {
   const dateOnly = toDateOnly(iso);
   const today = todayDateOnly();
@@ -347,25 +358,48 @@ export default function CalendarRebalancePage({
                 {placement.placed.map((session, index) => (
                   <div
                     key={`${session.startsAt}-${index}`}
-                    className="flex items-center gap-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4"
+                    className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4"
                   >
-                    <span className="w-14 shrink-0 text-center">
-                      <span className="block text-sm font-bold text-sky-600 dark:text-sky-400">
-                        {toDateOnly(session.startsAt).slice(5).replace("-", "/")}
+                    <div className="flex items-center gap-4">
+                      <span className="w-14 shrink-0 text-center">
+                        <span className="block text-sm font-bold text-sky-600 dark:text-sky-400">
+                          {toDateOnly(session.startsAt).slice(5).replace("-", "/")}
+                        </span>
+                        <span className="block text-xs text-slate-400 dark:text-slate-500">
+                          {relativeDayLabel(session.startsAt)}
+                        </span>
                       </span>
-                      <span className="block text-xs text-slate-400 dark:text-slate-500">
-                        {relativeDayLabel(session.startsAt)}
-                      </span>
-                    </span>
-                    <div>
-                      <p className="text-base font-bold text-slate-900 dark:text-slate-50">
-                        {withCourseBracket(original?.courseName, session.title)}
-                        {placement.placed.length > 1 ? ` · ${index + 1}차` : ""}
-                      </p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">
-                        {toTimeRangeLabel(session.startsAt, session.endsAt)}
-                      </p>
+                      <div>
+                        <p className="text-base font-bold text-slate-900 dark:text-slate-50">
+                          {withCourseBracket(original?.courseName, session.title)}
+                          {placement.placed.length > 1 ? ` · ${index + 1}차` : ""}
+                        </p>
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                          {toTimeRangeLabel(session.startsAt, session.endsAt)}
+                        </p>
+                      </div>
                     </div>
+                    {/* "왜 하필 여기에 다시 넣었는지" 근거 — 결과만 보여주고 바로 확정하게 하면
+                        재배치가 블랙박스처럼 느껴진다는 피드백에 대응. */}
+                    {session.reasons.length > 0 && (
+                      <div className="mt-3 flex flex-col gap-1.5 border-t border-sky-100 dark:border-sky-500/20 pt-3">
+                        {session.reasons.map((reason, reasonIndex) => (
+                          <div key={`${reason.tag}-${reasonIndex}`} className="flex items-start gap-2">
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+                                REASON_TONE_CLASS[reason.tag] ??
+                                "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                              }`}
+                            >
+                              {reason.tag}
+                            </span>
+                            <span className="text-xs text-slate-600 dark:text-slate-300">
+                              {reason.description}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

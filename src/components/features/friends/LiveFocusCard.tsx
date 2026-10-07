@@ -18,7 +18,7 @@ export function LiveFocusCard({
         <span className="ml-auto text-xs font-normal text-sky-400">실시간</span>
       </p>
       <div className="mt-3 flex items-center gap-3">
-        <FriendAvatar initials={friend.initials} colorClass={friend.avatarColor} />
+        <FriendAvatar colorClass={friend.avatarColor} />
         <div className="flex-1">
           <p className="text-base font-bold text-slate-900 dark:text-slate-50">{friend.name}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">{detail}</p>

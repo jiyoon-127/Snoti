@@ -5,7 +5,7 @@ import { scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 const DOT_COLORS: Record<UiScheduleBlock["tone"], string> = {
   class: "bg-amber-400",
   study: "bg-sky-400",
-  personal: "bg-violet-400",
+  personal: "bg-sky-400",
   routine: "bg-emerald-400",
 };
 

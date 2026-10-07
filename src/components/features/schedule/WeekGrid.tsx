@@ -10,7 +10,9 @@ const TIME_SLOTS = Array.from({ length: 13 }, (_, index) => 9 + index);
 // 요일 7칸을 한 화면에 다 넣다 보니 칸 하나가 너무 좁아서, 제목을 글자 1~2자만 보여주다 잘리는
 // 게 오히려 안 보이느니만 못했다(피드백) — 그래서 제목 텍스트는 포기하고, 대신 과목·정기 일정마다
 // 고유한 색을 입혀서 "이 날 뭐가 있는지"를 색만으로 한눈에 구분할 수 있게 했다. 둘 다 없는 일정
-// (가져온 개인 일정 등)은 기존 톤 색(TONE_GRID_STYLES)을 그대로 쓴다.
+// (가져온 개인 일정 등)은 기존 톤 색(TONE_GRID_STYLES)을 그대로 쓴다 — 개인 일정은 하늘색으로
+// 고정이라(toneStyles.ts), 아래 팔레트에는 일부러 하늘색을 빼서 과목·정기 일정이 개인 일정과
+// 같은 색을 받는 일이 없게 한다.
 // `dot`은 범례의 작은 원 배경색 — border 문자열에서 "border-"를 "bg-"로 바꿔 즉석에서 만들 수도
 // 있어 보이지만, 그렇게 "런타임에 문자열을 조합"해서 만든 클래스 이름은 Tailwind가 빌드 시점에
 // 소스 코드를 훑어서 어떤 클래스가 쓰였는지 찾는 방식과 안 맞는다 — teal/fuchsia의 "bg-*-400"은
@@ -22,7 +24,7 @@ const COURSE_COLOR_PALETTE: { border: string; bg: string; dot: string }[] = [
   { border: "border-amber-400", bg: "bg-amber-200 dark:bg-amber-500/40", dot: "bg-amber-400" },
   { border: "border-emerald-400", bg: "bg-emerald-200 dark:bg-emerald-500/40", dot: "bg-emerald-400" },
   { border: "border-violet-400", bg: "bg-violet-200 dark:bg-violet-500/40", dot: "bg-violet-400" },
-  { border: "border-sky-400", bg: "bg-sky-200 dark:bg-sky-500/40", dot: "bg-sky-400" },
+  { border: "border-indigo-400", bg: "bg-indigo-200 dark:bg-indigo-500/40", dot: "bg-indigo-400" },
   { border: "border-orange-400", bg: "bg-orange-200 dark:bg-orange-500/40", dot: "bg-orange-400" },
   { border: "border-teal-400", bg: "bg-teal-200 dark:bg-teal-500/40", dot: "bg-teal-400" },
   { border: "border-fuchsia-400", bg: "bg-fuchsia-200 dark:bg-fuchsia-500/40", dot: "bg-fuchsia-400" },

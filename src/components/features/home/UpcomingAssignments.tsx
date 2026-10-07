@@ -64,7 +64,7 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
           className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4"
         >
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-base font-bold text-slate-900 dark:text-slate-50">
+            <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
               {assignment.title}
             </span>
             <span className="text-sm text-slate-500 dark:text-slate-400">

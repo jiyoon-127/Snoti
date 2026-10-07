@@ -298,7 +298,7 @@ export default function CourseDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">과목명</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{course.name}</p>
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{course.name}</p>
               </div>
             )}
             <ClassMeetingsField
@@ -322,7 +322,7 @@ export default function CourseDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">중간고사</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                   {formatKoreanDateWithWeekday(course.midtermDateIso)}
                 </p>
               </div>
@@ -340,7 +340,7 @@ export default function CourseDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">기말고사</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                   {formatKoreanDateWithWeekday(course.finalDateIso)}
                 </p>
               </div>

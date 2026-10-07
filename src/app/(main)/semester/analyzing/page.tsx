@@ -108,7 +108,7 @@ export default function SyllabusAnalyzingPage() {
   if (fetchState === "error") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
-        <p className="text-lg font-bold text-slate-900 dark:text-slate-50">분석에 실패했어요</p>
+        <p className="text-base font-bold text-slate-900 dark:text-slate-50">분석에 실패했어요</p>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{errorMessage}</p>
         <button
           type="button"

@@ -12,6 +12,17 @@ import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 const DEFAULT_TASK_TITLE = "집중 시간";
 const HOME_ROUTE = "/home";
 
+// rebalance/page.tsx의 "AI 배치 이유" 근거 표시와 같은 색 규칙(placeStudyBlocks.ts의 PlacementReason) —
+// 예전엔 첫 세션 시간만 한 줄로 보여주고 바로 "확인하고 재배치" 버튼이라, 왜 그 시간에 다시
+// 넣었는지도 안 보이고 세션이 여러 개면 나머지는 "외 N개"로만 뭉뚱그려졌다. 재조정이 핵심
+// 기능이라는 방향에 맞춰 전체 세션 + 근거를 보여주도록 바꿨다.
+const REASON_TONE_CLASS: Record<string, string> = {
+  마감: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  중요도: "bg-sky-50 dark:bg-sky-500/10 text-sky-500 dark:text-sky-400",
+  빈시간: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  선호시간: "bg-violet-50 dark:bg-violet-500/10 text-violet-600 dark:text-violet-400",
+};
+
 const REASONS = [
   "예상보다 어려웠어요",
   "자료가 부족했어요",
@@ -96,8 +107,6 @@ export default function FocusIncompletePage({
       setIsConfirming(false);
     }
   }
-
-  const firstSession = placement?.placed[0];
 
   return (
     <div className="flex flex-1 flex-col">
@@ -200,15 +209,39 @@ export default function FocusIncompletePage({
             </p>
           )}
 
-          {blockId && firstSession && (
-            <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
-              남은 <span className="font-bold">{formatMinutesKorean(remainingMinutes)}</span>을{" "}
-              <span className="font-bold">
-                {toDateLabel(firstSession.startsAt)} {toTimeRangeLabel(firstSession.startsAt, firstSession.endsAt)}
-              </span>
-              에 재배치
-              {placement && placement.placed.length > 1 && ` 외 ${placement.placed.length - 1}개`}
-            </p>
+          {blockId && placement && placement.placed.length > 0 && (
+            <div className="mt-2 flex flex-col gap-2">
+              {placement.placed.map((session, index) => (
+                <div
+                  key={`${session.startsAt}-${index}`}
+                  className="rounded-lg bg-white dark:bg-slate-900 p-3"
+                >
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                    {toDateLabel(session.startsAt)} {toTimeRangeLabel(session.startsAt, session.endsAt)}
+                    {placement.placed.length > 1 ? ` · ${index + 1}차` : ""}
+                  </p>
+                  {session.reasons.length > 0 && (
+                    <div className="mt-2 flex flex-col gap-1.5">
+                      {session.reasons.map((reason, reasonIndex) => (
+                        <div key={`${reason.tag}-${reasonIndex}`} className="flex items-start gap-2">
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+                              REASON_TONE_CLASS[reason.tag] ??
+                              "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                            }`}
+                          >
+                            {reason.tag}
+                          </span>
+                          <span className="text-xs text-slate-600 dark:text-slate-300">
+                            {reason.description}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
 
           {confirmError && (

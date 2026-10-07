@@ -144,7 +144,7 @@ function EntryRow({
     <div className={`flex items-center gap-3 border-l-4 ${borderClass} py-2.5 pl-3`}>
       <span className={`w-12 shrink-0 text-sm font-bold ${timeClass}`}>{entry.timeLabel}</span>
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-base font-bold ${titleClass}`}>{entry.title}</p>
+        <p className={`truncate text-sm font-bold ${titleClass}`}>{entry.title}</p>
         <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${subtitleClass}`}>
           {entry.categoryLabel} · {entry.endTimeLabel}까지
         </p>
@@ -197,7 +197,7 @@ export function TodaySchedule({
             <SparkleIcon className="h-3.5 w-3.5" />
             다음 일정
           </p>
-          <p className="mt-1 text-lg font-bold">{nextEntry.title}</p>
+          <p className="mt-1 text-sm font-bold">{nextEntry.title}</p>
           <p className="mt-1 flex items-center gap-2 text-sm text-sky-100">
             {nextEntry.isDeadline
               ? `${nextEntry.endTimeLabel}까지`

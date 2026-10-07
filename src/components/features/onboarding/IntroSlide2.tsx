@@ -62,7 +62,7 @@ export function IntroSlide2() {
                 <p className={`text-xs font-bold ${style.text}`}>
                   {step.number}
                 </p>
-                <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{step.title}</p>
+                <p className="text-base font-bold text-slate-900 dark:text-slate-50">{step.title}</p>
                 <p className="text-sm text-slate-400 dark:text-slate-500">{step.subtitle}</p>
               </div>
             </div>

@@ -3,7 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // 모든 요청 전에 실행된다 (구 middleware.ts — Next.js 16부터 proxy.ts로 이름이 바뀜).
 // 1) 세션 토큰이 만료 직전이면 여기서 갱신해서 쿠키에 다시 써준다.
-// 2) 세션이 아예 없으면(첫 방문) 로그인 화면 없이 Supabase Anonymous Auth로 자동 로그인시킨다.
+// 2) 세션이 아예 없으면(첫 방문) /login으로 보낸다 — 예전엔 여기서 Supabase Anonymous Auth로
+//    자동 로그인시켜서 누구나 링크만 열면 바로 들어왔는데, 배포 링크를 외부에 공유하면서
+//    "Vercel 로그인 말고 우리 앱 자체 이메일 로그인으로 막아달라"는 요청에 따라 바꿨다 —
+//    이제 이메일 계정이 있어야만(로그인 또는 /login의 "회원가입"으로 새로 만들어야만) 들어온다.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -41,12 +44,15 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // /login에서는 자동 익명 로그인을 건너뛴다 — 안 그러면 로그인 폼을 보여주기도 전에
-  // 새 익명 계정이 먼저 만들어져서, 사용자가 로그인하려는 기존 계정과 뒤섞이게 된다.
-  const isLoginPage = request.nextUrl.pathname === "/login";
+  // 로그인 전에도 보여야 하는 화면들 — /login 자체는 당연하고, 스플래시(`/`)·기능 소개
+  // 워크스루(`/walkthrough`)도 "처음 온 사람이 튜토리얼을 보고 나서 로그인 화면으로" 흐름이
+  // 되려면 로그인 전 상태에서도 열려 있어야 한다(안 그러면 튜토리얼이 뜨기도 전에 /login으로
+  // 튕겨서 아무도 못 본다).
+  const PUBLIC_PATHS = ["/login", "/", "/walkthrough"];
+  const isPublicPath = PUBLIC_PATHS.includes(request.nextUrl.pathname);
 
-  if (!user && !isLoginPage) {
-    await supabase.auth.signInAnonymously();
+  if (!user && !isPublicPath) {
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   return response;

@@ -62,7 +62,7 @@ export function DateEditableField({
             type="date"
             value={value ?? ""}
             onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
-            className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+            className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
           />
           <button
             type="button"
@@ -108,7 +108,7 @@ export function DateEditableField({
               onChange={(event) => setDraft(event.target.value)}
               autoFocus
               // 저장 전엔 흐릿하게 — 체크를 눌러야 진해지면서 "저장됐다"는 게 바로 보인다.
-              className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-400 dark:text-slate-500 outline-none"
+              className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-base font-bold text-slate-400 dark:text-slate-500 outline-none"
             />
             <button
               type="button"
@@ -124,7 +124,7 @@ export function DateEditableField({
         </>
       ) : (
         <>
-          <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+          <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
             {formatKoreanDateWithWeekday(value)}
           </p>
           {value === null && noneHint && (

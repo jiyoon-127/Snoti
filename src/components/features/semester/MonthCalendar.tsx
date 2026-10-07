@@ -41,7 +41,7 @@ export function MonthCalendar({
             >
               <ChevronLeftIcon className="h-4 w-4" />
             </button>
-            <p className="w-14 text-center text-lg font-bold text-slate-900 dark:text-slate-50">
+            <p className="w-14 text-center text-base font-bold text-slate-900 dark:text-slate-50">
               {monthLabel}
             </p>
             <button
@@ -55,7 +55,7 @@ export function MonthCalendar({
             </button>
           </div>
         ) : (
-          <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
+          <p className="text-base font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
         )}
       </div>
 

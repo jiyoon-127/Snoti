@@ -7,7 +7,9 @@ import { StepDots } from "@/components/features/onboarding/StepDots";
 import { WALKTHROUGH_STEPS } from "@/components/features/onboarding/steps";
 
 // `/walkthrough` — 기능 소개 워크스루 (ui_designs/23_upload_methods.png ~ 30_rebuild.png)
-const NEXT_ROUTE_AFTER_WALKTHROUGH = "/semester/upload";
+// 튜토리얼을 보고 있다는 건 아직 계정이 없는 첫 방문자라는 뜻이라, 로그인이 아니라
+// 회원가입 탭이 기본으로 선택된 상태로 /login에 보낸다.
+const NEXT_ROUTE_AFTER_WALKTHROUGH = "/login?mode=signup";
 
 export default function WalkthroughPage() {
   const router = useRouter();

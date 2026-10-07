@@ -739,7 +739,7 @@ export default function ScheduleBlockDetailPage({
           <div className="flex flex-col gap-4">
             <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
               <p className="text-xs font-bold text-sky-500 dark:text-sky-400">{TONE_SUBTITLES[block.tone]}</p>
-              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+              <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                 {scheduleBlockDisplayTitle(block)}
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -869,7 +869,7 @@ export default function ScheduleBlockDetailPage({
                 ) : (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                     <span className="text-sm text-slate-400 dark:text-slate-500">과제 이름</span>
-                    <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                    <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                       {linkedAssignment.title}
                     </p>
                   </div>
@@ -888,7 +888,7 @@ export default function ScheduleBlockDetailPage({
                 ) : (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                     <span className="text-sm text-slate-400 dark:text-slate-500">마감일</span>
-                    <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                    <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                       {formatKoreanDateWithWeekday(linkedAssignment.dueDate)}
                     </p>
                   </div>

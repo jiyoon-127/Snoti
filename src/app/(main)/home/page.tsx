@@ -73,7 +73,7 @@ export default function HomePage() {
   const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[] | null>(null);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasCheckedInToday, setHasCheckedInToday] = useState(false);
+  const [todayFatigueScore, setTodayFatigueScore] = useState<number | null>(null);
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
 
   useEffect(() => {
@@ -121,7 +121,7 @@ export default function HomePage() {
           setUpcomingExams(upcomingExamsResult);
           setStreak(streakResult);
           setUserName(profile?.displayName ?? DEFAULT_USER_NAME);
-          setHasCheckedInToday(todayCheckin !== null);
+          setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
         }
       } catch (error) {
@@ -156,7 +156,7 @@ export default function HomePage() {
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-4 pt-6">
         <div className="flex items-center gap-2">
-          <Logo className="h-9 w-auto" />
+          <Logo className="h-10 w-auto" />
           {streak && (
             <button
               type="button"
@@ -170,7 +170,7 @@ export default function HomePage() {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-4">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-slate-50">{userName}님</h1>
           <button
             type="button"
             onClick={() => router.push(NOTIFICATIONS_ROUTE)}
@@ -204,15 +204,14 @@ export default function HomePage() {
               classEndsAt={recentlyEndedClass.endsAt}
             />
           )}
-          {!hasCheckedInToday && (
-            <FatigueCheckinCard
-              onSubmit={async (score) => {
-                const supabase = createClient();
-                await saveTodayCheckin(supabase, score);
-                setHasCheckedInToday(true);
-              }}
-            />
-          )}
+          <FatigueCheckinCard
+            initialScore={todayFatigueScore}
+            onSubmit={async (score) => {
+              const supabase = createClient();
+              await saveTodayCheckin(supabase, score);
+              setTodayFatigueScore(score);
+            }}
+          />
 
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">

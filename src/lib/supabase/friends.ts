@@ -38,7 +38,6 @@ export type IncomingRequest = {
 export type Friend = {
   id: string;
   name: string;
-  initials: string;
   avatarColor: string;
   streakDays: number;
   status: string;
@@ -253,7 +252,6 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
     const friend: Friend = {
       id: friendId,
       name,
-      initials: name.slice(0, 2),
       avatarColor: avatarColorFor(friendId),
       streakDays: currentStreakDays,
       status: isFocusingNow ? "지금 집중 중" : todayActive ? "오늘 완료" : "아직 시작 전",

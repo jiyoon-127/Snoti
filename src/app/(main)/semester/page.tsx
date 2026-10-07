@@ -22,12 +22,14 @@ const NEW_ROUTINE_ROUTE = "/semester/routine/new";
 
 // 과목이 5개 넘어가면 4색으로는 겹쳐서 옆 카드랑 구분이 안 됐다 — 한 학기 보통 수강 과목 수를
 // 감안해 8색으로 늘렸다(그 이상이면 다시 겹치지만 흔치 않은 경우).
+// sky는 일/주별 캘린더에서 "개인 일정" 전용 색으로 따로 빼뒀기 때문에(toneStyles.ts) 과목·정기
+// 일정 색에는 안 쓴다 — 안 그러면 개인 일정이랑 색이 겹쳐서 구분이 안 된다.
 const CARD_COLORS = [
   "bg-rose-100 dark:bg-rose-500/15",
   "bg-amber-100 dark:bg-amber-500/15",
   "bg-emerald-100 dark:bg-emerald-500/15",
   "bg-violet-100 dark:bg-violet-500/15",
-  "bg-sky-100 dark:bg-sky-500/15",
+  "bg-indigo-100 dark:bg-indigo-500/15",
   "bg-orange-100 dark:bg-orange-500/15",
   "bg-teal-100 dark:bg-teal-500/15",
   "bg-fuchsia-100 dark:bg-fuchsia-500/15",
@@ -166,7 +168,7 @@ export default function SemesterOverviewPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-4 pt-6">
-        <Logo className="h-9 w-auto" />
+        <Logo className="h-10 w-auto" />
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">

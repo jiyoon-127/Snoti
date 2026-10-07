@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
-import { UserPlusIcon, HeartIcon } from "@/components/ui/icons";
+import { UserPlusIcon, FlameIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -173,7 +173,7 @@ export default function FriendsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-4 pt-6">
-        <Logo className="h-9 w-auto" />
+        <Logo className="h-10 w-auto" />
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
         </div>
@@ -184,7 +184,7 @@ export default function FriendsPage() {
           <div>
             <p className="text-sm text-slate-400 dark:text-slate-500">내 친구 코드</p>
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-lg font-bold tracking-widest text-slate-900 dark:text-slate-50">
+              <span className="text-base font-bold tracking-widest text-slate-900 dark:text-slate-50">
                 {friendCode ?? "..."}
               </span>
               <button
@@ -267,7 +267,7 @@ export default function FriendsPage() {
           <div className="flex items-center justify-between rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
             <div>
               <p className="text-sm text-emerald-600 dark:text-emerald-400">내 상태</p>
-              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+              <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                 {myStreak.currentStreakDays}일 스트릭
                 {myStreak.last7Days.at(-1)?.active ? " · 오늘 완료" : ""}
               </p>
@@ -279,8 +279,8 @@ export default function FriendsPage() {
         )}
 
         {friendData && friendData.cheeredByToday.length > 0 && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
-            <HeartIcon filled className="h-4 w-4 shrink-0" />
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-orange-50 dark:bg-orange-500/10 px-4 py-3 text-sm text-orange-600 dark:text-orange-400">
+            <FlameIcon filled className="h-4 w-4 shrink-0" />
             오늘{" "}
             <span className="font-bold">
               {friendData.cheeredByToday.map((name) => `${name}님`).join(", ")}
@@ -315,10 +315,18 @@ export default function FriendsPage() {
       <button
         type="button"
         onClick={() => setShowAddPanel((current) => !current)}
-        aria-label="친구 추가"
+        aria-label={
+          incomingRequests.length > 0 ? `친구 추가 (받은 요청 ${incomingRequests.length}건)` : "친구 추가"
+        }
         className="fixed bottom-24 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-white dark:bg-slate-700 text-sky-500 dark:text-sky-400 shadow-lg"
       >
         <UserPlusIcon className="h-6 w-6" />
+        {/* 하단 탭의 안 읽은 알림 배지(주로 친구 요청)가 떠도, 그 목록이 이 "+" 패널 안에 접혀
+            있어서 들어와도 뭐가 새로 왔는지 안 보인다는 피드백 — DM 미읽음 점처럼 여기에 바로
+            표시해서 "눌러야 할 버튼"을 알려준다. */}
+        {incomingRequests.length > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-sky-500 ring-2 ring-white dark:ring-slate-800" />
+        )}
       </button>
     </div>
   );

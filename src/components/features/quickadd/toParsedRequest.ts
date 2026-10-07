@@ -11,10 +11,10 @@ const CATEGORY_LABELS: Record<AnalyzedQuickTask["category"], string> = {
 };
 
 const REASON_TONE_CLASS: Record<string, string> = {
-  마감: "bg-rose-50 text-rose-500",
-  중요도: "bg-sky-50 text-sky-500",
-  빈시간: "bg-emerald-50 text-emerald-600",
-  안내: "bg-amber-50 text-amber-600",
+  마감: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  중요도: "bg-sky-50 dark:bg-sky-500/10 text-sky-500 dark:text-sky-400",
+  빈시간: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  안내: "bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400",
 };
 
 // 캡처 직후(아직 배치 계산 전) 화면에 보여줄 요약 필드.
@@ -60,7 +60,7 @@ export function toParsedRequest(
   const reasons: QuickAddReason[] =
     placement.placed[0]?.reasons.map((reason) => ({
       tag: reason.tag,
-      toneClass: REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 text-slate-500",
+      toneClass: REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400",
       description: reason.description,
     })) ??
     (placement.unplaced

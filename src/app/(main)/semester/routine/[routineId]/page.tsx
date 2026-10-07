@@ -199,7 +199,7 @@ export default function RoutineDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">이름</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{routine.name}</p>
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{routine.name}</p>
               </div>
             )}
 

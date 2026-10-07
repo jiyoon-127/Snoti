@@ -232,7 +232,7 @@ export default function AssignmentDetailPage({
                   ))}
                 </select>
               ) : (
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                   {assignment.courseName}
                 </p>
               )}
@@ -248,7 +248,7 @@ export default function AssignmentDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">과제 이름</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{assignment.title}</p>
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{assignment.title}</p>
               </div>
             )}
 
@@ -266,7 +266,7 @@ export default function AssignmentDetailPage({
             ) : (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">마감일</span>
-                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                   {formatKoreanDateWithWeekday(assignment.dueDate)}
                 </p>
               </div>

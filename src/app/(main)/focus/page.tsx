@@ -202,7 +202,7 @@ export default function FocusPage({
         {phase === "active" ? (
           <div className="mt-8 flex flex-col gap-4">
             <div>
-              <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
+              <p className="text-base font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
               <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
                 예상 시간 {formatMinutesKorean(estimatedMinutes)}으로 계산했어요
               </p>

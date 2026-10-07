@@ -166,7 +166,7 @@ export default function StudyPatternPage() {
                 <SparkleIcon className="h-4 w-4" />
                 학습 패턴 분석
               </p>
-              <p className="mt-1.5 text-lg font-bold text-slate-900 dark:text-slate-50">
+              <p className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-50">
                 {pattern.bestHour !== null
                   ? `가장 집중이 잘 된 시간대 · ${hourLabelKorean(pattern.bestHour)}대`
                   : "아직 데이터가 부족해요"}

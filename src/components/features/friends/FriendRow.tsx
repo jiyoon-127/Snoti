@@ -1,5 +1,5 @@
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
-import { FlameIcon, HeartIcon } from "@/components/ui/icons";
+import { FlameIcon } from "@/components/ui/icons";
 import type { Friend } from "@/lib/supabase/friends";
 
 export function FriendRow({
@@ -11,7 +11,7 @@ export function FriendRow({
 }) {
   return (
     <div className="flex items-center gap-3 py-3">
-      <FriendAvatar initials={friend.initials} colorClass={friend.avatarColor} />
+      <FriendAvatar colorClass={friend.avatarColor} />
       <div className="flex-1">
         <p className="text-base font-bold text-slate-900 dark:text-slate-50">{friend.name}</p>
         <p className="flex items-center gap-1 text-sm text-slate-400 dark:text-slate-500">
@@ -21,8 +21,8 @@ export function FriendRow({
       </div>
 
       {friend.hasCheered ? (
-        <span aria-label="오늘 이미 응원함" className="text-rose-400">
-          <HeartIcon filled className="h-5 w-5" />
+        <span aria-label="오늘 이미 응원함" className="text-orange-400">
+          <FlameIcon filled className="h-5 w-5" />
         </span>
       ) : (
         <button

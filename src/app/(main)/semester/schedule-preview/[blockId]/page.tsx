@@ -105,7 +105,7 @@ export default function ScheduleReasoningPage({
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
           <p className="text-xs font-bold text-sky-500 dark:text-sky-400">학습 블록</p>
-          <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+          <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
             {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>

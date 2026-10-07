@@ -49,7 +49,7 @@ export function QuickCheckInCard({
           확인 필요
         </span>
       </div>
-      <p className="mt-2 text-base font-bold text-slate-900 dark:text-slate-50">{question}</p>
+      <p className="mt-2 text-sm font-bold text-slate-900 dark:text-slate-50">{question}</p>
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"

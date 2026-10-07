@@ -215,7 +215,7 @@ export default function ExamPlanPage({
                   onChange={(event) => setScopeDraft(event.target.value)}
                   onBlur={() => saveInputs(scopeDraft, hoursDraft)}
                   placeholder="예: 1~12장"
-                  className="mt-1 w-full border-b border-slate-200 dark:border-slate-700 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                  className="mt-1 w-full border-b border-slate-200 dark:border-slate-700 bg-transparent text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
                 />
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
@@ -229,7 +229,7 @@ export default function ExamPlanPage({
                     onChange={(event) => setHoursDraft(event.target.value)}
                     onBlur={() => saveInputs(scopeDraft, hoursDraft)}
                     placeholder="예: 18"
-                    className="w-full min-w-0 border-b border-slate-200 dark:border-slate-700 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                    className="w-full min-w-0 border-b border-slate-200 dark:border-slate-700 bg-transparent text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
                   />
                   <span className="shrink-0 text-sm text-slate-400 dark:text-slate-500">시간</span>
                 </div>

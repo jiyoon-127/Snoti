@@ -105,10 +105,10 @@ export function GradeWeightsField({
                   }
                   setDraft((current) => ({ ...current, [cell.key]: nextValue }));
                 }}
-                className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+                className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
               />
             ) : (
-              <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+              <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                 {weights[cell.key]}%
               </p>
             )}

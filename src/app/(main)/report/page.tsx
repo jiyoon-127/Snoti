@@ -61,7 +61,7 @@ export default function ReportPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between px-4 pt-6">
-        <Logo className="h-9 w-auto" />
+        <Logo className="h-10 w-auto" />
         <div className="text-right">
           <p className="text-sm font-semibold text-sky-500 dark:text-sky-400">{headerLabel ?? " "}</p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">리포트</h1>

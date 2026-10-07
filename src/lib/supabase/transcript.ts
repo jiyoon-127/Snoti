@@ -36,9 +36,11 @@ function fallsWithinSemester(createdAt: string, startDate: string, endDate: stri
   return created >= start && created <= end;
 }
 
+// 한국 대학 학사일정 기준 구분 — 3~6월은 1학기, 7~8월은 여름학기(계절학기), 9~12월은 2학기,
+// 1~2월은 겨울학기(계절학기).
 function semesterLabel(startDate: string): string {
   const [year, month] = startDate.split("-").map(Number);
-  const season = month <= 2 ? "겨울학기" : month <= 5 ? "봄학기" : month <= 8 ? "여름학기" : "가을학기";
+  const season = month <= 2 ? "겨울학기" : month <= 6 ? "1학기" : month <= 8 ? "여름학기" : "2학기";
   return `${year}년 ${season}`;
 }
 

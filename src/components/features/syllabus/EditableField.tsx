@@ -46,7 +46,7 @@ export function EditableField({
         <input
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-900 dark:text-slate-50 outline-none"
+          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
         />
       </div>
     );
@@ -82,10 +82,10 @@ export function EditableField({
           autoFocus
           // 저장 전엔 일부러 흐릿하게 보여준다 — 체크 버튼이 작아서 안 누르고 넘어가는 실수가
           // 잦았는데, "글자가 흐리다 = 아직 저장 안 됐다"가 바로 보이면 체크를 누르게 된다.
-          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-lg font-bold text-slate-400 dark:text-slate-500 outline-none"
+          className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-base font-bold text-slate-400 dark:text-slate-500 outline-none"
         />
       ) : (
-        <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{value}</p>
+        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{value}</p>
       )}
     </div>
   );

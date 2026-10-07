@@ -97,6 +97,15 @@ export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function CheckCircleIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 12.5l2.3 2.3L16 10" />
+    </svg>
+  );
+}
+
 export function CalendarClockIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>
@@ -243,6 +252,17 @@ export function GraduationCapIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+// 친구 아바타 자리채움용 — 인스타그램 기본 프로필처럼 꽉 찬 실루엣이라, 다른 아이콘들과 달리
+// 윤곽선(stroke)이 아니라 색이 꽉 찬(fill) 도형으로 그린다.
+export function UserIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 22c0-4.42 3.58-8 8-8s8 3.58 8 8z" />
+    </svg>
+  );
+}
+
 export function UsersIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>
@@ -302,19 +322,25 @@ export function AlertCircleIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function FlameIcon(props: SVGProps<SVGSVGElement>) {
+export function FlameIcon({
+  filled,
+  ...props
+}: SVGProps<SVGSVGElement> & { filled?: boolean }) {
   return (
-    <svg {...baseProps(props)}>
+    <svg {...baseProps(props)} fill={filled ? "currentColor" : "none"}>
       <path d="M12 2.5c.5 2.5-3 4-3 7.5a3 3 0 006 0c1.5 1 2.5 2.7 2.5 4.5a5.5 5.5 0 11-11 0c0-4.5 4-6 5.5-12z" />
     </svg>
   );
 }
 
+// 이전엔 원 + 바큇살(8방향 직선)이라 밝기/테마 토글 아이콘(해 모양)처럼 보인다는 피드백을 받아서,
+// 톱니가 있는 실제 톱니바퀴 모양으로 바꿨다 — 테마 전환 버튼은 따로 텍스트 버튼(ThemeToggle)이라
+// 이 아이콘과 헷갈릴 일은 없지만, 아이콘만 보고도 "설정"이라고 바로 알아볼 수 있어야 한다.
 export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>
       <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v2.2M12 18.8V21M4.9 4.9l1.55 1.55M17.55 17.55L19.1 19.1M3 12h2.2M18.8 12H21M4.9 19.1l1.55-1.55M17.55 6.45L19.1 4.9" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82A1.65 1.65 0 0 0 3 13.09H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.4 1.32 1.51 1.51H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   );
 }
