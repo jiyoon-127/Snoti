@@ -7,6 +7,7 @@ import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField, type AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
+import { AssignmentDuplicateBanner } from "@/components/features/syllabus/AssignmentDuplicateBanner";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 import { ChevronLeftIcon, TrashIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
@@ -17,12 +18,17 @@ import {
   replaceCourseMeetings,
   replaceCourseAssignments,
   deleteCourse,
+  loadAssignmentDuplicatePairs,
+  confirmAssignmentDuplicate,
+  dismissAssignmentDuplicate,
   type CourseDetail,
+  type AssignmentDuplicatePair,
 } from "@/lib/supabase/courses";
 import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import { regenerateClassBlocksForCourse } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
+import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
 
 // `/semester/course/[courseId]` — 과목 상세: 학기 화면에서 과목 카드를 누르면 들어온다.
 // 모든 필드가 alwaysEditing(= 항목마다 "연필→체크" 없이 입력하는 즉시 저장) 패턴을 쓴다 — 예전엔
@@ -31,8 +37,6 @@ import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 // 이 화면에선 isEditingBasics 하나로 "보기/수정" 전체를 묶어서, 수정 모드가 아닐 땐 아예 편집
 // UI 자체가 안 보이게(각 필드의 alwaysEditing={isEditingBasics} + showToggle={false}) 만든다.
 const BACK_ROUTE = "/semester";
-const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
-const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 export default function CourseDetailPage({
   params,
@@ -42,6 +46,7 @@ export default function CourseDetailPage({
   const router = useRouter();
   const { courseId } = use(params);
   const [course, setCourse] = useState<CourseDetail | null>(null);
+  const [duplicatePairs, setDuplicatePairs] = useState<AssignmentDuplicatePair[]>([]);
   const [semester, setSemester] = useState<SemesterInput | null>(null);
   const [classDurationMinutes, setClassDurationMinutes] = useState(75);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -71,10 +76,11 @@ export default function CourseDetailPage({
     async function load() {
       try {
         const supabase = createClient();
-        const [result, semesterResult, profileResult] = await Promise.all([
+        const [result, semesterResult, profileResult, duplicateResult] = await Promise.all([
           loadCourseDetail(supabase, courseId),
           loadSemester(supabase),
           loadProfile(supabase).catch(() => null),
+          loadAssignmentDuplicatePairs(supabase, courseId),
         ]);
         if (!cancelled) {
           if (!result) {
@@ -84,6 +90,7 @@ export default function CourseDetailPage({
           }
           setSemester(semesterResult);
           if (profileResult) setClassDurationMinutes(profileResult.preferredClassDurationMinutes);
+          setDuplicatePairs(duplicateResult);
         }
       } catch (error) {
         if (!cancelled) {
@@ -177,10 +184,40 @@ export default function CourseDetailPage({
       try {
         const supabase = createClient();
         await replaceCourseAssignments(supabase, courseId, next);
+        // 방금 저장하면서 마감일이 같은 과제가 또 생겼을 수도 있으니 다시 불러온다.
+        const duplicateResult = await loadAssignmentDuplicatePairs(supabase, courseId);
+        setDuplicatePairs(duplicateResult);
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
       }
     });
+  }
+
+  // "맞아요" — 고른 쪽 과제를 지운다. 과제 목록 화면에서도 바로 사라지게 course.assignments에서도 뺀다.
+  async function handleConfirmDuplicate(pair: AssignmentDuplicatePair, deleteId: string) {
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmAssignmentDuplicate(supabase, deleteId);
+      setCourse((current) =>
+        current ? { ...current, assignments: current.assignments.filter((a) => a.id !== deleteId) } : current
+      );
+      setDuplicatePairs((current) => current.filter((item) => item.id !== pair.id));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
+  }
+
+  // "아니에요, 둘 다 둘게요" — 의심 표시만 지운다.
+  async function handleDismissDuplicate(pair: AssignmentDuplicatePair) {
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await dismissAssignmentDuplicate(supabase, pair.id);
+      setDuplicatePairs((current) => current.filter((item) => item.id !== pair.id));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
   }
 
   async function handleDelete() {
@@ -318,6 +355,17 @@ export default function CourseDetailPage({
               alwaysEditing={isEditingBasics}
               showToggle={false}
             />
+
+            {duplicatePairs.map((pair) => (
+              <AssignmentDuplicateBanner
+                key={pair.id}
+                titleA={pair.title}
+                titleB={pair.duplicateOfTitle}
+                onDeleteA={() => handleConfirmDuplicate(pair, pair.id)}
+                onDeleteB={() => handleConfirmDuplicate(pair, pair.duplicateOfId)}
+                onDismiss={() => handleDismissDuplicate(pair)}
+              />
+            ))}
 
             <AssignmentsField
               assignments={course.assignments}

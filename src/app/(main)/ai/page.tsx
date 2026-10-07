@@ -22,7 +22,7 @@ import {
 import { confirmQuickTaskManual } from "@/lib/supabase/manualPlacement";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
-import { XIcon } from "@/components/ui/icons";
+import { XIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMinutesKorean } from "@/lib/duration";
 import { buildCurrentWeek, toTimeRangeLabel, weekdayLabel, addMinutesToIso } from "@/lib/scheduling/format";
 
@@ -42,6 +42,8 @@ export default function QuickAddPage() {
   const [phase, setPhase] = useState<"capture" | "result" | "manual-place">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
   const [captured, setCaptured] = useState<CapturedTask | null>(null);
+  // 음성/사진 인식이 틀렸을 때(예: 과목명을 잘못 알아들음) 바로 고칠 수 있게 하는 수정 모드.
+  const [isEditing, setIsEditing] = useState(false);
   const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
   const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
   const [isPlacing, setIsPlacing] = useState(false);
@@ -60,6 +62,7 @@ export default function QuickAddPage() {
     setCaptured(null);
     setParsedRequest(null);
     setPlaceError(null);
+    setIsEditing(false);
   }
 
   function handleCaptured(
@@ -71,6 +74,16 @@ export default function QuickAddPage() {
     // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
     setDuration(DEFAULT_DURATION);
     setPlaceError(null);
+    setIsEditing(false);
+  }
+
+  // "수정" 폼(ManualInputPanel)에서 다시 제출됐을 때 — 원래 인식 출처(voice/photo)는 그대로 두고
+  // (위에 "인식 완료" 문구·원문은 계속 보여주려고) 값만 바꿔치기한다.
+  function handleEditSubmit(task: AnalyzedQuickTask) {
+    setCaptured((current) => (current ? { ...current, task } : { task, source: "manual" }));
+    setDuration(DEFAULT_DURATION);
+    setPlaceError(null);
+    setIsEditing(false);
   }
 
   // 예상 소요시간이 이미 채워져 있으면(직접 입력 폼, 또는 AI가 음성/사진에서 추출) 그 정확한 값을 쓰고,
@@ -90,9 +103,28 @@ export default function QuickAddPage() {
       dueAt: captured.task.dueAt,
       estimatedMinutes: currentMinutes(),
       prefersSplit: captured.task.prefersSplit,
+      skipPlacement: captured.task.skipPlacement ?? false,
       source: captured.source,
       rawInput: captured.transcript ?? null,
     };
+  }
+
+  // "배치 안 함"을 고른 과제 — 자동 배치 미리보기 없이 바로 등록만 한다(confirmQuickTask가
+  // draft.skipPlacement를 보고 공부 시간은 저장하지 않는다).
+  async function handleConfirmNoPlacement() {
+    const draft = buildDraft();
+    if (!draft) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmQuickTask(supabase, draft);
+      router.push(HOME_ROUTE);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
+      setIsSaving(false);
+    }
   }
 
   async function runPlacementPreview() {
@@ -279,11 +311,21 @@ export default function QuickAddPage() {
     const durationLabel = formatMinutesKorean(currentMinutes());
     return (
       <div className="flex flex-1 flex-col">
-        <div className="px-4 pt-6">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {parsedRequest.title} · {durationLabel} → {parsedRequest.sessions.length}회
-          </p>
+        <div className="flex items-start gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setPhase("capture")}
+            aria-label="뒤로"
+            className="mt-1 text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">자동 배치 결과</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {parsedRequest.title} · {durationLabel} → {parsedRequest.sessions.length}회
+            </p>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-6">
@@ -386,14 +428,21 @@ export default function QuickAddPage() {
             </div>
           )}
 
-          {captured && (
+          {captured && isEditing && (
+            <ManualInputPanel initialTask={captured.task} onSubmit={handleEditSubmit} />
+          )}
+
+          {captured && !isEditing && (
             <>
               {captured.task.mockMode && (
                 <span className="w-fit rounded-full bg-amber-100 dark:bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400">
                   테스트 모드(목 데이터)
                 </span>
               )}
-              <ParsedFieldsCard request={toQuickTaskSummary(captured.task)} />
+              <ParsedFieldsCard
+                request={toQuickTaskSummary(captured.task)}
+                onEdit={() => setIsEditing(true)}
+              />
               {captured.task.estimatedMinutes == null && (
                 <DurationChips value={duration} onChange={setDuration} />
               )}
@@ -417,6 +466,15 @@ export default function QuickAddPage() {
                   className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
                 >
                   {isSaving ? "저장 중..." : "이 시간으로 약속 추가하기"}
+                </button>
+              ) : captured.task.skipPlacement ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmNoPlacement}
+                  disabled={isSaving}
+                  className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                >
+                  {isSaving ? "등록 중..." : "과제만 등록하기 (공부 시간은 나중에 직접)"}
                 </button>
               ) : (
                 <>

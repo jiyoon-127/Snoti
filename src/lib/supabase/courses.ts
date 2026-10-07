@@ -287,18 +287,18 @@ export async function replaceCourseAssignments(
 ): Promise<void> {
   const { data: existingRows, error: loadError } = await supabase
     .from("assignments")
-    .select("id")
+    .select("id, due_date")
     .eq("course_id", courseId);
   if (loadError) {
     throw new Error(loadError.message);
   }
 
-  const existingIds = new Set((existingRows ?? []).map((row) => row.id));
+  const existingById = new Map((existingRows ?? []).map((row) => [row.id, row]));
   const incomingIds = new Set(assignments.filter((a) => a.id).map((a) => a.id as string));
 
-  const idsToDelete = [...existingIds].filter((id) => !incomingIds.has(id));
-  const toUpdate = assignments.filter((a) => a.id && existingIds.has(a.id));
-  const toInsert = assignments.filter((a) => !a.id || !existingIds.has(a.id));
+  const idsToDelete = [...existingById.keys()].filter((id) => !incomingIds.has(id));
+  const toUpdate = assignments.filter((a) => a.id && existingById.has(a.id as string));
+  const toInsert = assignments.filter((a) => !a.id || !existingById.has(a.id as string));
 
   if (idsToDelete.length > 0) {
     const { error: deleteError } = await supabase.from("assignments").delete().in("id", idsToDelete);
@@ -307,18 +307,27 @@ export async function replaceCourseAssignments(
     }
   }
 
+  // 마감일이 실제로 바뀐 것만 "새로 확인이 필요한 변경"으로 보고 중복 검사 대상에 넣는다 —
+  // 안 바뀐 과제까지 매번 다시 검사하면, 한 번 "아니에요"로 확인해서 지운 표시가 다른 과제를
+  // 고칠 때마다 자꾸 되살아난다.
+  const changedUpdateIds: string[] = [];
+
   if (toUpdate.length > 0) {
     const results = await Promise.all(
-      toUpdate.map((assignment) =>
-        supabase
+      toUpdate.map((assignment) => {
+        const before = existingById.get(assignment.id as string);
+        if (before && before.due_date !== assignment.dueDate) {
+          changedUpdateIds.push(assignment.id as string);
+        }
+        return supabase
           .from("assignments")
           .update({
             title: assignment.title,
             due_date: assignment.dueDate,
             due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
           })
-          .eq("id", assignment.id as string)
-      )
+          .eq("id", assignment.id as string);
+      })
     );
     const firstError = results.find((result) => result.error)?.error;
     if (firstError) {
@@ -326,18 +335,146 @@ export async function replaceCourseAssignments(
     }
   }
 
+  let insertedIds: string[] = [];
   if (toInsert.length > 0) {
-    const { error: insertError } = await supabase.from("assignments").insert(
-      toInsert.map((assignment) => ({
-        course_id: courseId,
-        title: assignment.title,
-        due_date: assignment.dueDate,
-        due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
-      }))
-    );
+    const { data: insertedRows, error: insertError } = await supabase
+      .from("assignments")
+      .insert(
+        toInsert.map((assignment) => ({
+          course_id: courseId,
+          title: assignment.title,
+          due_date: assignment.dueDate,
+          due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
+        }))
+      )
+      .select("id");
     if (insertError) {
       throw new Error(insertError.message);
     }
+    insertedIds = (insertedRows ?? []).map((row) => row.id);
+  }
+
+  const freshIds = [...changedUpdateIds, ...insertedIds];
+  if (freshIds.length > 0) {
+    await flagAssignmentDuplicates(supabase, courseId, freshIds);
+  }
+}
+
+// 방금 새로 추가되거나 마감일이 바뀐 과제들에 대해서만, 같은 과목 안에 마감일이 같은 다른
+// 과제가 있는지 확인해서 있으면 서로 "혹시 같은 과제 아니에요?" 표시를 붙여준다. 이미 표시가
+// 있는 과제는 건드리지 않는다(사용자가 전에 확인했을 수도 있으니).
+async function flagAssignmentDuplicates(
+  supabase: TypedClient,
+  courseId: string,
+  freshIds: string[]
+): Promise<void> {
+  const { data: rows, error } = await supabase
+    .from("assignments")
+    .select("id, due_date, possible_duplicate_of_assignment_id")
+    .eq("course_id", courseId)
+    .not("due_date", "is", null);
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const all = rows ?? [];
+  const updates: { id: string; duplicateOfId: string }[] = [];
+
+  for (const freshId of freshIds) {
+    const fresh = all.find((row) => row.id === freshId);
+    if (!fresh || fresh.possible_duplicate_of_assignment_id) continue;
+    const other = all.find((row) => row.id !== freshId && row.due_date === fresh.due_date);
+    if (other) {
+      updates.push({ id: freshId, duplicateOfId: other.id });
+    }
+  }
+
+  if (updates.length > 0) {
+    const results = await Promise.all(
+      updates.map((update) =>
+        supabase
+          .from("assignments")
+          .update({ possible_duplicate_of_assignment_id: update.duplicateOfId })
+          .eq("id", update.id)
+      )
+    );
+    const firstError = results.find((result) => result.error)?.error;
+    if (firstError) {
+      throw new Error(firstError.message);
+    }
+  }
+}
+
+export type AssignmentDuplicatePair = {
+  id: string;
+  title: string;
+  dueDate: string;
+  duplicateOfId: string;
+  duplicateOfTitle: string;
+};
+
+// 과목 상세 화면에서 "혹시 같은 과제 아니에요?" 배너를 띄우기 위해 불러온다.
+//
+// 상대방 과제 제목은 자기참조 embed(assignments!possible_duplicate_of_assignment_id(title))로
+// 한 번에 가져오려 했지만, PostgREST가 자기참조 관계의 방향을 반대로(나를 가리키는 행들) 해석해서
+// 엉뚱한 쪽이 나오는 걸 확인했다 — 그래서 따로 한 번 더 조회해서 직접 매칭한다.
+export async function loadAssignmentDuplicatePairs(
+  supabase: TypedClient,
+  courseId: string
+): Promise<AssignmentDuplicatePair[]> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id, title, due_date, possible_duplicate_of_assignment_id")
+    .eq("course_id", courseId)
+    .not("possible_duplicate_of_assignment_id", "is", null);
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = (data ?? []).filter((row) => row.due_date && row.possible_duplicate_of_assignment_id);
+  const targetIds = [...new Set(rows.map((row) => row.possible_duplicate_of_assignment_id as string))];
+  const titleById = new Map<string, string>();
+  if (targetIds.length > 0) {
+    const { data: targets, error: targetsError } = await supabase
+      .from("assignments")
+      .select("id, title")
+      .in("id", targetIds);
+    if (targetsError) {
+      throw new Error(targetsError.message);
+    }
+    for (const target of targets ?? []) {
+      titleById.set(target.id, target.title);
+    }
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    dueDate: row.due_date as string,
+    duplicateOfId: row.possible_duplicate_of_assignment_id as string,
+    duplicateOfTitle: titleById.get(row.possible_duplicate_of_assignment_id as string) ?? "등록된 과제",
+  }));
+}
+
+// "맞아요" — 둘 중 고른 쪽 과제를 지운다.
+export async function confirmAssignmentDuplicate(
+  supabase: TypedClient,
+  assignmentIdToDelete: string
+): Promise<void> {
+  const { error } = await supabase.from("assignments").delete().eq("id", assignmentIdToDelete);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// "아니에요, 둘 다 둘게요" — 의심 표시만 지운다.
+export async function dismissAssignmentDuplicate(supabase: TypedClient, assignmentId: string): Promise<void> {
+  const { error } = await supabase
+    .from("assignments")
+    .update({ possible_duplicate_of_assignment_id: null })
+    .eq("id", assignmentId);
+  if (error) {
+    throw new Error(error.message);
   }
 }
 
@@ -382,6 +519,34 @@ export async function loadAssignmentById(
     title: data.title,
     dueDate: data.due_date,
     dueTime: data.due_time?.slice(0, 5) ?? null,
+  };
+}
+
+export type AssignmentDetail = AssignmentInput & { id: string; courseId: string; courseName: string };
+
+// "과제 모아보기" 상세 화면용 — 어느 과목 소속인지까지 같이 필요해서 loadAssignmentById와 따로 둔다.
+export async function loadAssignmentDetail(
+  supabase: TypedClient,
+  assignmentId: string
+): Promise<AssignmentDetail | null> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id, title, due_date, due_time, course_id, courses(name)")
+    .eq("id", assignmentId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) return null;
+
+  return {
+    id: data.id,
+    title: data.title,
+    dueDate: data.due_date,
+    dueTime: data.due_time?.slice(0, 5) ?? null,
+    courseId: data.course_id,
+    courseName: (data.courses as { name: string } | null)?.name ?? "",
   };
 }
 
@@ -462,12 +627,13 @@ export async function createAssignmentForScheduleBlock(
   return { id: assignment.id, title: input.title, dueDate: input.dueDate, dueTime };
 }
 
-// 캘린더 일정 상세에서 이미 연결된 과제를 "다른 과목 걸로 잘못 골랐다" 싶을 때 과목을 다시 고를 수
-// 있게 한다 — assignments.course_id(진짜 FK)와 schedule_blocks.course_id를 둘 다 새 과목으로
-// 옮긴다. 제목의 [과목명] 접두어는 호출한 쪽에서 새로 붙여서 따로 저장한다.
+// 이미 연결된 과제를 "다른 과목 걸로 잘못 골랐다" 싶을 때 과목을 다시 고를 수 있게 한다 —
+// assignments.course_id(진짜 FK)와, 이 과제에 연결된 schedule_blocks(나눠서 하기로 여러 개로
+// 쪼개졌을 수도 있으니 전부) 의 course_id를 새 과목으로 같이 옮긴다. 제목의 [과목명] 접두어는
+// 호출한 쪽에서 새로 붙여서 따로 저장한다.
 export async function moveAssignmentToCourse(
   supabase: TypedClient,
-  input: { assignmentId: string; blockId: string; courseId: string }
+  input: { assignmentId: string; courseId: string }
 ): Promise<void> {
   const { error: assignmentError } = await supabase
     .from("assignments")
@@ -480,7 +646,7 @@ export async function moveAssignmentToCourse(
   const { error: blockError } = await supabase
     .from("schedule_blocks")
     .update({ course_id: input.courseId })
-    .eq("id", input.blockId);
+    .eq("assignment_id", input.assignmentId);
   if (blockError) {
     throw new Error(blockError.message);
   }

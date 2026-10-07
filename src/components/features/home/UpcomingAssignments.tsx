@@ -1,5 +1,11 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { ClipboardIcon } from "@/components/ui/icons";
 import { todayDateOnly } from "@/lib/scheduling/format";
 import type { UpcomingAssignment } from "@/lib/supabase/upcomingAssignments";
+
+const ASSIGNMENTS_ROUTE = "/assignments";
 
 // due_date, todayDateOnly() 둘 다 "YYYY-MM-DD" 형식의 날짜만 있는(시각 없는) 문자열이라
 // UTC 자정 기준으로 빼도 시간대 오차 없이 정확히 날짜 차이가 나온다.
@@ -19,11 +25,29 @@ function formatDueDateLabel(dueDateIso: string): string {
   return `${Number(month)}월 ${Number(day)}일`;
 }
 
+function AssignmentsHeader() {
+  const router = useRouter();
+  return (
+    <div className="flex items-center justify-between">
+      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">다가오는 과제</p>
+      <button
+        type="button"
+        onClick={() => router.push(ASSIGNMENTS_ROUTE)}
+        aria-label="과제 모아보기"
+        className="flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-500/15 px-3 py-1.5 text-xs font-bold text-violet-600 dark:text-violet-400"
+      >
+        <ClipboardIcon className="h-4 w-4" />
+        과제
+      </button>
+    </div>
+  );
+}
+
 export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssignment[] }) {
   if (assignments.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">다가오는 과제</p>
+        <AssignmentsHeader />
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">
           다가오는 과제 마감이 없어요
         </p>
@@ -33,7 +57,7 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">다가오는 과제</p>
+      <AssignmentsHeader />
       {assignments.map((assignment) => (
         <div
           key={assignment.id}

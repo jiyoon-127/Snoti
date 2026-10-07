@@ -24,8 +24,12 @@ const GOOD_TRACK_RECORD_COMPLETION_RATE = 0.7;
 
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 
-export async function POST() {
+type GenerateBody = { dryRun?: boolean };
+
+export async function POST(request: Request) {
   const supabase = await createClient();
+  const body = (await request.json().catch(() => null)) as GenerateBody | null;
+  const dryRun = body?.dryRun === true;
 
   const {
     data: { user },
@@ -156,7 +160,10 @@ export async function POST() {
       recentAvgFatigue,
     });
 
-    if (result.placed.length > 0) {
+    // dryRun이면(자동 배치 결과 화면에서 "이대로 시작하기"를 누르기 전) 계산만 하고 저장은 안 한다
+    // — 전엔 이 화면에 들어오기만 해도 바로 실제 캘린더에 꽂혀서, 뒤로 나가도 이미 배치가 끝나
+    // 있었다. "이대로 시작하기"를 눌러야만(아래 /confirm 쪽에서) 비로소 저장되게 바꿨다.
+    if (!dryRun && result.placed.length > 0) {
       const inserts: ScheduleBlockInsert[] = result.placed.map((block) => ({
         user_id: user.id,
         course_id: block.courseId,

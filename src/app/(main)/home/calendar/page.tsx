@@ -7,6 +7,7 @@ import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
 import { DuplicateBanner } from "@/components/features/schedule/DuplicateBanner";
+import { AssignmentDuplicateBanner } from "@/components/features/syllabus/AssignmentDuplicateBanner";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -16,8 +17,17 @@ import {
   dismissCalendarImportDuplicate,
   type UiScheduleBlock,
 } from "@/lib/supabase/scheduleBlocks";
-import { loadMonthDeadlines, loadAssignmentsDueOn, CALENDAR_LEGEND, type DueAssignment } from "@/lib/supabase/calendarDeadlines";
+import {
+  loadMonthDeadlines,
+  loadAssignmentsDueOn,
+  loadExamsDueOn,
+  CALENDAR_LEGEND,
+  type DueAssignment,
+  type DueExam,
+} from "@/lib/supabase/calendarDeadlines";
+import { confirmAssignmentDuplicate, dismissAssignmentDuplicate, loadCourseSummaries } from "@/lib/supabase/courses";
 import { loadSemester } from "@/lib/supabase/semesters";
+import { buildCourseColorIndexMap } from "@/lib/scheduling/courseColors";
 import {
   buildCurrentWeek,
   todayDateOnly,
@@ -85,6 +95,7 @@ export default function CalendarPage({
   const [weekOffset, setWeekOffset] = useState(0);
   const [dayItems, setDayItems] = useState<UiScheduleBlock[] | null>(null);
   const [dueAssignments, setDueAssignments] = useState<DueAssignment[]>([]);
+  const [dueExams, setDueExams] = useState<DueExam[]>([]);
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
@@ -97,6 +108,9 @@ export default function CalendarPage({
   const [displayedYear, setDisplayedYear] = useState(() => currentYearMonth().year);
   const [displayedMonth, setDisplayedMonth] = useState(() => currentYearMonth().month);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 학기 탭 과목 카드와 같은 색 순서를 쓰려고(courseColors.ts), 과목을 생성일 순으로 한 번 불러와
+  // id -> 색 인덱스 맵을 만들어둔다. 주별 보기의 WeekGrid에 그대로 내려준다.
+  const [courseColorIndexById, setCourseColorIndexById] = useState<Map<string, number>>(new Map());
 
   // 마운트 시 1회: 학기 기간을 불러와서, 월 보기 이전/다음 버튼을 학기 시작~종료달로 제한한다.
   useEffect(() => {
@@ -121,6 +135,26 @@ export default function CalendarPage({
     };
   }, []);
 
+  // 마운트 시 1회: 주별 보기 색을 학기 탭 과목 카드와 맞추기 위한 인덱스 맵.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCourseColors() {
+      try {
+        const supabase = createClient();
+        const courses = await loadCourseSummaries(supabase);
+        if (!cancelled) setCourseColorIndexById(buildCourseColorIndexMap(courses.map((c) => c.id)));
+      } catch {
+        // 못 불러와도 WeekGrid가 자체 해시로 대체 색을 쓰니 조용히 무시한다.
+      }
+    }
+
+    loadCourseColors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -129,13 +163,15 @@ export default function CalendarPage({
         const supabase = createClient();
 
         if (view === "day") {
-          const [result, dueResult] = await Promise.all([
+          const [result, dueResult, dueExamResult] = await Promise.all([
             loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate }),
             loadAssignmentsDueOn(supabase, displayedDate),
+            loadExamsDueOn(supabase, displayedDate),
           ]);
           if (!cancelled) {
             setDayItems(result);
             setDueAssignments(dueResult);
+            setDueExams(dueExamResult);
           }
         } else if (view === "week") {
           const days = buildCurrentWeek(weekOffset);
@@ -228,6 +264,34 @@ export default function CalendarPage({
     }
   }
 
+  // "맞아요" — 같은 과목·같은 날짜인 과제 둘 중 고른 쪽을 지운다.
+  async function handleConfirmAssignmentDuplicate(deleteId: string) {
+    try {
+      const supabase = createClient();
+      await confirmAssignmentDuplicate(supabase, deleteId);
+      setDueAssignments((items) => items.filter((item) => item.id !== deleteId));
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
+  }
+
+  // "아니에요, 둘 다 둘게요" — 의심 표시만 지운다.
+  async function handleDismissAssignmentDuplicate(assignmentId: string) {
+    try {
+      const supabase = createClient();
+      await dismissAssignmentDuplicate(supabase, assignmentId);
+      setDueAssignments((items) =>
+        items.map((item) =>
+          item.id === assignmentId
+            ? { ...item, possibleDuplicateOfId: null, possibleDuplicateOfTitle: null }
+            : item
+        )
+      );
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    }
+  }
+
   const weekDaysForView = buildCurrentWeek(weekOffset);
   const weekRangeLabel = `${weekDaysForView[0].dateIso.slice(5).replace("-", "/")} ~ ${weekDaysForView[weekDaysForView.length - 1].dateIso.slice(5).replace("-", "/")}`;
 
@@ -303,23 +367,79 @@ export default function CalendarPage({
               </div>
             ) : (
               <>
+                {dueExams.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {dueExams.map((exam) => (
+                      <button
+                        key={`${exam.courseId}-${exam.kind}`}
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            exam.assignmentId
+                              ? `/assignments/${exam.assignmentId}`
+                              : `/exams/${exam.courseId}/${exam.kind}`
+                          )
+                        }
+                        className="rounded-xl bg-rose-50 dark:bg-rose-500/10 p-4 text-left"
+                      >
+                        <p className="text-xs font-bold text-rose-500 dark:text-rose-400">시험</p>
+                        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                          {exam.courseName} {exam.examLabel}
+                        </p>
+                        <p className="mt-1 text-sm text-rose-600/80 dark:text-rose-300/80">
+                          평가 비중 {exam.gradeWeightPercent}%
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {dueAssignments.length > 0 && (
                   <div className="flex flex-col gap-2">
-                    {dueAssignments.map((assignment) => (
-                      <div
-                        key={assignment.id}
-                        className="rounded-xl bg-violet-50 dark:bg-violet-500/10 p-4"
-                      >
-                        <p className="text-xs font-bold text-violet-500 dark:text-violet-400">과제 마감</p>
-                        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
-                          {assignment.courseName ? `[${assignment.courseName}] ` : ""}
-                          {assignment.title}
-                        </p>
-                        <p className="mt-1 text-sm text-violet-600/80 dark:text-violet-300/80">
-                          {assignment.dueTime ?? "23:59"}까지
-                        </p>
-                      </div>
-                    ))}
+                    {(() => {
+                      // 중복 배너 하나로 양쪽을 다 보여주니, 배너에 들어간 과제는 아래 일반
+                      // 카드로 또 안 보여준다.
+                      const coveredIds = new Set<string>();
+                      for (const assignment of dueAssignments) {
+                        if (assignment.possibleDuplicateOfId) {
+                          coveredIds.add(assignment.id);
+                          coveredIds.add(assignment.possibleDuplicateOfId);
+                        }
+                      }
+                      return dueAssignments.map((assignment) => {
+                        if (assignment.possibleDuplicateOfId && assignment.possibleDuplicateOfTitle) {
+                          return (
+                            <AssignmentDuplicateBanner
+                              key={assignment.id}
+                              titleA={assignment.title}
+                              titleB={assignment.possibleDuplicateOfTitle}
+                              onDeleteA={() => handleConfirmAssignmentDuplicate(assignment.id)}
+                              onDeleteB={() =>
+                                handleConfirmAssignmentDuplicate(assignment.possibleDuplicateOfId as string)
+                              }
+                              onDismiss={() => handleDismissAssignmentDuplicate(assignment.id)}
+                            />
+                          );
+                        }
+                        if (coveredIds.has(assignment.id)) return null;
+                        return (
+                          <button
+                            key={assignment.id}
+                            type="button"
+                            onClick={() => router.push(`/assignments/${assignment.id}`)}
+                            className="rounded-xl bg-violet-50 dark:bg-violet-500/10 p-4 text-left"
+                          >
+                            <p className="text-xs font-bold text-violet-500 dark:text-violet-400">과제 마감</p>
+                            <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                              {assignment.courseName ? `[${assignment.courseName}] ` : ""}
+                              {assignment.title}
+                            </p>
+                            <p className="mt-1 text-sm text-violet-600/80 dark:text-violet-300/80">
+                              {assignment.dueTime ?? "23:59"}까지
+                            </p>
+                          </button>
+                        );
+                      });
+                    })()}
                   </div>
                 )}
                 <DayAgenda
@@ -392,7 +512,12 @@ export default function CalendarPage({
                 <Spinner />
               </div>
             ) : (
-              <WeekGrid weekDays={weekDaysForView} blocks={weekBlocks} onSelectBlock={handleSelectBlock} />
+              <WeekGrid
+                weekDays={weekDaysForView}
+                blocks={weekBlocks}
+                courseColorIndexById={courseColorIndexById}
+                onSelectBlock={handleSelectBlock}
+              />
             )}
           </div>
         )}

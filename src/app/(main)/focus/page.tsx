@@ -14,8 +14,7 @@ import { loadStreakInfo } from "@/lib/supabase/streak";
 // `/focus` — 집중 모드 (ui_designs/12_focus.png, 31_overtime.png)
 // title/block/minutes 쿼리 파라미터로 다른 화면(예: 시험 단계별 학습)에서 특정 과제를 넘겨줄 수 있다.
 // blockId가 있으면(홈 화면의 study 블록에서 들어온 경우) 완료/미완료 시 실제 schedule_blocks에 저장한다.
-const DEFAULT_BLOCK_LABEL = "자료구조 과제 · 1차 블록";
-const DEFAULT_TASK_TITLE = "자료구조 1-35쪽";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const DEFAULT_ESTIMATED_MINUTES = 60;
 const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
@@ -30,7 +29,6 @@ export default function FocusPage({
   const router = useRouter();
   const params = use(searchParams);
   const taskTitle = params.title || DEFAULT_TASK_TITLE;
-  const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
   const blockId = params.blockId;
   const initialEstimatedMinutes =
     Number(params.minutes) > 0 ? Number(params.minutes) : DEFAULT_ESTIMATED_MINUTES;
@@ -64,9 +62,12 @@ export default function FocusPage({
     );
 
     if (!blockId) {
-      router.push(
-        `${COMPLETE_ROUTE}?estimated=${estimatedMinutes}&actual=${elapsedMinutes}`
-      );
+      const query = new URLSearchParams({
+        title: taskTitle,
+        estimated: String(estimatedMinutes),
+        actual: String(elapsedMinutes),
+      });
+      router.push(`${COMPLETE_ROUTE}?${query.toString()}`);
       return;
     }
 
@@ -79,6 +80,7 @@ export default function FocusPage({
       await completeScheduleBlock(supabase, blockId, elapsedMinutes);
 
       const query = new URLSearchParams({
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(elapsedMinutes),
         streakBefore: String(before.currentStreakDays),
@@ -96,7 +98,7 @@ export default function FocusPage({
   async function handleMarkIncomplete() {
     if (!blockId) {
       const query = new URLSearchParams({
-        block: blockLabel,
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(totalElapsedMinutes),
       });
@@ -112,7 +114,7 @@ export default function FocusPage({
 
       const query = new URLSearchParams({
         blockId,
-        block: blockLabel,
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(totalElapsedMinutes),
       });
@@ -153,7 +155,7 @@ export default function FocusPage({
           </button>
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
           </div>
         </div>
         <span

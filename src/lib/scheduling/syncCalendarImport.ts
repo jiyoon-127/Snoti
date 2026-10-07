@@ -41,6 +41,13 @@ async function loadAssignmentCandidates(
     .map((row) => ({ id: row.id, title: row.title, dueDate: row.due_date }));
 }
 
+// timestamptz 문자열끼리는 표기(소수점 자릿수, Z vs +00:00 등)가 달라도 같은 시각을 가리킬 수
+// 있어서, 그냥 문자열 비교가 아니라 실제 시각이 같은지로 비교한다.
+function sameInstant(a: string | null, b: string): boolean {
+  if (!a) return false;
+  return new Date(a).getTime() === new Date(b).getTime();
+}
+
 // KLMS 등 일부 캘린더가 이벤트에 붙여주는 과목 코드(CATEGORIES)를, 사용자가 전에 한 번 지정해둔
 // 과목과 매칭한다 — 코드 → course_id. 사용자가 명시적으로 지정한 적 있는 코드만 자동 분류된다.
 async function loadCourseMappings(supabase: TypedClient, userId: string): Promise<Map<string, string>> {
@@ -104,7 +111,9 @@ export async function syncIcsEventsIntoScheduleBlocks(
 
   const { data: existingBlocks, error: existingBlocksError } = await supabase
     .from("schedule_blocks")
-    .select("id, external_uid, course_id, assignment_id")
+    .select(
+      "id, external_uid, course_id, assignment_id, external_category, external_title, external_starts_at, external_ends_at"
+    )
     .eq("user_id", userId)
     .eq("calendar_import_id", importId);
 
@@ -167,29 +176,49 @@ export async function syncIcsEventsIntoScheduleBlocks(
     }
 
     if (existing) {
-      const updatePayload: ScheduleBlockUpdate = {
-        title: event.summary,
-        starts_at: event.dtstart,
-        ends_at: event.dtend,
-        external_category: event.category,
-        course_id: resolvedCourseId,
-      };
-      if (newAssignmentId) {
-        updatePayload.assignment_id = newAssignmentId;
-        updatePayload.tone = "study";
-      } else if (duplicateAssignmentId) {
-        updatePayload.possible_duplicate_of_assignment_id = duplicateAssignmentId;
-      }
+      // "원본(외부 캘린더)에서 이 이벤트가 실제로 바뀌었는지"를, 지금 title/starts_at/ends_at이
+      // 아니라 마지막으로 저장해둔 원본 스냅샷(external_*)과 비교한다 — 지금 값은 사용자가 이미
+      // 과제로 연결하면서 제목을 바꿨거나 "시간 바꾸기"로 옮겼을 수도 있어서, 그걸 기준으로 비교하면
+      // 사용자가 손 댄 적 없는데도 매번 "바뀌었다"고 오판해서 덮어쓰게 된다.
+      const sourceChanged =
+        existing.external_title !== event.summary ||
+        !sameInstant(existing.external_starts_at, event.dtstart) ||
+        !sameInstant(existing.external_ends_at, event.dtend);
+      const categoryChanged = existing.external_category !== event.category;
+      const courseChanged = existing.course_id !== resolvedCourseId;
+      const needsAssignmentLink = Boolean(newAssignmentId || duplicateAssignmentId);
 
-      const { error: updateBlockError } = await supabase
-        .from("schedule_blocks")
-        .update(updatePayload)
-        .eq("id", existing.id);
+      if (sourceChanged || categoryChanged || courseChanged || needsAssignmentLink) {
+        const updatePayload: ScheduleBlockUpdate = {};
+        if (sourceChanged) {
+          updatePayload.title = event.summary;
+          updatePayload.starts_at = event.dtstart;
+          updatePayload.ends_at = event.dtend;
+          updatePayload.external_title = event.summary;
+          updatePayload.external_starts_at = event.dtstart;
+          updatePayload.external_ends_at = event.dtend;
+        }
+        if (categoryChanged) updatePayload.external_category = event.category;
+        if (courseChanged) updatePayload.course_id = resolvedCourseId;
+        if (newAssignmentId) {
+          updatePayload.assignment_id = newAssignmentId;
+          updatePayload.tone = "study";
+        } else if (duplicateAssignmentId) {
+          updatePayload.possible_duplicate_of_assignment_id = duplicateAssignmentId;
+        }
 
-      if (updateBlockError) {
-        throw new Error(updateBlockError.message);
+        const { error: updateBlockError } = await supabase
+          .from("schedule_blocks")
+          .update(updatePayload)
+          .eq("id", existing.id);
+
+        if (updateBlockError) {
+          throw new Error(updateBlockError.message);
+        }
+        updatedCount += 1;
       }
-      updatedCount += 1;
+      // 아무것도 안 바뀌었으면(= 원본도 그대로, 과목/과제 연결도 그대로) 아예 쓰지 않고 넘어간다 —
+      // 사용자가 직접 바꿔둔 제목/시간이 있어도 그대로 남는다.
     } else {
       toInsert.push({
         user_id: userId,
@@ -203,6 +232,9 @@ export async function syncIcsEventsIntoScheduleBlocks(
         calendar_import_id: importId,
         external_uid: event.uid,
         external_category: event.category,
+        external_title: event.summary,
+        external_starts_at: event.dtstart,
+        external_ends_at: event.dtend,
         possible_duplicate_of_assignment_id: newAssignmentId ? null : duplicateAssignmentId,
       });
     }

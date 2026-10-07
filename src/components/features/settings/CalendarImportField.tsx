@@ -78,6 +78,7 @@ export function CalendarImportField() {
   const [imports, setImports] = useState<CalendarImportSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState("");
@@ -201,6 +202,36 @@ export function CalendarImportField() {
     setFileText(null);
   }
 
+  // 새 캘린더 추가든, 이미 등록된 캘린더의 "지금 동기화" 버튼이든 둘 다 이 함수를 거친다 —
+  // /api/calendar/import가 같은 URL/라벨이면 그 calendar_imports 행을 그대로 재사용해서
+  // 갱신해주니, 호출하는 쪽은 라벨+URL(또는 파일 내용)만 넘기면 된다.
+  async function performSync(label: string, payload: { icsText?: string; sourceUrl?: string }) {
+    setSyncError(null);
+    const response = await fetch("/api/calendar/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, ...payload }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      throw new Error(body?.error ?? "동기화에 실패했어요.");
+    }
+    setLastResult(body);
+    await refreshImports();
+
+    const unmapped: UnmappedCategory[] = body.unmappedCategories ?? [];
+    setPendingCategories(unmapped);
+    if (unmapped.length > 0 && courses === null) {
+      try {
+        const supabase = createClient();
+        setCourses(await loadCourseSummaries(supabase));
+      } catch {
+        // 과목 목록을 못 불러와도 동기화 자체는 이미 끝났으니 조용히 무시한다 — 이 경우
+        // 과목 지정 질문만 못 띄우고, 나중에 캘린더에서 블록을 직접 열어 지정할 수 있다.
+      }
+    }
+  }
+
   async function handleSync() {
     if (!fileText && !urlInput.trim()) {
       setSyncError("ICS 파일을 선택하거나 공개 URL을 입력해주세요.");
@@ -208,41 +239,29 @@ export function CalendarImportField() {
     }
 
     setIsSyncing(true);
-    setSyncError(null);
     try {
       const label = fileName ?? "공개 URL 캘린더";
-      const response = await fetch("/api/calendar/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          fileText ? { label, icsText: fileText } : { label, sourceUrl: urlInput.trim() }
-        ),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error(body?.error ?? "동기화에 실패했어요.");
-      }
-      setLastResult(body);
+      await performSync(label, fileText ? { icsText: fileText } : { sourceUrl: urlInput.trim() });
       setFileName(null);
       setFileText(null);
       setUrlInput("");
-      await refreshImports();
-
-      const unmapped: UnmappedCategory[] = body.unmappedCategories ?? [];
-      setPendingCategories(unmapped);
-      if (unmapped.length > 0 && courses === null) {
-        try {
-          const supabase = createClient();
-          setCourses(await loadCourseSummaries(supabase));
-        } catch {
-          // 과목 목록을 못 불러와도 동기화 자체는 이미 끝났으니 조용히 무시한다 — 이 경우
-          // 과목 지정 질문만 못 띄우고, 나중에 캘린더에서 블록을 직접 열어 지정할 수 있다.
-        }
-      }
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "동기화에 실패했어요.");
     } finally {
       setIsSyncing(false);
+    }
+  }
+
+  // URL 구독형 캘린더만 다시 가져올 수 있다 — 파일 업로드는 그 자리에 다시 가져올 원본이 없다.
+  async function handleSyncItem(item: CalendarImportSummary) {
+    if (!item.sourceUrl) return;
+    setSyncingItemId(item.id);
+    try {
+      await performSync(item.label, { sourceUrl: item.sourceUrl });
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "동기화에 실패했어요.");
+    } finally {
+      setSyncingItemId(null);
     }
   }
 
@@ -412,6 +431,17 @@ export function CalendarImportField() {
                   마지막 동기화 {formatSyncedAt(item.lastSyncedAt)}
                 </p>
               </div>
+              {item.sourceUrl && (
+                <button
+                  type="button"
+                  onClick={() => handleSyncItem(item)}
+                  disabled={syncingItemId === item.id}
+                  aria-label={`${item.label} 지금 동기화`}
+                  className="shrink-0 text-slate-400 dark:text-slate-500 disabled:opacity-40"
+                >
+                  <RefreshIcon className={`h-4 w-4 ${syncingItemId === item.id ? "animate-spin" : ""}`} />
+                </button>
+              )}
               {item.sourceUrl && (
                 <ToggleSwitch
                   checked={item.autoSyncEnabled}

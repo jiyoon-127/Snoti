@@ -53,6 +53,10 @@ export type Database = {
           source_file_name: string | null;
           credit_hours: number | null;
           grade: string | null;
+          midterm_scope: string | null;
+          midterm_estimated_hours: number | null;
+          final_scope: string | null;
+          final_estimated_hours: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -71,6 +75,10 @@ export type Database = {
           source_file_name?: string | null;
           credit_hours?: number | null;
           grade?: string | null;
+          midterm_scope?: string | null;
+          midterm_estimated_hours?: number | null;
+          final_scope?: string | null;
+          final_estimated_hours?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -89,6 +97,10 @@ export type Database = {
           source_file_name?: string | null;
           credit_hours?: number | null;
           grade?: string | null;
+          midterm_scope?: string | null;
+          midterm_estimated_hours?: number | null;
+          final_scope?: string | null;
+          final_estimated_hours?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -102,6 +114,7 @@ export type Database = {
           due_date: string | null;
           due_time: string | null;
           created_from_calendar_import_id: string | null;
+          possible_duplicate_of_assignment_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -111,6 +124,7 @@ export type Database = {
           due_date?: string | null;
           due_time?: string | null;
           created_from_calendar_import_id?: string | null;
+          possible_duplicate_of_assignment_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -120,6 +134,7 @@ export type Database = {
           due_date?: string | null;
           due_time?: string | null;
           created_from_calendar_import_id?: string | null;
+          possible_duplicate_of_assignment_id?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -135,6 +150,13 @@ export type Database = {
             columns: ["created_from_calendar_import_id"];
             isOneToOne: false;
             referencedRelation: "calendar_imports";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignments_possible_duplicate_of_assignment_id_fkey";
+            columns: ["possible_duplicate_of_assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
             referencedColumns: ["id"];
           },
         ];
@@ -159,6 +181,9 @@ export type Database = {
           external_uid: string | null;
           possible_duplicate_of_assignment_id: string | null;
           external_category: string | null;
+          external_title: string | null;
+          external_starts_at: string | null;
+          external_ends_at: string | null;
           routine_id: string | null;
           created_at: string;
         };
@@ -181,6 +206,9 @@ export type Database = {
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           external_category?: string | null;
+          external_title?: string | null;
+          external_starts_at?: string | null;
+          external_ends_at?: string | null;
           routine_id?: string | null;
           created_at?: string;
         };
@@ -203,6 +231,9 @@ export type Database = {
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           external_category?: string | null;
+          external_title?: string | null;
+          external_starts_at?: string | null;
+          external_ends_at?: string | null;
           routine_id?: string | null;
           created_at?: string;
         };
@@ -296,6 +327,38 @@ export type Database = {
             columns: ["routine_id"];
             isOneToOne: false;
             referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      class_checkin_dismissals: {
+        Row: {
+          id: string;
+          user_id: string;
+          course_id: string;
+          class_ends_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          course_id: string;
+          class_ends_at: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          course_id?: string;
+          class_ends_at?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "class_checkin_dismissals_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
             referencedColumns: ["id"];
           },
         ];

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { todayDateOnly } from "@/lib/scheduling/format";
+import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -32,7 +33,9 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
 
   const { data: courses, error } = await supabase
     .from("courses")
-    .select("name, midterm_date, final_date, grade_weight_midterm, grade_weight_final");
+    .select(
+      "name, midterm_date, final_date, grade_weight_midterm, grade_weight_final, assignments(title, due_date)"
+    );
 
   if (error) {
     throw new Error(error.message);
@@ -41,9 +44,16 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
   const exams: UpcomingExam[] = [];
 
   for (const course of courses ?? []) {
+    // 시험 대신 과제로 대체한 경우 courses.midterm_date/final_date는 null이라, 그 대체 과제의
+    // 마감일을 대신 시험 날짜로 쳐준다 — 안 그러면 대체한 시험은 "시험 준비" 카드에서 영영 빠진다.
+    const midtermSubDate =
+      course.assignments?.find((a) => a.title === MIDTERM_SUBSTITUTE_TITLE)?.due_date ?? null;
+    const finalSubDate =
+      course.assignments?.find((a) => a.title === FINAL_SUBSTITUTE_TITLE)?.due_date ?? null;
+
     const candidates: { label: "중간고사" | "기말고사"; date: string | null; weight: number }[] = [
-      { label: "중간고사", date: course.midterm_date, weight: course.grade_weight_midterm },
-      { label: "기말고사", date: course.final_date, weight: course.grade_weight_final },
+      { label: "중간고사", date: course.midterm_date ?? midtermSubDate, weight: course.grade_weight_midterm },
+      { label: "기말고사", date: course.final_date ?? finalSubDate, weight: course.grade_weight_final },
     ];
 
     for (const candidate of candidates) {

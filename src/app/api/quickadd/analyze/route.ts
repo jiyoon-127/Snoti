@@ -17,6 +17,9 @@ export type AnalyzedQuickTask = {
   dueAt: string | null; // ISO datetime, 항상 시간대(+09:00 등)가 포함됨
   estimatedMinutes: number | null;
   prefersSplit: boolean;
+  // "수행 방식"에서 "배치 안 함"을 고른 경우에만 true — AI 분석(음성/사진)은 이 값을 모르니 항상
+  // undefined/false이고, 사용자가 직접 입력/수정 화면(ManualInputPanel)에서만 켤 수 있다.
+  skipPlacement?: boolean;
   mockMode: boolean;
 };
 
@@ -26,21 +29,28 @@ function normalizeDueAt(dueAt: string | null): string | null {
   return /[Zz]|[+-]\d{2}:\d{2}$/.test(dueAt) ? dueAt : `${dueAt}+09:00`;
 }
 
+// 음성 인식이 "신호및시스템"을 "신호 및 시스템"처럼 띄어 쓰거나 붙여 쓰는 걸 자주 틀려서,
+// 공백을 다 지우고 비교해야 "완전 일치"가 실제로 걸린다(원래는 공백이 하나만 달라도 안 걸렸음).
+function normalizeForMatch(value: string): string {
+  return value.replace(/\s+/g, "").toLowerCase();
+}
+
 // "완전 일치" 또는 "부분 포함" 정도로 단순하게 과목명을 대조한다.
 function matchCourseId(
   courseNameGuess: string | null,
   courses: { id: string; name: string }[]
 ): string | null {
   if (!courseNameGuess) return null;
-  const guess = courseNameGuess.trim();
+  const guess = normalizeForMatch(courseNameGuess.trim());
   if (!guess) return null;
 
-  const exact = courses.find((course) => course.name === guess);
+  const exact = courses.find((course) => normalizeForMatch(course.name) === guess);
   if (exact) return exact.id;
 
-  const partial = courses.find(
-    (course) => course.name.includes(guess) || guess.includes(course.name)
-  );
+  const partial = courses.find((course) => {
+    const name = normalizeForMatch(course.name);
+    return name.includes(guess) || guess.includes(name);
+  });
   return partial?.id ?? null;
 }
 

@@ -7,13 +7,13 @@ import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo } from "@/lib/supabase/streak";
 import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
 import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
-import { SparkleIcon, XIcon } from "@/components/ui/icons";
+import { XIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
 // 실제 스트릭 반영은 /focus의 handleComplete에서 이미 끝난 상태로 여기 들어온다.
 // streakBefore(완료 처리 직전 값)는 쿼리로 받고, streakAfter(현재 값)는 여기서 다시 조회한다.
-const BLOCK_LABEL = "자료구조 과제 1차 블록";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const HOME_ROUTE = "/home";
 const DIFFICULTY_OPTIONS = ["쉬움", "적당함", "어려움"] as const;
 const DIFFICULTY_VALUES: Record<(typeof DIFFICULTY_OPTIONS)[number], 1 | 2 | 3> = {
@@ -26,6 +26,7 @@ export default function FocusCompletePage({
   searchParams,
 }: {
   searchParams: Promise<{
+    title?: string;
     estimated?: string;
     actual?: string;
     streakBefore?: string;
@@ -33,7 +34,8 @@ export default function FocusCompletePage({
   }>;
 }) {
   const router = useRouter();
-  const { estimated, actual, streakBefore, blockId } = use(searchParams);
+  const { title, estimated, actual, streakBefore, blockId } = use(searchParams);
+  const taskTitle = title || DEFAULT_TASK_TITLE;
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
     "적당함"
   );
@@ -102,7 +104,7 @@ export default function FocusCompletePage({
       <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">완료했어요 🎉</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{BLOCK_LABEL}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
         </div>
         <button
           type="button"
@@ -174,18 +176,6 @@ export default function FocusCompletePage({
               )}
             </p>
           </div>
-        </div>
-
-        <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
-            <SparkleIcon className="h-4 w-4" />
-            다음부터 이렇게 반영할게요
-          </p>
-          <p className="mt-1.5 text-sm leading-6 text-slate-700 dark:text-slate-200">
-            비슷한 계산 과제는{" "}
-            {diffMinutes > 0 ? "예상 시간보다 조금 짧게" : "예상 시간보다 여유 있게"},{" "}
-            <span className="font-bold">오후 4시대 배치</span> 우선
-          </p>
         </div>
 
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">

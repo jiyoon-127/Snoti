@@ -9,7 +9,7 @@ import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/l
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/focus/incomplete` — 미완료 처리 (ui_designs/16_incomplete.png)
-const DEFAULT_BLOCK_LABEL = "자료구조 프로젝트 · 1차";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const HOME_ROUTE = "/home";
 
 const REASONS = [
@@ -30,12 +30,12 @@ function calculateRemainingMinutes(estimatedMinutes: number, actualMinutes: numb
 export default function FocusIncompletePage({
   searchParams,
 }: {
-  searchParams: Promise<{ blockId?: string; block?: string; estimated?: string; actual?: string }>;
+  searchParams: Promise<{ blockId?: string; title?: string; estimated?: string; actual?: string }>;
 }) {
   const router = useRouter();
   const params = use(searchParams);
   const blockId = params.blockId;
-  const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
+  const taskTitle = params.title || DEFAULT_TASK_TITLE;
   const estimatedMinutes = Number(params.estimated) || 60;
   const actualMinutes = Number(params.actual) || 100;
   const overMinutes = actualMinutes - estimatedMinutes;
@@ -104,7 +104,7 @@ export default function FocusIncompletePage({
       <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">미완료 처리</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
         </div>
         <button
           type="button"

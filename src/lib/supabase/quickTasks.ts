@@ -18,6 +18,9 @@ export type QuickTaskDraft = {
   dueAt: string | null; // null이면 "오늘 + 며칠 뒤"를 기본 마감일로 쓴다
   estimatedMinutes: number | null; // null이면 기본 60분을 쓴다
   prefersSplit: boolean;
+  // true면 과제(+있으면 assignments 행)만 등록하고, 공부 시간은 전혀 자동 배치하지 않는다 —
+  // "수행 방식"에서 "배치 안 함"을 고른 경우(사용자가 나중에 직접 시간을 잡고 싶을 때).
+  skipPlacement?: boolean;
   source: "voice" | "photo" | "manual";
   rawInput: string | null;
 };
@@ -142,6 +145,12 @@ export async function confirmQuickTask(
   }
 
   const assignmentId = await maybeCreateAssignmentForQuickTask(supabase, draft);
+
+  // "배치 안 함"을 골랐으면 과제(위에서 이미 만듦)만 등록하고, 공부 시간은 전혀 자동으로
+  // 배치하지 않는다 — 나중에 사용자가 직접 시간을 잡을 수 있게 비워둔다.
+  if (draft.skipPlacement) {
+    return { placed: [], unplaced: false };
+  }
 
   const placement = await previewQuickTaskPlacement(supabase, draft, { assignmentId });
 

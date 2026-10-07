@@ -250,7 +250,6 @@ export default function ScheduleBlockDetailPage({
       const supabase = createClient();
       await moveAssignmentToCourse(supabase, {
         assignmentId: block.assignmentId,
-        blockId: block.id,
         courseId: newCourseId,
       });
       const newCourseName = (linkCourses ?? []).find((entry) => entry.id === newCourseId)?.name ?? null;

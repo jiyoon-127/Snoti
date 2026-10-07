@@ -20,6 +20,11 @@ import { loadUnreadCount } from "@/lib/supabase/notifications";
 import { loadUpcomingAssignments, type UpcomingAssignment } from "@/lib/supabase/upcomingAssignments";
 import { loadUpcomingExam, type UpcomingExam } from "@/lib/supabase/upcomingExam";
 import { loadTodayAssignmentDeadlines, type TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
+import {
+  loadClassCheckinSuppression,
+  checkinDismissalKey,
+  type ClassCheckinSuppression,
+} from "@/lib/supabase/classCheckinDismissals";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
@@ -31,13 +36,19 @@ const STREAK_ROUTE = "/home/streak";
 const RECENT_CLASS_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 // 오늘 일정 중 "방금 끝난 수업"을 찾는다 — 여러 개면 가장 최근에 끝난 것 하나만 보여준다.
-function findRecentlyEndedClass(items: UiScheduleBlock[]): UiScheduleBlock | null {
+// 이미 "없었어요"를 누른 회차이거나, 과목 자체가 음소거(muted) 상태면 후보에서 뺀다.
+function findRecentlyEndedClass(
+  items: UiScheduleBlock[],
+  suppression: ClassCheckinSuppression
+): UiScheduleBlock | null {
   const now = Date.now();
   let latest: UiScheduleBlock | null = null;
   let latestEndsAt = -Infinity;
 
   for (const item of items) {
-    if (item.tone !== "class") continue;
+    if (item.tone !== "class" || !item.courseId) continue;
+    if (suppression.mutedCourseIds.has(item.courseId)) continue;
+    if (suppression.dismissedPairs.has(checkinDismissalKey(item.courseId, item.endsAt))) continue;
     const endsAt = new Date(item.endsAt).getTime();
     if (endsAt > now || now - endsAt > RECENT_CLASS_WINDOW_MS) continue;
     if (endsAt > latestEndsAt) {
@@ -53,6 +64,10 @@ export default function HomePage() {
   const router = useRouter();
   const [userName, setUserName] = useState<string | null>(null);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [checkinSuppression, setCheckinSuppression] = useState<ClassCheckinSuppression>({
+    dismissedPairs: new Set(),
+    mutedCourseIds: new Set(),
+  });
   const [todayDeadlines, setTodayDeadlines] = useState<TodayAssignmentDeadline[] | null>(null);
   const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
   const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[] | null>(null);
@@ -87,8 +102,20 @@ export default function HomePage() {
           loadTodayCheckin(supabase),
           loadUnreadCount(supabase),
         ]);
+        // 오늘 끝난 수업이 있는 과목들만 추려서, 그 과목들에 대한 체크인 "음소거" 여부를 따로
+        // 불러온다 — 전체 과목이 아니라 오늘 관련 있는 과목만 조회하면 되니 이렇게 나눴다.
+        const classCourseIds = [
+          ...new Set(
+            scheduleResult
+              .filter((item): item is UiScheduleBlock & { courseId: string } => item.tone === "class" && Boolean(item.courseId))
+              .map((item) => item.courseId)
+          ),
+        ];
+        const suppressionResult = await loadClassCheckinSuppression(supabase, classCourseIds);
+
         if (!cancelled) {
           setTodayItems(scheduleResult);
+          setCheckinSuppression(suppressionResult);
           setTodayDeadlines(todayDeadlinesResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExams(upcomingExamsResult);
@@ -123,7 +150,7 @@ export default function HomePage() {
     );
   }
 
-  const recentlyEndedClass = todayItems ? findRecentlyEndedClass(todayItems) : null;
+  const recentlyEndedClass = todayItems ? findRecentlyEndedClass(todayItems, checkinSuppression) : null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -168,11 +195,13 @@ export default function HomePage() {
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="flex flex-col gap-4">
-          {recentlyEndedClass && (
+          {recentlyEndedClass && recentlyEndedClass.courseId && (
             <QuickCheckInCard
+              courseId={recentlyEndedClass.courseId}
               courseLabel={recentlyEndedClass.courseName ?? recentlyEndedClass.title}
               contextLabel="수업 직후 알림"
               question="새 과제 있나요?"
+              classEndsAt={recentlyEndedClass.endsAt}
             />
           )}
           {!hasCheckedInToday && (

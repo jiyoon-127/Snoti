@@ -45,3 +45,49 @@ export async function loadUpcomingAssignments(
   upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   return upcoming.slice(0, limit);
 }
+
+export type AssignmentListItem = {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  courseId: string;
+  courseName: string;
+};
+
+// "과제 모아보기" 화면용 — 지난(마감 이미 지난) 과제는 빼고, 다가오는 과제+마감일 없는 과제를
+// 모은다(다가오는 것만 limit개로 자르는 loadUpcomingAssignments와 달리 여기선 개수 제한이 없다).
+// 마감일 가까운 순으로 정렬하고, 마감일이 없는 과제는 맨 뒤로 보낸다.
+export async function loadAllAssignments(supabase: TypedClient): Promise<AssignmentListItem[]> {
+  const todayIso = todayDateOnly();
+
+  const { data: courses, error } = await supabase
+    .from("courses")
+    .select("id, name, assignments(id, title, due_date)");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const items: AssignmentListItem[] = [];
+  for (const course of courses ?? []) {
+    for (const assignment of course.assignments ?? []) {
+      if (assignment.due_date && assignment.due_date < todayIso) continue;
+      items.push({
+        id: assignment.id,
+        title: assignment.title,
+        dueDate: assignment.due_date,
+        courseId: course.id,
+        courseName: course.name,
+      });
+    }
+  }
+
+  items.sort((a, b) => {
+    if (!a.dueDate && !b.dueDate) return 0;
+    if (!a.dueDate) return 1;
+    if (!b.dueDate) return -1;
+    return a.dueDate.localeCompare(b.dueDate);
+  });
+
+  return items;
+}
