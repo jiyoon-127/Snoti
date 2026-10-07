@@ -121,8 +121,8 @@ export default function SyllabusUploadPage() {
         onDrop={handleDrop}
         className={
           isDraggingOver
-            ? "flex-1 overflow-y-auto rounded-2xl border-2 border-dashed border-sky-400 bg-sky-50/50 dark:bg-sky-500/10 px-4 py-6"
-            : "flex-1 overflow-y-auto border-2 border-dashed border-transparent px-4 py-6"
+            ? "flex-1 overflow-y-auto rounded-2xl border-2 border-dashed border-sky-400 bg-sky-50/50 dark:bg-sky-500/10 px-4 pt-6 pb-24"
+            : "flex-1 overflow-y-auto border-2 border-dashed border-transparent px-4 pt-6 pb-24"
         }
       >
         <div className="flex flex-col gap-3">

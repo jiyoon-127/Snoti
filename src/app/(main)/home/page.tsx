@@ -193,7 +193,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="flex flex-col gap-4">
           {recentlyEndedClass && recentlyEndedClass.courseId && (
             <QuickCheckInCard

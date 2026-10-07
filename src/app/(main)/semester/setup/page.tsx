@@ -151,7 +151,7 @@ export default function SemesterSetupPage() {
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간 (필수)</p>
           <div className="mt-2 flex items-center gap-2">

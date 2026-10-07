@@ -77,7 +77,7 @@ export default function NewRoutinePage() {
         과외·동아리처럼 과목은 아니지만 매주 반복되는 일정을 등록해요
       </p>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="flex flex-col gap-3">
           <EditableField label="이름" value={name} onChange={setName} alwaysEditing />
           <ClassMeetingsField

@@ -174,7 +174,7 @@ export function WeekGrid({
         </div>
 
         {courseLegend.length > 0 && (
-          <div className="mt-3 mb-16 flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-slate-100 dark:border-slate-800 pt-2">
+          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-slate-100 dark:border-slate-800 pt-2">
             {courseLegend.map((course) => {
               const dotClass = COURSE_COLOR_PALETTE[
                 resolveCourseColorIndex(course.id, courseColorIndexById)

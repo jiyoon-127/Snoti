@@ -573,6 +573,24 @@ export async function setAssignmentCompleted(
   }
 }
 
+// 과제 상세의 "삭제" 버튼 — schedule_blocks.assignment_id는 on delete set null이라, 과제만 지우면
+// 이미 배치된 공부 세션은 캘린더에 연결 없이 그대로 남는다. 과목 삭제(deleteCourse)·정기 일정
+// 삭제와 같은 이유로, 과제를 지우기 전에 그 과제로 배치된 일정부터 먼저 지운다.
+export async function deleteAssignment(supabase: TypedClient, assignmentId: string): Promise<void> {
+  const { error: blocksError } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("assignment_id", assignmentId);
+  if (blocksError) {
+    throw new Error(blocksError.message);
+  }
+
+  const { error } = await supabase.from("assignments").delete().eq("id", assignmentId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 캘린더 일정 상세에서 연결된 과제를 그 자리에서 바로 고칠 때 쓴다(id는 그대로 유지) — 0015
 // 마이그레이션에서 assignments에 처음 추가된 update 정책 덕분에, 다른 과제 편집처럼 통째로
 // 지우고 다시 넣지 않아도 된다.

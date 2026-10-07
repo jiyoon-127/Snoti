@@ -191,7 +191,7 @@ export default function SyllabusReviewPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {course.analysisFailed && (
           <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             <p className="font-bold">이 파일은 분석에 실패했어요</p>

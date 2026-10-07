@@ -477,7 +477,7 @@ export default function ScheduleBlockDetailPage({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
           {weekLoadError && (
             <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {weekLoadError}
@@ -547,7 +547,7 @@ export default function ScheduleBlockDetailPage({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
           <p className="text-sm text-slate-500 dark:text-slate-400">몇 번으로 나눌까요?</p>
           <div className="mt-2 flex gap-2">
             {SPLIT_COUNT_OPTIONS.map((count) => (
@@ -623,7 +623,7 @@ export default function ScheduleBlockDetailPage({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
           {splitWeekLoadError && (
             <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {splitWeekLoadError}
@@ -728,7 +728,7 @@ export default function ScheduleBlockDetailPage({
           ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {loadError && (
           <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
