@@ -34,35 +34,41 @@ profiles ──1:N── courses ──1:N── assignments
    │                │
    │                └──1:N── course_meetings   (주간 수업시간, 빈 시간 계산의 기준)
    │
+   ├──1:N── routines ──1:N── routine_meetings   (과목 아닌 반복 일정 — 과외/동아리 등)
    ├──1:N── semesters          (현재는 사용자당 1개 학기만 지원)
-   ├──1:N── schedule_blocks    (course_id·assignment_id 모두 선택적으로 참조)
+   ├──1:N── schedule_blocks    (course_id·assignment_id·routine_id 모두 선택적으로 참조)
    ├──1:N── quick_tasks        (course_id 선택적 — 과목 무관 항목도 저장)
    ├──1:N── streak_activity
    ├──1:N── fatigue_checkins   (하루 1건)
+   ├──1:N── class_checkin_dismissals  (수업 끝난 뒤 "새 과제 있었나요?" 카드를 "없었어요"로 닫은 기록)
    ├──1:1── user_scheduling_stats
    ├──N:N── friendships / cheers (friend_code 기반)
    ├──1:N── notifications        (친구요청/수락/응원/리마인더 — 트리거로 자동 생성)
    ├──1:N── push_subscriptions   (기기별 웹 푸시 구독)
    ├──1:N── calendar_imports     (가져온 외부 캘린더 소스, schedule_blocks.calendar_import_id로 참조됨)
+   ├──1:N── calendar_import_course_mappings  (가져온 일정의 external_category ↔ 과목 수동 매핑)
    └──1:N── feedback             (설정 화면에서 보낸 자유 서술형 피드백 — insert만 가능, 팀만 조회)
 ```
 
 | 테이블 | 역할 |
 |---|---|
-| `profiles` | 사용자 프로필. 표시이름·친구코드·선호 학습시간대(`preferred_study_windows`)·하루 최대 학습시간(`preferred_daily_max_minutes`) |
-| `courses` | 과목. 교수명, 중간/기말고사 일정, 평가비율(중간/기말/과제/기타 — `grade_weight_other`는 출석·참여 등 과제로 보기 애매한 항목용) |
+| `profiles` | 사용자 프로필. 표시이름·친구코드·선호 학습시간대(`preferred_study_windows`)·하루 최대 학습시간(`preferred_daily_max_minutes`)·기본 수업 길이(`preferred_class_duration_minutes`, 기본 75분 — 수업 시간을 저장할 때마다 마지막으로 쓴 길이로 갱신돼 다음 입력의 기본값이 된다) |
+| `courses` | 과목. 교수명, 중간/기말고사 일정, 평가비율(중간/기말/과제/기타), 학점·성적(`credit_hours`/`grade`, 둘 다 선택 입력), 시험 대비 플랜 입력값(`midterm_scope`/`midterm_estimated_hours`/`final_scope`/`final_estimated_hours`, 6.11절) |
 | `course_meetings` | 과목별 주간 수업시간(요일·시작·종료) — 빈 시간 계산의 기준이 되는 고정 일정 |
-| `assignments` | 과제/시험. 과목에 종속, 마감일. 시험이 리포트 등으로 대체되면 `"중간고사 대체 과제"` 같은 이름으로 이 테이블에 들어가고 `courses.midterm_date`는 null이 된다 |
+| `routines` / `routine_meetings` | 과목은 아니지만 매주 반복되는 일정(과외·동아리 등). `courses`/`course_meetings`와 같은 구조를 쓰되 시험·평가비율·과제 같은 과목 전용 필드가 없다(6.9절) |
+| `assignments` | 과제/시험. 과목에 종속, 마감일. 시험이 리포트 등으로 대체되면 `"중간고사 대체 과제"` 같은 이름으로 이 테이블에 들어가고 `courses.midterm_date`는 null이 된다. 같은 과목·같은 마감일의 다른 과제를 가리킬 수도 있는 자기참조 FK `possible_duplicate_of_assignment_id`(6.10절), 캘린더 동기화가 자동 생성한 과제인지 표시하는 `created_from_calendar_import_id`(해당 `calendar_imports` 행이 지워지면 cascade로 같이 삭제) |
 | `semesters` | 학기 시작일/종료일 |
-| `schedule_blocks` | 실제 배치된 일정 블록(수업/학습/개인/루틴). 완료 여부·실제 소요시간·체감 난이도(`perceived_difficulty`, 1~3)·`placement_reasons`(배치 이유) 기록 |
+| `schedule_blocks` | 실제 배치된 일정 블록(수업/학습/개인/루틴). 완료 여부·실제 소요시간·체감 난이도(`perceived_difficulty`, 1~3)·`placement_reasons`(배치 이유) 기록. 가져온 외부 일정의 과목 코드(`external_category`)와 그 일정이 가리킬 수도 있는 기존 과제(`possible_duplicate_of_assignment_id`), 마지막 동기화 시점의 원본 제목/시각 스냅샷(`external_title`/`external_starts_at`/`external_ends_at`, 6.14절) |
 | `quick_tasks` | 과목과 무관한 빠른 입력 항목(동아리/약속/기타), 분류·마감·예상시간 저장 |
 | `fatigue_checkins` | 하루 1건, 그날의 컨디션(1~5점) |
+| `class_checkin_dismissals` | "수업 끝났는데 새 과제 있었나요?" 체크인 카드를 "없었어요"로 닫은 기록. `(user_id, course_id, class_ends_at)` 단위라 같은 회차에는 다시 안 뜨고, 캘린더 동기화가 그 과목 과제를 대신 채워주고 있으면 카드 자체를 안 띄운다(6.13절) |
 | `user_scheduling_stats` | 사용자별 소요시간 보정 계수, 완료율 높은 요일/시간대 |
 | `streak_activity` | 하루 1건, 그날 학습했는지 기록 |
 | `friendships`, `cheers` | 친구 관계, 응원 기록 |
 | `notifications` | 인앱 알림함의 원본 데이터. `type`(friend_request/friend_accepted/cheer/daily_reminder), `is_read`, 발생시킨 사용자(`actor_user_id`). 클라이언트가 직접 insert하지 않고 트리거로만 생성됨 |
 | `push_subscriptions` | 사용자별 브라우저 푸시 구독 정보(endpoint, 키). 로그아웃/구독 해제 시 삭제 |
 | `calendar_imports` | 가져온 외부 캘린더 소스(라벨, URL, 마지막 동기화 시각). `schedule_blocks.calendar_import_id`로 어떤 일정이 어느 소스에서 왔는지 추적 |
+| `calendar_import_course_mappings` | KLMS처럼 이벤트마다 과목 코드(`CATEGORIES`)를 붙여주는 캘린더에서, "이 코드 = 이 과목"을 사용자가 한 번 지정해두면 다음 동기화부터 자동으로 그 과목에 분류되게 하는 매핑(`(user_id, external_category)` 유니크, 6.14절) |
 | `feedback` | 설정 화면 "피드백 보내기"에서 온 자유 서술형 텍스트 + 어느 화면에서 보냈는지(`page_path`). RLS가 insert만 허용하고 select 정책이 없어 본인도 자기 글을 다시 못 읽음(팀이 DB에서 직접 확인) |
 
 `schedule_blocks`에는 가져온 외부 일정을 표시하기 위한 컬럼 두 개가 추가됐다: `calendar_import_id`(어느 가져오기에서 왔는지)와 `external_uid`(원본 ICS의 UID — 사용자·UID 조합에 유니크 인덱스를 걸어, 같은 캘린더를 다시 동기화해도 중복 생성 없이 upsert된다).
@@ -86,8 +92,19 @@ profiles ──1:N── courses ──1:N── assignments
 | `src/components/features/syllabus/EditableField.tsx`, `DateEditableField.tsx` | 연필→체크 인라인 편집 필드 — 편집 중에는 글자를 흐리게, 체크로 저장하면 진하게 바꿔서 "체크를 안 눌러 저장이 안 되는" 실수를 시각적으로 막는다(7.4절) |
 | `src/lib/image/resizeImage.ts` | 업로드된 사진을 AI에 보내기 전 브라우저에서 리사이즈(긴 변 1600px, JPEG) — 강의계획서 업로드·퀵애드 사진 인식 양쪽에서 공용(6.8절) |
 | `src/lib/scheduling/format.ts` | 날짜/시간 포맷 헬퍼 + `scheduleBlockDisplayTitle`/`withCourseBracket` — 일정 제목에 `[과목명]`을 저장 시점이 아니라 보여줄 때마다 계산해서 붙인다(6.7절) |
+| `src/lib/scheduling/examSubstitute.ts` | `MIDTERM_SUBSTITUTE_TITLE`/`FINAL_SUBSTITUTE_TITLE` 상수 — "시험 대신 과제로 대체"가 만드는 과제 제목을 한 곳에서 관리해, 과목 상세·시험 탭·월별/일별 캘린더·홈 카드가 전부 같은 기준으로 "이 과제가 사실은 시험을 대신하는지"를 판정한다(6.11절) |
+| `src/lib/scheduling/courseColors.ts` | `buildCourseColorIndexMap(courseIds)` — 과목 생성 순서를 기준으로 과목마다 색상 인덱스를 고정해, 학기 탭 과목 카드와 주별 캘린더가 같은 과목에 항상 같은 색을 쓰게 한다(7.5절) |
+| `src/lib/scheduling/syncCalendarImport.ts` | 캘린더 재동기화 공통 로직 — 원본이 실제로 바뀐 이벤트만 DB에 반영하는 diff 비교(`sameInstant`)를 포함한다(6.14절) |
+| `src/lib/scheduling/duplicateDetection.ts` | 과제/일정 중복 후보 판단 — 같은 과목·같은 마감일(assignments), 가져온 일정과 기존 과제(schedule_blocks) 양쪽에서 공용으로 쓰는 비교 로직 |
+| `src/lib/supabase/examHub.ts` | 과목별로 "지금 챙겨야 할 시험"(중간고사 전엔 중간고사, 그 다음엔 기말고사) 하나씩만 골라 시험 탭 목록을 만든다(6.11절) |
+| `src/lib/supabase/examPlan.ts` | 시험 대비 플랜 — `placeStudyBlocks`를 재사용해 "시험범위/예상시간" 입력값을 분산 학습 세션으로 미리보기(`previewExamPlan`)하고, 확정 시에만 저장(`confirmExamPlan`)한다(6.12절) |
+| `src/lib/supabase/classCheckinDismissals.ts` | "수업 끝난 뒤 새 과제 체크인" 카드의 닫기 기록 조회/저장(6.13절) |
+| `src/lib/supabase/routines.ts` | 정기 일정(과목 아닌 반복 일정) CRUD — 저장/수정/삭제 시 `schedule_blocks`도 과목과 동일한 안전 순서로 함께 정리한다(6.9절) |
+| `src/components/features/syllabus/AssignmentDuplicateBanner.tsx` | 같은 과목·같은 마감일의 과제 두 개가 중복일 수 있다고 안내하고, 둘 중 하나를 지우거나 "중복 아님"으로 넘기는 배너(6.10절) |
+| `src/app/(main)/assignments/*` | 과제 모아보기 — 마감이 지나지 않은 전체 과제 목록과, 과제 하나를 눌렀을 때의 상세/수정 화면(6.10절) |
+| `src/app/(main)/exams/*` | 시험 탭 — 과목별 "지금 챙겨야 할 시험" 목록과, 시험 하나를 눌렀을 때의 대비 플랜 화면(6.11~6.12절) |
 | `src/lib/supabase/*.ts` | 테이블별 조회/저장 함수 (courses, scheduleBlocks, quickTasks, checkins, profile, friends, report, rebalance …) |
-| `src/app/api/schedule/generate/route.ts` | 스케줄링 엔진 호출 API — 최초 배치 |
+| `src/app/api/schedule/generate/route.ts` | 스케줄링 엔진 호출 API — 최초 배치. `dryRun` 플래그로 저장 없이 미리보기만 할 수 있다(7.6절) |
 | `src/app/api/checkins/route.ts` | 컨디션 체크인 저장 |
 | `src/app/api/calendar/export.ics/route.ts` | 표준 캘린더 파일(.ics) 내보내기 |
 | `src/app/api/calendar/import/route.ts` | ICS 파일/URL 파싱 → `calendar_imports` upsert → `schedule_blocks`에 개인 일정으로 upsert |
@@ -292,7 +309,17 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ### 5.3 KLMS 등 학교 LMS 연동 — 새 코드 없이 기존 가져오기로 해결
 
-KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력 URL 가져옴" 버튼으로 개인용 ICS 구독 URL을 발급한다. 이 URL을 5.2절의 "공개 URL로 캘린더 가져오기"에 그대로 붙여넣으면 되므로, LMS 연동을 위한 별도 코드는 만들지 않았다. 대신 이 URL에는 개인 인증 토큰이 포함돼 있어 외부에 공유하면 안 된다는 점이 사용자에게 잘 안 보이는 문제가 있어, `CalendarImportField`에 물음표 도움말 버튼을 추가해 KLMS/Google 캘린더/기타 캘린더별로 URL을 찾는 방법을 안내한다.
+KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력 URL 가져옴" 버튼으로 개인용 ICS 구독 URL을 발급한다. 이 URL을 5.2절의 "공개 URL로 캘린더 가져오기"에 그대로 붙여넣으면 되므로, LMS 연동을 위한 별도 코드는 만들지 않았다. 대신 이 URL에는 개인 인증 토큰이 포함돼 있어 외부에 공유하면 안 된다는 점이 사용자에게 잘 안 보이는 문제가 있어, `CalendarImportField`에 물음표 도움말 버튼을 추가해 KLMS/Google 캘린더/기타 캘린더별로 URL을 찾는 방법을 안내한다. KLMS는 과제(VTODO)도 함께 내려주는데 초기 구현은 일정(VEVENT)만 읽고 있어서 과제 항목이 통째로 빠졌었다 — VTODO도 파싱해 가져오도록 고쳤고, 가져오는 범위도 과거/미래 합쳐 200일로 넓혀서 학기 초에 동기화해도 이미 지난 과제나 멀리 있는 기말 일정이 빠지지 않게 했다.
+
+### 5.4 재동기화 — "매번 전부 덮어쓰기"에서 "실제로 바뀐 것만" 반영하도록 재설계
+
+**버그였던 것 — 같은 캘린더를 다시 동기화할 때마다 매번 전부 다시 쓰는 문제.** `(user_id, external_uid)` upsert라 중복 생성은 안 됐지만, 내용이 하나도 안 바뀐 이벤트까지도 매 동기화마다 `title`/`starts_at`/`ends_at`을 무조건 다시 썼다. 더 큰 문제는 사용자가 가져온 일정을 캘린더에서 직접 손댄 뒤(시간 조정 등) 같은 캘린더를 재동기화하면, 그 수동 수정이 원본 값으로 덮여 사라졌다는 것이다 — "같은 일정이면 원래 걸 두고 새 일정만 가져오고 싶다", "제목은 같은데 시간이 바뀐 건 갱신됐으면 좋겠다"는 요청이 여기서 나왔다.
+
+이걸 구분하려면 "지금 `schedule_blocks`에 있는 값"(사용자가 바꿨을 수도 있음)이 아니라 "마지막으로 동기화했을 때 원본이 어떤 값이었는지"를 따로 기억해둬야 비교가 가능하다 — `schedule_blocks`에 `external_title`/`external_starts_at`/`external_ends_at` 스냅샷 컬럼을 추가했다(`0026_calendar_sync_snapshot.sql`). `syncCalendarImport.ts`는 재동기화 때마다 이 스냅샷과 새로 받은 ICS 이벤트를 비교해서(`sameInstant` — `Z`/`+00:00` 같은 표기 차이에 흔들리지 않게 `Date` 값으로 비교), 하나도 안 바뀌었으면 그 행은 아예 건드리지 않고, 바뀌었으면(제목이 바뀌었거나 시작/종료 시각이 바뀌었거나) 그때만 `title`/`starts_at`/`ends_at`과 스냅샷을 함께 갱신한다. 결과적으로 사용자가 직접 수정한 일정은 원본이 실제로 바뀌지 않는 한 재동기화로 덮이지 않고, 원본이 실제로 바뀐 일정만 자동으로 따라간다.
+
+### 5.5 캘린더별 "지금 동기화" 버튼
+
+설정 화면에 여러 캘린더를 등록해두면, 그중 하나만 지금 당장 다시 불러오고 싶을 때도 "전체 동기화"만 가능했다. `CalendarImportField`의 각 캘린더 목록 행에 개별 새로고침 버튼을 추가해서(동기화 중엔 아이콘이 도는 것으로 진행 상태를 표시), URL 기반으로 가져온 캘린더는 그 캘린더만 골라 재동기화할 수 있게 했다.
 
 ---
 
@@ -354,6 +381,42 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 강의계획서 업로드는 반대로 "여러 과목을 한 번에 업로드"(파일/사진 그룹마다 별도 과목으로 분석)를 시도했다가, 한 번의 업로드 세션에서 과목이 여러 개로 나뉘는 게 오히려 헷갈린다는 피드백을 받고 되돌렸다 — 지금은 한 세션에서 올리는 자료는(몇 개를 몇 번에 나눠 넣든) 전부 한 과목으로 합쳐서 분석한다. 다른 과목은 이 화면을 다시 열어서(학기 화면의 "+ 과목 추가") 따로 올려야 한다. 서버(`/api/syllabus/analyze`)는 여전히 그룹 단위로 나눠 처리하는 구조(`groupSizes`)를 그대로 두고 있어서, 나중에 다시 여러 과목 업로드가 필요해지면 클라이언트만 바꾸면 된다.
 
+### 6.9 정기 일정 — 과목이 아닌 반복 일정
+
+과외·동아리처럼 매주 정해진 시간에 반복되지만 "과목"은 아닌 일정은 기존 구조에 들어갈 자리가 없었다. `routines`/`routine_meetings` 테이블을 `courses`/`course_meetings`와 같은 패턴으로 만들되, 시험·평가비율·과제 같은 과목 전용 필드는 빼고 이름과 주간 시간만 가진다. `schedule_blocks.routine_id`로 실제 캘린더 일정과 연결되고, 삭제 순서도 과목과 동일하게 안전하게 처리한다 — 정기 일정을 지우면 그 일정이 만든 `schedule_blocks`를 먼저 명시적으로 지운 다음 정기 일정 자체를 지운다(6.1절에서 과목을 지울 때와 같은 이유: `on delete set null`만 믿으면 일정은 안 지워지고 연결만 끊겨 캘린더에 이름 없는 블록이 남는다).
+
+### 6.10 과제 모아보기와 과목 내 중복 감지
+
+**과제 모아보기(`/assignments`).** 과제가 캘린더 곳곳(일별 보라색 카드, 과목 상세, 홈의 "다가오는 과제")에 흩어져 있어서 "지금 남은 과제가 전체적으로 몇 개인지" 한눈에 보는 화면이 없었다. 마감이 지나지 않은 전체 과제를 모아 보여주는 목록과, 과제 하나를 눌렀을 때 제목·마감일·과목을 그 자리에서 고칠 수 있는 상세 화면을 추가했다. 과목 재선택은 `moveAssignmentToCourse`를 그대로 재사용하는데, 이 함수는 과제 하나가 아니라 그 과제에 연결된 `schedule_blocks` 전체(이미 배치된 공부 세션들)를 한 번에 옮긴다 — 과제만 옮기고 캘린더 일정은 옛 과목에 남으면 다시 엇갈리기 때문이다. 지난 과제는 목록에서 제외한다(이미 끝난 일을 계속 보여줄 필요가 없다는 피드백).
+
+**같은 과목·같은 마감일 중복 감지.** 강의계획서로 들어온 과제와 수동으로 추가한 과제가(또는 "시험 대신 과제로 대체"로 만들어진 과제가) 사실 같은 과제를 가리키는데 이름만 다르게 중복으로 남는 경우가 있었다. `assignments.possible_duplicate_of_assignment_id`(자기참조 FK)를 추가하고, `replaceCourseAssignments`가 저장할 때 새로 생기거나 마감일이 바뀐 과제에 대해서만 같은 과목·같은 마감일의 다른 과제가 있는지 확인해 플래그를 단다(`flagAssignmentDuplicates`) — 이미 한 번 확인(병합/무시)된 쌍은 다시 플래그하지 않는다. `AssignmentDuplicateBanner`가 과목 상세와 일별 캘린더 양쪽에 떠서, 둘 중 하나를 지우거나 "중복 아님"으로 넘길 수 있다.
+
+**버그였던 것 — PostgREST 자기참조 FK 임베드가 반대 방향으로 풀리는 문제.** `assignments!possible_duplicate_of_assignment_id(title)` 같은 임베드 문법으로 중복 쌍의 제목을 한 번에 가져오려 했는데, 실제 응답은 "이 행의 FK가 가리키는 대상"이 아니라 "이 행을 가리키는 다른 행들"을 돌려주고 있었다 — 즉 FK가 설정된 쪽과 안 된 쪽의 결과가 서로 뒤바뀌어 나왔다(Playwright로 raw 응답을 직접 로깅해서 확인). 자기참조 FK에서는 PostgREST의 임베드 방향 추론을 믿을 수 없다고 판단해, 임베드 대신 두 번의 쿼리(먼저 FK id만 가져오고, 그 id들로 대상 행을 따로 조회해 클라이언트에서 매핑)로 바꿔서 해결했다 — `loadAssignmentDuplicatePairs`(courses.ts)와 `loadAssignmentsDueOn`(calendarDeadlines.ts) 양쪽에 동일하게 적용했다.
+
+### 6.11 시험 탭과 대체 과제 처리
+
+시험도 과제처럼 한 곳에서 모아보고 싶다는 요청으로 시험 탭(`/exams`)을 추가했다. `loadExamHubEntries`는 과목마다 "지금 챙겨야 할 시험" 하나만 고른다 — 오늘이 중간고사(또는 중간 대체 과제)의 날짜 이전이면 중간고사를, 그 날짜를 지났으면 기말고사를, 둘 다 없으면(이미 다 끝났거나 둘 다 안 잡혀 있으면) 그 과목은 목록에서 아예 뺀다.
+
+**대체 과제는 과제 쪽과 시험 쪽 양쪽에 다 보인다.** "시험 대신 과제로 대체" 체크박스가 만드는 과제(`"중간고사 대체 과제"`/`"기말고사 대체 과제"`, 제목은 `examSubstitute.ts`의 상수로 전역 공용)는 실질적으로 시험이기도 하고 과제이기도 해서, 홈의 "다가오는 과제"와 "다가오는 시험" 카드 양쪽에 다 뜨고, 시험 탭을 누르면 대체 과제 상세(`/assignments/[id]`)로, 실제 시험일이 있는 과목을 누르면 시험 대비 플랜(`/exams/[courseId]/[kind]`)으로 분기한다. 월별 캘린더는 대체 과제의 마감일을 과제(보라색)가 아니라 시험(빨간색)으로 분류하고, 일별 캘린더에서도 그날이 대체 과제 마감일이면 과제 마감 카드가 아니라 시험 카드(빨간색)로 보여준다.
+
+**버그였던 것 — 홈의 "다가오는 시험"이 대체 과제를 놓치던 문제.** `loadUpcomingExam`이 `courses.midterm_date`/`final_date`만 보고 있어서, 시험이 대체 과제로 바뀌어 저 두 컬럼이 null이 되면 홈 화면에서 그 시험(=대체 과제)이 통째로 사라졌다. 과목별로 대체 과제 유무도 함께 조회해서, `course.midterm_date ?? (대체 과제의 마감일)`을 실제 기준 날짜로 쓰도록 고쳤다 — 월별/일별 캘린더의 판정 로직과 같은 기준으로 맞췄다.
+
+### 6.12 시험 대비 플랜 — 미리보기 후 확정하는 배치
+
+시험 탭에서 과목을 누르면 "시험일까지 며칠 / 평가 비중 몇 % / 시험 범위 / 예상 학습 시간"을 보여주고, 시험 범위(텍스트)와 예상 학습 시간(숫자)은 그 화면에서 직접 입력·수정할 수 있다(`courses.midterm_scope`/`midterm_estimated_hours` 등, 강의계획서에도 KLMS에도 없는 값이라 사용자 입력이 유일한 소스다). 입력값이 바뀔 때마다 "하루 O시간씩 N일 분산 학습"을 자동으로 다시 계산해서 보여준다 — 기존 스케줄링 엔진(`placeStudyBlocks`)을 그대로 재사용해서, "{과목명} {중간/기말고사} 대비"라는 가상 과제 하나(마감일=시험일, 예상시간=입력한 시간)를 넣고 돌린 결과를 그대로 session별 미리보기로 보여준다(`previewExamPlan`) — 새로운 분산 로직을 또 만들지 않고 기존 엔진의 입력만 바꿔서 재사용했다.
+
+이 미리보기는 "시간표에 배치하기"를 누르기 전까지는 DB에 아무것도 쓰지 않는다. 눌러야만 `confirmExamPlan`이 같은 계산을 다시 돌려 `schedule_blocks`에 실제로 저장한다 — 퀵애드(4.1절)와 자동배치 화면(7.6절)에서 이미 쓰던 "미리보기와 확정을 분리"하는 패턴을 그대로 따른 것이다.
+
+### 6.13 수업 후 체크인 끄기 — 반복되는 질문을 억제
+
+"수업 끝났는데 새 과제 있었나요?" 체크인 카드(`QuickCheckInCard`)가 "없었어요"로 닫혔는데도 화면을 나갔다 들어오면 같은 수업 회차에 대해 다시 떴다. `class_checkin_dismissals`에 `(user_id, course_id, class_ends_at)` 단위로 닫은 기록을 남겨서 같은 회차는 다시 안 묻게 했고, 그 과목의 과제가 이미 캘린더 동기화(`assignments.created_from_calendar_import_id`)로 자동 채워지고 있으면 — 어차피 동기화가 알려줄 거라 — 체크인 카드 자체를 그 과목에는 띄우지 않는다.
+
+### 6.14 캘린더 가져오기와 기존 과제의 충돌 — 중복 표시와 과목 코드 매핑
+
+**가져온 일정 ↔ 기존 과제 중복 표시.** 캘린더 동기화(KLMS 등)로 들어온 일정이 이미 수동으로 등록해둔 과제와 같은 걸 가리킬 수도 있다(표기만 다른 경우, 예: "과제3" vs "Homework #3"). 자동으로 합치면 서로 다른 두 과제를 잘못 지울 위험이 있어서, `schedule_blocks.possible_duplicate_of_assignment_id`로 "혹시 같은 거예요?"라고 표시만 해두고 병합 여부는 사용자가 직접 확인하게 했다 — 6.10절의 같은 과목·같은 마감일 중복 감지와 판단 방식은 유사하지만, 대상이 assignments 자기참조가 아니라 schedule_blocks → assignments라 별도 컬럼으로 뒀다.
+
+**과목 코드 매핑.** KLMS 같은 일부 캘린더는 이벤트마다 과목 코드(`CATEGORIES`, 예: `"EE.20001_2026_3"`)를 함께 내려준다. 사람이 지은 과목 이름과 기계적으로 100% 맞힐 수는 없지만, 사용자가 한 번 "이 코드 = 이 과목"이라고 지정해두면(`calendar_import_course_mappings`) 다음 동기화부터는 그 코드가 붙은 일정이 자동으로 해당 과목으로 분류된다.
+
 ## 7. UI/UX 정비
 
 ### 7.1 디자인 토큰 정리
@@ -372,6 +435,34 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 과목명·과제 마감일처럼 연필→체크 두 단계로 편집하는 필드(`EditableField`, `DateEditableField`)는, 체크 버튼이 눈에 잘 안 띄어서 값을 고쳐놓고도 체크를 안 눌러 저장이 안 되는 경우가 있었다(사용자 피드백). 편집 중인 입력창 글자색을 저장 전에는 흐리게, 체크를 눌러 저장되면 진하게 바꿔서 "흐리다 = 아직 저장 안 됐다"가 바로 보이게 했다. 6.6절의 과제 이름/마감일 편집도 원래는 체크 없이 바로 저장되는 alwaysEditing 방식이었는데, "수정 버튼이 안 보인다"는 피드백을 받고 이 필드들도 연필→체크 방식으로 되돌려서 같은 흐림 효과를 적용받게 했다 — 목록형 필드(수업 시간·평가 비율·과제, 6.1절)처럼 "새 항목이 통째로 날아가는" 위험이 없는 단일 필드는 이 방식이 더 안전하다.
 
+### 7.5 주별 캘린더 — 글자 대신 과목별 색상, 그리고 화면 간 색상 통일
+
+주별 캘린더(`WeekGrid`)는 칸이 좁아서 제목 텍스트를 넣으면 다 잘려서 뭘 봐야 할지 알 수 없었다. 먼저 "이 칸이 어느 과목인지"만 색으로 구분되게 글자를 빼고 색이 있는 막대만 남겼다(마감일 같은 추가 정보는 이 단계에서는 보류 — 과목 구분이 먼저라는 피드백). 그다음 "무슨 색이 무슨 과목인지"를 작게 알 수 있도록 그리드 아래에 범례(점 + 과목명)를 추가했다.
+
+색상은 처음엔 과목 id를 해시해서 정했는데, 그러면 학기 탭의 과목 카드 색과 주별 캘린더의 색이 서로 안 맞았다("이 색깔 그대로 맞아? 더 안 뜨는 것 같아"). `courseColors.ts`의 `buildCourseColorIndexMap`이 과목 생성 순서(학기 탭이 카드 색을 정할 때 쓰는 것과 같은 순서)를 기준으로 과목마다 색상 인덱스를 고정해서, 홈 화면이 이 맵을 만들어 `WeekGrid`에 넘겨주고, 두 화면이 항상 같은 과목에 같은 색을 쓰게 맞췄다.
+
+### 7.6 자동 배치 결과 화면 — 미리보기와 확정을 분리
+
+**버그였던 것(데이터 손실 위험) — 자동 배치 결과 화면에 "들어가기만 해도" 이미 저장되던 문제.** `/semester/schedule-preview`는 화면에 들어가는 순간 `/api/schedule/generate`를 호출했고, 이 API는 호출되면 무조건 `saveScheduleBlocks`로 DB에 저장했다. 즉 결과를 "확인"만 하려고 들어가도 이미 배치가 확정된 상태라, 뒤로 가거나 "직접 배치"를 선택해도 되돌릴 방법이 없었다. API에 `dryRun` 플래그를 추가해 저장 없이 계산 결과만 돌려줄 수 있게 하고, 화면 진입 시에는 항상 `dryRun: true`로 호출해서 결과만 미리 보여주도록 바꿨다. "이대로 시작하기"를 눌러야 그 결과를 `saveScheduleBlocks`로 실제 저장하고, 뒤로가기(홈으로)와 "직접 배치"(캘린더로 이동해 수동 배치) 버튼도 추가해서 미리보기 단계에서 빠져나갈 길을 만들었다. Playwright로 미리보기 단계에서는 DB에 행이 0개, "직접 배치"를 선택해도 0개, "이대로 시작하기"를 눌렀을 때만 행이 생기는 것까지 확인했다.
+
+퀵애드(`/ai`) 쪽의 "자동 배치 결과" 화면은 이 수정과 별개의 화면이라(사용자가 처음에는 같은 화면으로 착각했지만 화면 하단 문구 형식이 달라 구분됨) 따로 손봤다 — 뒤로가기 버튼을 추가하고, "수행 방식"에 "배치 안 함" 옵션을 추가했다(7.7절).
+
+### 7.7 빠른 입력(퀵애드) — 결과 수정, 배치 보류, 과목 자동 매칭 개선
+
+음성/사진으로 인식된 결과(`ParsedFieldsCard`)를 그대로 등록하거나 전부 취소하는 것만 가능했는데, 일부만 잘못 인식됐을 때 처음부터 다시 말하거나 다시 찍어야 했다. "수정" 버튼을 추가해 인식된 값을 그대로 들고 수동 입력 화면(`ManualInputPanel`)으로 넘어가 고칠 수 있게 했다 — 같은 컴포넌트를 깨끗한 입력(신규)과 수정(기존 값 채움) 양쪽에 재사용한다.
+
+"수행 방식"에 "배치 안 함"을 추가해, 과제(필요하면 `assignments` 행)만 등록하고 공부 시간은 전혀 자동으로 잡지 않는 선택을 할 수 있게 했다(나중에 사용자가 직접 시간을 잡고 싶을 때). `confirmQuickTask`는 `skipPlacement`가 true면 과제를 만든 뒤 바로 반환하고, 배치 계산 자체를 돌리지 않는다.
+
+**버그였던 것 — 음성으로 인식된 과목명과 실제 과목이 공백 차이로 안 맞던 문제.** 음성 인식이 "신호및시스템"을 "신호 및 시스템"처럼 띄어 쓰는 경우가 있는데, 과목명 일치 로직이 공백까지 그대로 비교해서 명백히 같은 과목인데도 자동으로 선택이 안 됐다. 양쪽 문자열에서 공백을 모두 제거하고 비교하도록(`normalizeForMatch`) 고쳤다.
+
+### 7.8 로고 클릭 → 홈으로
+
+하단 탭(홈/친구/학기/리포트) 상단의 Snoti 로고가 그냥 이미지였어서 누를 수 없었다. `Logo` 컴포넌트를 `/home`으로 가는 링크로 감싸, 어느 탭에 있든 로고를 누르면 홈으로 돌아올 수 있게 했다.
+
+### 7.9 자리만 채워뒀던 가짜 데이터/문구 정리
+
+이전 라운드에서 화면을 빨리 만들어보기 위해 넣어뒀던 임시 예시 값들을 점검해서 비웠다 — 퀵애드 수동 입력의 "과목/할 일" 예시 문구를 실제로 있을 법한 "Homework 1"로 바꿨고, 과목명·설명 자리에 남아있던 "심리학"류의 임시 값들을 확인해 비어있는 기본값으로 되돌렸다. 예전에 만들다 중단한 `/exam/plan`, `/exam/steps` 화면은 어디서도 링크되지 않는 고아 상태였고 뒤에 연결된 백엔드도 없는 프런트엔드 전용 시안이었음을 확인했다 — 이번에 만든 6.11~6.12절의 시험 탭이 같은 아이디어를 실제 데이터와 연결해 새로 구현한 것이라, 이 옛 화면들은 코드에는 남아있지만 쓰이지 않는다.
+
 ---
 
 ## 8. API 엔드포인트
@@ -380,7 +471,7 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 |---|---|---|
 | `/api/syllabus/analyze` | POST | 강의계획서 PDF/사진 분석. `groupSizes`로 업로드된 파일들을 과목 단위 그룹으로 나눠 그룹마다 하나의 결과로 합쳐 추출한다(6.8절) |
 | `/api/quickadd/analyze` | POST | 빠른 입력(텍스트/사진) 분석. 사진은 `images` 배열로 여러 장을 한 번에 받아 "같은 할 일의 여러 장"으로 합쳐 인식한다(6.8절) |
-| `/api/schedule/generate` | POST | 스케줄링 엔진 호출 — 최초 배치 |
+| `/api/schedule/generate` | POST | 스케줄링 엔진 호출 — 최초 배치. `dryRun: true`면 계산 결과만 돌려주고 DB에는 저장하지 않는다(7.6절) |
 | `/api/checkins` | POST | 오늘의 컨디션 체크인 저장 |
 | `/api/calendar/export.ics` | GET | 현재 일정을 표준 캘린더 파일로 내보내기 (사용자가 버튼을 눌렀을 때만 호출되는 옵트인 방식) |
 | `/api/calendar/import` | POST | ICS 파일/URL을 개인 일정으로 가져오기 (마찬가지로 옵트인, 수동 동기화) |
@@ -414,6 +505,18 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 | 업로드 UX(드래그·붙여넣기), AI 이미지 리사이즈, 퀵애드 사진 여러 장 병합 인식 (6.8절) | 완료 | |
 | 리포트 이미지로 캡처해 공유/저장, 피드백 보내기 | 완료 | |
 | UI 디자인 시스템 정립, 전역 로딩 상태 통일, PWA 앱 바로가기, 연필→체크 편집 흐림 피드백 (7절) | 완료 | |
+| KLMS VTODO(과제) 가져오기, 가져오는 범위 200일로 확대 (5.3절) | 완료 | |
+| 캘린더 재동기화 변경분만 반영, 캘린더별 개별 "지금 동기화" 버튼 (5.4~5.5절) | 완료 | 스냅샷 컬럼(0026) 기반 diff |
+| 정기 일정(과목 아닌 반복 일정) (6.9절) | 완료 | |
+| 과제 모아보기, 과목 내 과제 중복 감지 (6.10절) | 완료 | PostgREST 자기참조 FK 임베드 방향 버그 수정 포함 |
+| 시험 탭, 대체 과제의 과제/시험 동시 노출 (6.11절) | 완료 | 홈 "다가오는 시험" 대체 과제 누락 버그 수정 포함 |
+| 시험 대비 플랜 — 미리보기 후 확정 배치 (6.12절) | 완료 | `placeStudyBlocks` 재사용 |
+| 수업 후 체크인 닫기 기록, 캘린더 동기화 과목 중 자동 숨김 (6.13절) | 완료 | |
+| 캘린더 가져오기-기존 과제 중복 표시, 과목 코드 매핑 (6.14절) | 완료 | |
+| 주별 캘린더 과목별 색상 + 범례, 학기 탭과 색상 통일 (7.5절) | 완료 | |
+| 자동 배치 결과 화면 미리보기/확정 분리 (7.6절) | 완료 | 데이터 손실 위험 버그 수정 — `dryRun` |
+| 퀵애드 결과 수정, 배치 보류 옵션, 과목 자동 매칭 공백 처리 (7.7절) | 완료 | |
+| 로고 클릭 → 홈 이동 (7.8절) | 완료 | |
 | 총 학습시간 산정·과목별 가중치 배분(`W_i=I_i×A_i×U_i`)·모드 다각화·간격 복습 (4.2~4.6절) | 설계 완료, 착수 예정 | 다음 라운드 최우선 과제 — 팀 내부 PDF 설계자료 반영 |
 | 빈 시간 탐색 구조 개선 (4.8절) | 설계 완료, 착수 예정 | |
 
