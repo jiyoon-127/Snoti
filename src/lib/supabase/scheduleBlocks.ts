@@ -217,6 +217,7 @@ export type UiScheduleBlock = {
   title: string;
   courseId?: string | null;
   courseName?: string;
+  routineId?: string | null;
   assignmentId?: string | null;
   isAiPlaced: boolean;
   status: ScheduleBlockRow["status"];
@@ -245,6 +246,7 @@ type ScheduleBlockWithCourseRow = Pick<
   | "possible_duplicate_of_assignment_id"
   | "external_category"
   | "calendar_import_id"
+  | "routine_id"
 > & { courses: { name: string } | null; duplicate_assignment: { title: string } | null };
 
 function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
@@ -256,6 +258,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     title: row.title,
     courseId: row.course_id,
     courseName: row.courses?.name ?? undefined,
+    routineId: row.routine_id,
     assignmentId: row.assignment_id,
     isAiPlaced: row.is_ai_placed,
     status: row.status,
@@ -269,7 +272,7 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, course_id, assignment_id, is_ai_placed, status, placement_reasons, possible_duplicate_of_assignment_id, external_category, calendar_import_id, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
+  "id, starts_at, ends_at, tone, title, course_id, routine_id, assignment_id, is_ai_placed, status, placement_reasons, possible_duplicate_of_assignment_id, external_category, calendar_import_id, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(

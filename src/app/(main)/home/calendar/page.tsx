@@ -28,6 +28,7 @@ import {
   type CourseDeadline,
 } from "@/lib/supabase/calendarDeadlines";
 import { confirmAssignmentDuplicate, dismissAssignmentDuplicate, loadCourseSummaries } from "@/lib/supabase/courses";
+import { loadRoutineSummaries } from "@/lib/supabase/routines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { buildCourseColorIndexMap } from "@/lib/scheduling/courseColors";
 import {
@@ -138,15 +139,22 @@ export default function CalendarPage({
     };
   }, []);
 
-  // 마운트 시 1회: 주별 보기 색을 학기 탭 과목 카드와 맞추기 위한 인덱스 맵.
+  // 마운트 시 1회: 주별 보기 색을 학기 탭 과목/정기 일정 카드와 맞추기 위한 인덱스 맵.
   useEffect(() => {
     let cancelled = false;
 
     async function loadCourseColors() {
       try {
         const supabase = createClient();
-        const courses = await loadCourseSummaries(supabase);
-        if (!cancelled) setCourseColorIndexById(buildCourseColorIndexMap(courses.map((c) => c.id)));
+        const [courses, routines] = await Promise.all([
+          loadCourseSummaries(supabase),
+          loadRoutineSummaries(supabase),
+        ]);
+        if (!cancelled) {
+          setCourseColorIndexById(
+            buildCourseColorIndexMap(courses.map((c) => c.id), routines.map((r) => r.id))
+          );
+        }
       } catch {
         // 못 불러와도 WeekGrid가 자체 해시로 대체 색을 쓰니 조용히 무시한다.
       }
