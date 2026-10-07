@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
-import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField, type AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
-import { ChevronLeftIcon, TrashIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, TrashIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -21,12 +21,15 @@ import {
 } from "@/lib/supabase/courses";
 import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import { regenerateClassBlocksForCourse } from "@/lib/supabase/scheduleBlocks";
+import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
+import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 
 // `/semester/course/[courseId]` — 과목 상세: 학기 화면에서 과목 카드를 누르면 들어온다.
-// 목록형 필드(수업 시간·평가 비율·과제)는 전부 alwaysEditing으로 쓴다 — 예전엔 연필→체크를 눌러야
-// 저장되는 기본 동작 그대로 썼는데, "새 항목을 추가하고 체크를 안 눌러서 저장이 안 되는" 실제
-// 데이터 유실 사고가 있었다(과제 하나가 DB에 아예 안 들어가 있었음). alwaysEditing이면 입력할 때마다
-// 바로바로 저장되어서 이런 실수가 구조적으로 안 생긴다.
+// 모든 필드가 alwaysEditing(= 항목마다 "연필→체크" 없이 입력하는 즉시 저장) 패턴을 쓴다 — 예전엔
+// 항목별로 따로 연필→체크를 눌러야 저장되는 방식이었는데, "새 항목을 추가하고 체크를 안 눌러서
+// 저장이 안 되는" 실제 데이터 유실 사고가 있었다(과제 하나가 DB에 아예 안 들어가 있었음).
+// 이 화면에선 isEditingBasics 하나로 "보기/수정" 전체를 묶어서, 수정 모드가 아닐 땐 아예 편집
+// UI 자체가 안 보이게(각 필드의 alwaysEditing={isEditingBasics} + showToggle={false}) 만든다.
 const BACK_ROUTE = "/semester";
 const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
 const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
@@ -40,10 +43,21 @@ export default function CourseDetailPage({
   const { courseId } = use(params);
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [semester, setSemester] = useState<SemesterInput | null>(null);
+  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // 화면 전체를 "보기/수정" 한 토글로 묶는다 — 과목명·중간고사·기말고사는 저장하기를 눌러야
+  // 반영되고(draft), 수업시간·평가비중·과제는 원래도 바뀌는 즉시 저장되지만(alwaysEditing) 이
+  // 토글이 꺼져 있는 동안은 아예 편집 UI 자체를 숨겨서 "수정하기 전엔 아무것도 못 건드린다"를
+  // 구조적으로 보장한다 — showToggle={false}로 각 칸 자체의 연필 버튼도 같이 없앤다.
+  const [isEditingBasics, setIsEditingBasics] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [draftMidtermDateIso, setDraftMidtermDateIso] = useState<string | null>(null);
+  const [draftFinalDateIso, setDraftFinalDateIso] = useState<string | null>(null);
+  const [isSavingBasics, setIsSavingBasics] = useState(false);
 
   // meetings/assignments는 "통째로 지우고 다시 넣는" 방식이라, 저장 요청이 겹치면(예: 과제 이름
   // 입력하고 바로 이어서 날짜도 입력) 두 저장이 서로 순서를 앞지르면서 같은 항목이 중복으로 남는
@@ -57,9 +71,10 @@ export default function CourseDetailPage({
     async function load() {
       try {
         const supabase = createClient();
-        const [result, semesterResult] = await Promise.all([
+        const [result, semesterResult, profileResult] = await Promise.all([
           loadCourseDetail(supabase, courseId),
           loadSemester(supabase),
+          loadProfile(supabase).catch(() => null),
         ]);
         if (!cancelled) {
           if (!result) {
@@ -68,6 +83,7 @@ export default function CourseDetailPage({
             setCourse(result);
           }
           setSemester(semesterResult);
+          if (profileResult) setClassDurationMinutes(profileResult.preferredClassDurationMinutes);
         }
       } catch (error) {
         if (!cancelled) {
@@ -92,14 +108,6 @@ export default function CourseDetailPage({
     }
   }
 
-  // 캘린더에 보이는 수업/공부 일정 제목은 courses.name을 그때그때 조인해서 즉석으로 만들기 때문에
-  // (scheduleBlockDisplayTitle), 여기서 과목명만 바꾸면 캘린더에도 자동으로 새 이름이 반영된다 —
-  // schedule_blocks를 따로 찾아 고쳐줄 필요가 없다.
-  async function handleNameChange(next: string) {
-    setCourse((current) => (current ? { ...current, name: next } : current));
-    persistFields({ name: next });
-  }
-
   function handleMeetingsChange(next: ClassMeeting[]) {
     setCourse((current) => (current ? { ...current, meetings: next } : current));
     meetingsSaveQueue.current = meetingsSaveQueue.current.then(async () => {
@@ -117,10 +125,49 @@ export default function CourseDetailPage({
             semester,
           });
         }
+        // 방금 설정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
+        const learnedDuration = lastMeetingDurationMinutes(next);
+        if (learnedDuration) {
+          updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
+        }
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
       }
     });
+  }
+
+  // 과목명/중간고사/기말고사를 한꺼번에 수정 모드로 바꾼다 — 수업시간·평가비중·과제는 이미
+  // alwaysEditing(입력하는 즉시 저장)이라 이 토글과 상관없이 항상 바로 편집 가능하다.
+  function startEditingBasics() {
+    if (!course) return;
+    setDraftName(course.name);
+    setDraftMidtermDateIso(course.midtermDateIso);
+    setDraftFinalDateIso(course.finalDateIso);
+    setIsEditingBasics(true);
+  }
+
+  async function handleSaveBasics() {
+    if (!course) return;
+    setIsSavingBasics(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await updateCourseFields(supabase, courseId, {
+        name: draftName,
+        midtermDateIso: draftMidtermDateIso,
+        finalDateIso: draftFinalDateIso,
+      });
+      setCourse((current) =>
+        current
+          ? { ...current, name: draftName, midtermDateIso: draftMidtermDateIso, finalDateIso: draftFinalDateIso }
+          : current
+      );
+      setIsEditingBasics(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
+    } finally {
+      setIsSavingBasics(false);
+    }
   }
 
   function handleAssignmentsChange(next: AssignmentInput[]) {
@@ -168,9 +215,30 @@ export default function CourseDetailPage({
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+        <h1 className="flex-1 text-xl font-bold text-slate-900 dark:text-slate-50">
           {course?.name ?? "과목 상세"}
         </h1>
+        {course &&
+          (isEditingBasics ? (
+            <button
+              type="button"
+              onClick={handleSaveBasics}
+              disabled={isSavingBasics}
+              className="flex shrink-0 items-center gap-1 text-sm font-bold text-sky-500 dark:text-sky-400 disabled:opacity-60"
+            >
+              <CheckIcon className="h-4 w-4" />
+              {isSavingBasics ? "저장 중..." : "저장하기"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startEditingBasics}
+              className="flex shrink-0 items-center gap-1 text-sm font-semibold text-slate-500 dark:text-slate-400"
+            >
+              <PencilIcon className="h-4 w-4" />
+              수정하기
+            </button>
+          ))}
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
@@ -188,39 +256,58 @@ export default function CourseDetailPage({
 
         {course && (
           <div className="flex flex-col gap-3">
-            <EditableField
-              label="과목명"
-              value={course.name}
-              onChange={handleNameChange}
-            />
+            {isEditingBasics ? (
+              <EditableField label="과목명" value={draftName} onChange={setDraftName} alwaysEditing />
+            ) : (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <span className="text-sm text-slate-400 dark:text-slate-500">과목명</span>
+                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">{course.name}</p>
+              </div>
+            )}
             <ClassMeetingsField
               meetings={course.meetings}
               needsReview={false}
               onChange={handleMeetingsChange}
-              alwaysEditing
+              alwaysEditing={isEditingBasics}
+              showToggle={false}
+              defaultDurationMinutes={classDurationMinutes}
             />
-            <ExamDateField
-              label="중간고사"
-              examDateIso={course.midtermDateIso}
-              assignments={course.assignments}
-              substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
-              onChangeExamDate={(next) => {
-                setCourse((current) => (current ? { ...current, midtermDateIso: next } : current));
-                persistFields({ midtermDateIso: next });
-              }}
-              onChangeAssignments={handleAssignmentsChange}
-            />
-            <ExamDateField
-              label="기말고사"
-              examDateIso={course.finalDateIso}
-              assignments={course.assignments}
-              substituteTitle={FINAL_SUBSTITUTE_TITLE}
-              onChangeExamDate={(next) => {
-                setCourse((current) => (current ? { ...current, finalDateIso: next } : current));
-                persistFields({ finalDateIso: next });
-              }}
-              onChangeAssignments={handleAssignmentsChange}
-            />
+            {isEditingBasics ? (
+              <ExamDateField
+                label="중간고사"
+                examDateIso={draftMidtermDateIso}
+                assignments={course.assignments}
+                substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+                onChangeExamDate={setDraftMidtermDateIso}
+                onChangeAssignments={handleAssignmentsChange}
+                alwaysEditing
+              />
+            ) : (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <span className="text-sm text-slate-400 dark:text-slate-500">중간고사</span>
+                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                  {formatKoreanDateWithWeekday(course.midtermDateIso)}
+                </p>
+              </div>
+            )}
+            {isEditingBasics ? (
+              <ExamDateField
+                label="기말고사"
+                examDateIso={draftFinalDateIso}
+                assignments={course.assignments}
+                substituteTitle={FINAL_SUBSTITUTE_TITLE}
+                onChangeExamDate={setDraftFinalDateIso}
+                onChangeAssignments={handleAssignmentsChange}
+                alwaysEditing
+              />
+            ) : (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <span className="text-sm text-slate-400 dark:text-slate-500">기말고사</span>
+                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                  {formatKoreanDateWithWeekday(course.finalDateIso)}
+                </p>
+              </div>
+            )}
             <GradeWeightsField
               weights={course.weights}
               needsReview={course.weightsNeedsReview}
@@ -228,13 +315,15 @@ export default function CourseDetailPage({
                 setCourse((current) => (current ? { ...current, weights: next } : current));
                 persistFields({ weights: next });
               }}
-              alwaysEditing
+              alwaysEditing={isEditingBasics}
+              showToggle={false}
             />
 
             <AssignmentsField
               assignments={course.assignments}
               onChange={handleAssignmentsChange}
-              alwaysEditing
+              alwaysEditing={isEditingBasics}
+              showToggle={false}
             />
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">

@@ -2,9 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { IcsEvent } from "@/lib/scheduling/ics";
 import { findDuplicateAssignmentId, type AssignmentCandidate } from "@/lib/scheduling/duplicateDetection";
+import { toDateOnly } from "@/lib/scheduling/format";
+import { defaultDueTime } from "@/lib/supabase/courses";
 
 type TypedClient = SupabaseClient<Database>;
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
+type ScheduleBlockUpdate = Database["public"]["Tables"]["schedule_blocks"]["Update"];
 
 // 이 사용자의 과목에 걸린, 마감일 있는 과제 목록 — 새로 가져온 일정이 이 중 하나와 같은 건지
 // 추측하는 데 쓴다. auto-sync(cron)는 관리자 권한 클라이언트를 쓰므로 RLS에 기대지 않고
@@ -51,6 +54,35 @@ async function loadCourseMappings(supabase: TypedClient, userId: string): Promis
   return new Map((data ?? []).map((row) => [row.external_category, row.course_id]));
 }
 
+// 과목이 막 밝혀진(코드 매핑으로 자동 분류됐거나, 중복도 아닌) 가져온 일정을 바로 진짜 과제로
+// 등록한다 — "과제로 등록하기"를 매번 수동으로 누르지 않아도 "다가오는 과제"에 바로 뜨게 하기 위함.
+// created_from_calendar_import_id를 남겨둬서, 이 캘린더 가져오기를 나중에 지우면 이 과제도
+// 같이 정리된다(수동으로 입력한 과제는 안 건드림).
+async function insertAssignmentFromEvent(
+  supabase: TypedClient,
+  courseId: string,
+  importId: string,
+  event: IcsEvent
+): Promise<string> {
+  const dueDate = toDateOnly(event.dtend);
+  const { data, error } = await supabase
+    .from("assignments")
+    .insert({
+      course_id: courseId,
+      title: event.summary,
+      due_date: dueDate,
+      due_time: defaultDueTime(dueDate, null),
+      created_from_calendar_import_id: importId,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "과제를 만들지 못했어요.");
+  }
+  return data.id;
+}
+
 export type SyncResult = {
   importedCount: number;
   createdCount: number;
@@ -72,7 +104,7 @@ export async function syncIcsEventsIntoScheduleBlocks(
 
   const { data: existingBlocks, error: existingBlocksError } = await supabase
     .from("schedule_blocks")
-    .select("id, external_uid, course_id")
+    .select("id, external_uid, course_id, assignment_id")
     .eq("user_id", userId)
     .eq("calendar_import_id", importId);
 
@@ -90,14 +122,16 @@ export async function syncIcsEventsIntoScheduleBlocks(
   const toInsert: ScheduleBlockInsert[] = [];
   let updatedCount = 0;
 
-  // 새로 들어오는(= 이번이 처음 insert되는) 이벤트에 대해서만 중복 후보를 찾는다. 이미 있던
-  // 일정은 재동기화 때마다 다시 검사하면, 사용자가 한 번 "다른 거예요"라고 확인해서 지워둔
-  // 표시가 다음 동기화 때 다시 생겨버리므로 건드리지 않는다.
+  // 새로 들어오는(= 이번이 처음 insert되는) 이벤트, 그리고 과목 코드가 붙은 이벤트에 대해서만
+  // 중복 후보를 불러온다(과목이 막 밝혀진 기존 일정도 이번에 처음 중복/등록 여부를 판단해야 해서).
+  // 이미 과목이 정해져 있던 기존 일정은 건드리지 않는다 — 사용자가 한 번 "다른 거예요"라고 확인해서
+  // 지워둔 표시가 다음 동기화 때 다시 생기거나, 이미 등록한 과제가 중복으로 또 생기는 걸 막기 위함.
   const hasNewEvents = events.some((event) => !existingByUid.has(event.uid));
-  const assignmentCandidates = hasNewEvents ? await loadAssignmentCandidates(supabase, userId) : [];
+  const hasAnyCategory = events.some((event) => event.category);
+  const assignmentCandidates =
+    hasNewEvents || hasAnyCategory ? await loadAssignmentCandidates(supabase, userId) : [];
 
   // 과목 코드가 붙은 이벤트가 하나라도 있을 때만 매핑을 불러온다(불필요한 쿼리 방지).
-  const hasAnyCategory = events.some((event) => event.category);
   const courseMappings = hasAnyCategory ? await loadCourseMappings(supabase, userId) : new Map<string, string>();
 
   const unmappedCategoryExamples = new Map<string, string>();
@@ -105,27 +139,51 @@ export async function syncIcsEventsIntoScheduleBlocks(
   for (const event of events) {
     seenUids.add(event.uid);
     const existing = existingByUid.get(event.uid);
+    const previousCourseId = existing?.course_id ?? null;
     const autoCourseId = event.category ? courseMappings.get(event.category) ?? null : null;
+    const resolvedCourseId = previousCourseId ?? autoCourseId;
 
-    if (event.category && !autoCourseId && !(existing?.course_id)) {
+    if (event.category && !autoCourseId && !previousCourseId) {
       if (!unmappedCategoryExamples.has(event.category)) {
         unmappedCategoryExamples.set(event.category, event.summary);
       }
     }
 
+    // 과목이 "이번에 처음" 밝혀진 경우(신규 일정이거나, 기존 일정인데 방금 과목 코드가 매칭됨)에만
+    // 중복 확인 + 자동 과제 등록을 시도한다. 이미 과제가 연결돼 있거나, 과목이 전에 이미 정해져
+    // 있던(= 전에 한 번 처리를 마친) 일정은 건드리지 않는다.
+    const alreadyHasAssignment = Boolean(existing?.assignment_id);
+    const isFirstTimeClassified = !existing || !previousCourseId;
+
+    let duplicateAssignmentId: string | null = null;
+    let newAssignmentId: string | null = null;
+
+    if (!alreadyHasAssignment && isFirstTimeClassified) {
+      duplicateAssignmentId = findDuplicateAssignmentId(event, assignmentCandidates);
+      if (!duplicateAssignmentId && resolvedCourseId) {
+        // 중복도 아니고 과목도 알면, 사용자가 손대지 않아도 바로 진짜 과제로 등록한다.
+        newAssignmentId = await insertAssignmentFromEvent(supabase, resolvedCourseId, importId, event);
+      }
+    }
+
     if (existing) {
-      // 이미 과목이 지정돼 있으면(자동이든 사용자가 직접 골랐든) 덮어쓰지 않는다 — 아직 비어있고
-      // 마침 아는 코드면 그제서야 자동으로 채워준다.
-      const nextCourseId = existing.course_id ?? autoCourseId;
+      const updatePayload: ScheduleBlockUpdate = {
+        title: event.summary,
+        starts_at: event.dtstart,
+        ends_at: event.dtend,
+        external_category: event.category,
+        course_id: resolvedCourseId,
+      };
+      if (newAssignmentId) {
+        updatePayload.assignment_id = newAssignmentId;
+        updatePayload.tone = "study";
+      } else if (duplicateAssignmentId) {
+        updatePayload.possible_duplicate_of_assignment_id = duplicateAssignmentId;
+      }
+
       const { error: updateBlockError } = await supabase
         .from("schedule_blocks")
-        .update({
-          title: event.summary,
-          starts_at: event.dtstart,
-          ends_at: event.dtend,
-          external_category: event.category,
-          course_id: nextCourseId,
-        })
+        .update(updatePayload)
         .eq("id", existing.id);
 
       if (updateBlockError) {
@@ -135,16 +193,17 @@ export async function syncIcsEventsIntoScheduleBlocks(
     } else {
       toInsert.push({
         user_id: userId,
-        course_id: autoCourseId,
+        course_id: resolvedCourseId,
+        assignment_id: newAssignmentId,
         title: event.summary,
-        tone: "personal",
+        tone: newAssignmentId ? "study" : "personal",
         starts_at: event.dtstart,
         ends_at: event.dtend,
         is_ai_placed: false,
         calendar_import_id: importId,
         external_uid: event.uid,
         external_category: event.category,
-        possible_duplicate_of_assignment_id: findDuplicateAssignmentId(event, assignmentCandidates),
+        possible_duplicate_of_assignment_id: newAssignmentId ? null : duplicateAssignmentId,
       });
     }
   }

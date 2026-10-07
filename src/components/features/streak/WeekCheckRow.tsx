@@ -16,7 +16,7 @@ export function WeekCheckRow({ days }: { days: WeekCheckDay[] }) {
               <span
                 className={
                   day.isToday
-                    ? `${circleClass} ring-2 ring-emerald-400 ring-offset-2`
+                    ? `${circleClass} ring-2 ring-emerald-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-900`
                     : circleClass
                 }
               >

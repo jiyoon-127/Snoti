@@ -33,6 +33,8 @@ export function DayAgenda({
     <div className="flex flex-col">
       {items.map((item, index) => {
         const style = TONE_CARD_STYLES[item.tone];
+        const dotColor = DOT_COLORS[item.tone];
+        const subtitle = TONE_SUBTITLES[item.tone];
         const isFirst = index === 0;
         const isLast = index === items.length - 1;
         return (
@@ -54,7 +56,7 @@ export function DayAgenda({
             {/* 시간 축 — 위/아래 선분이 flex-1로 늘어나서 카드 높이가 달라도 항상 이어져 보인다 */}
             <span className="flex w-3 shrink-0 flex-col items-center">
               <span className={`w-px flex-1 ${isFirst ? "bg-transparent" : "bg-slate-200 dark:bg-slate-700"}`} />
-              <span className={`my-1 h-2.5 w-2.5 shrink-0 rounded-full ${DOT_COLORS[item.tone]}`} />
+              <span className={`my-1 h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} />
               <span className={`w-px flex-1 ${isLast ? "bg-transparent" : "bg-slate-200 dark:bg-slate-700"}`} />
             </span>
 
@@ -63,7 +65,7 @@ export function DayAgenda({
                 {scheduleBlockDisplayTitle(item)}
               </span>
               <span className="block text-sm text-slate-500 dark:text-slate-400">
-                {TONE_SUBTITLES[item.tone]} · {formatTimeKst(item.endsAt)}까지
+                {subtitle} · {formatTimeKst(item.endsAt)}까지
               </span>
             </span>
           </button>

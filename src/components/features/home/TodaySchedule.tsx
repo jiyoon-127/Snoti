@@ -25,7 +25,6 @@ type TimelineEntry = {
   endTimeLabel: string; // "10:30"
   title: string;
   categoryLabel: string;
-  isAiRecommended: boolean;
   isDeadline: boolean;
   isPast: boolean;
   href?: string;
@@ -76,13 +75,20 @@ function buildTimeline(
     endTimeLabel: formatTimeKst(item.endsAt),
     title: scheduleBlockDisplayTitle(item),
     categoryLabel: CATEGORY_LABELS[item.tone],
-    isAiRecommended: item.tone === "study" && item.isAiPlaced,
     isDeadline: false,
     isPast: new Date(item.endsAt).getTime() < Date.now(),
     href: item.tone === "study" ? focusHref(item) : undefined,
   }));
 
+  // 이미 그 과제를 가리키는 실제 schedule_blocks 항목이 오늘 타임라인에 있으면(예: KLMS에서
+  // 가져오자마자 자동으로 과제 등록된 경우, 그 블록 자체가 마감 시각까지를 나타낸다) 중복으로
+  // "과제 마감 —" 줄을 또 안 만든다.
+  const assignmentIdsAlreadyShown = new Set(
+    items.map((item) => item.assignmentId).filter((id): id is string => Boolean(id))
+  );
+
   for (const deadline of deadlines) {
+    if (assignmentIdsAlreadyShown.has(deadline.id)) continue;
     const dueMinutes = timeLabelToMinutes(deadline.dueTime);
     const startMinutes = dueMinutes - DEADLINE_DISPLAY_SPAN_MINUTES;
     entries.push({
@@ -92,7 +98,6 @@ function buildTimeline(
       endTimeLabel: deadline.dueTime,
       title: `과제 마감 — ${withCourseBracket(deadline.courseName, deadline.title)}`,
       categoryLabel: "과제",
-      isAiRecommended: false,
       isDeadline: true,
       isPast: dueMinutes < nowMinutes,
     });
@@ -142,11 +147,6 @@ function EntryRow({
         <p className={`truncate text-base font-bold ${titleClass}`}>{entry.title}</p>
         <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${subtitleClass}`}>
           {entry.categoryLabel} · {entry.endTimeLabel}까지
-          {entry.isAiRecommended && (
-            <span className="rounded-full bg-sky-100 dark:bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-400">
-              AI 추천
-            </span>
-          )}
         </p>
       </div>
     </div>
@@ -202,9 +202,6 @@ export function TodaySchedule({
             {nextEntry.isDeadline
               ? `${nextEntry.endTimeLabel}까지`
               : `${nextEntry.timeLabel} - ${nextEntry.endTimeLabel}`}
-            {nextEntry.isAiRecommended && (
-              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold">AI 추천</span>
-            )}
           </p>
         </div>
       )}

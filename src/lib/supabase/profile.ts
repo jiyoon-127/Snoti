@@ -9,6 +9,7 @@ export type Profile = {
   friendCode: string;
   preferredWindows: PreferredWindow[];
   preferredDailyMaxMinutes: number | null;
+  preferredClassDurationMinutes: number;
 };
 
 // 신규 사용자 생성 시 handle_new_user 트리거가 profiles 행을 자동으로 만들어주므로
@@ -22,7 +23,9 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes")
+    .select(
+      "display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes, preferred_class_duration_minutes"
+    )
     .eq("id", user.id)
     .maybeSingle();
 
@@ -39,7 +42,33 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
       ? (data.preferred_study_windows as unknown as PreferredWindow[])
       : [],
     preferredDailyMaxMinutes: data.preferred_daily_max_minutes,
+    preferredClassDurationMinutes: data.preferred_class_duration_minutes,
   };
+}
+
+// 수업 시간을 저장할 때마다(ClassMeetingsField 사용처들) 호출해서, "다음에 새 수업 시간을
+// 추가하면 자동으로 채워줄 기본 길이"를 사용자가 방금 설정한 길이로 갱신한다. 부가 기능이라
+// 실패해도 화면엔 에러를 안 띄우고 조용히 넘어간다(호출하는 쪽에서 catch).
+export async function updatePreferredClassDurationMinutes(
+  supabase: TypedClient,
+  minutes: number
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ preferred_class_duration_minutes: minutes })
+    .eq("id", user.id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function updateDisplayName(

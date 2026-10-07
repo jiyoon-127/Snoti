@@ -10,6 +10,7 @@ export function GradeWeightsField({
   onChange,
   needsReview = false,
   alwaysEditing = false,
+  showToggle = true,
 }: {
   weights: GradeWeights;
   onChange: (next: GradeWeights) => void;
@@ -17,6 +18,9 @@ export function GradeWeightsField({
   // EditableField와 같은 목적 — 연필→체크 없이 처음부터 입력 칸을 보여주고, 바꿀 때마다 바로 onChange한다.
   // 100% 초과 여부는 저장을 막지 않고 경고 문구로만 보여준다(따로 누를 "저장" 버튼이 없어서).
   alwaysEditing?: boolean;
+  // false면 이 칸 자체의 연필/체크 버튼을 안 보여준다 — 바깥(페이지 전체)의 "수정하기/저장하기"
+  // 토글이 alwaysEditing 값을 직접 넘겨줘서 편집 가능 여부를 정할 때 쓴다.
+  showToggle?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(weights);
@@ -64,7 +68,7 @@ export function GradeWeightsField({
         >
           평가 비율{needsReview ? " · 수정됨" : ""}
         </span>
-        {!alwaysEditing && (
+        {!alwaysEditing && showToggle && (
           <button
             type="button"
             onClick={() => (editing ? commit() : startEditing())}

@@ -176,9 +176,6 @@ export default function FriendsPage() {
         <Logo className="h-9 w-auto" />
         <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            스트릭 · 완료율 · 같이 집중
-          </p>
         </div>
       </div>
 

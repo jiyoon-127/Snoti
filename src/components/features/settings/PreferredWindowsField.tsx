@@ -1,5 +1,6 @@
 import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { PlusIcon, XIcon } from "@/components/ui/icons";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 
 // 1차 범위는 "요일 무관 공통 설정"만 지원 — 완전 커스텀 요일별 그리드는 다음 라운드.
 // (아침/오후/저녁 같은 고정 구간 대신, 사용자가 직접 시작~종료 시각을 입력한다.)
@@ -39,18 +40,14 @@ export function PreferredWindowsField({
       <div className="mt-2 flex flex-col gap-2">
         {windows.map((window, index) => (
           <div key={index} className="flex items-center gap-2">
-            <input
-              type="time"
+            <TimeSelect
               value={window.startTime}
-              onChange={(event) => updateWindow(index, { startTime: event.target.value })}
-              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm text-slate-900 dark:text-slate-50"
+              onChange={(next) => updateWindow(index, { startTime: next })}
             />
             <span className="text-slate-400 dark:text-slate-500">—</span>
-            <input
-              type="time"
+            <TimeSelect
               value={window.endTime}
-              onChange={(event) => updateWindow(index, { endTime: event.target.value })}
-              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm text-slate-900 dark:text-slate-50"
+              onChange={(next) => updateWindow(index, { endTime: next })}
             />
             <button
               type="button"

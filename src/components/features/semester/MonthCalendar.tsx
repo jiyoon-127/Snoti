@@ -8,7 +8,6 @@ export type CalendarDay = {
 
 export function MonthCalendar({
   monthLabel,
-  legendHint,
   weeks,
   legend,
   onPrevMonth,
@@ -17,7 +16,6 @@ export function MonthCalendar({
   canGoNext = true,
 }: {
   monthLabel: string;
-  legendHint?: string;
   weeks: CalendarDay[][];
   legend?: { colorClass: string; label: string }[];
   // 둘 다 안 넘기면(예: 홈 캘린더의 월간 보기) 기존처럼 화살표 없이 달 이름만 보여준다.
@@ -59,7 +57,6 @@ export function MonthCalendar({
         ) : (
           <p className="text-lg font-bold text-slate-900 dark:text-slate-50">{monthLabel}</p>
         )}
-        {legendHint && <p className="text-xs text-slate-400 dark:text-slate-500">{legendHint}</p>}
       </div>
 
       <div className="mt-3 grid grid-cols-7 text-center text-sm">

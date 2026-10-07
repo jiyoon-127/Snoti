@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
-import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import type { Course } from "@/components/features/syllabus/course";
@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester, startNewSemester, loadSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
 const UPLOAD_ROUTE = "/semester/upload";
@@ -39,6 +40,23 @@ export default function SyllabusReviewPage() {
   const [semesterEnd, setSemesterEnd] = useState(DEFAULT_SEMESTER_END);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const profile = await loadProfile(supabase);
+        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
+      } catch {
+        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 분석 결과 없이(예: 새로고침, 직접 접근) 이 화면에 들어온 경우 업로드로 되돌린다
   useEffect(() => {
@@ -138,6 +156,12 @@ export default function SyllabusReviewPage() {
       );
       await saveScheduleBlocks(supabase, classBlocks);
 
+      // 방금 확정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
+      const learnedDuration = lastMeetingDurationMinutes(courses.flatMap((c) => c.meetings));
+      if (learnedDuration) {
+        updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
+      }
+
       setContextCourses(courses);
       setIsNewSemester(false);
       router.push(NEXT_ROUTE);
@@ -213,6 +237,7 @@ export default function SyllabusReviewPage() {
               patchCourse({ meetings: next, meetingsNeedsReview: false })
             }
             alwaysEditing
+            defaultDurationMinutes={classDurationMinutes}
           />
           <ExamDateField
             key={`${course.id}-midterm`}

@@ -6,6 +6,7 @@ import { MonthCalendar, type CalendarDay } from "@/components/features/semester/
 import { SubjectSummaryCard } from "@/components/features/semester/SubjectSummaryCard";
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
+import { loadRoutineSummaries, type SavedRoutineSummary } from "@/lib/supabase/routines";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { todayDateOnly } from "@/lib/scheduling/format";
@@ -17,6 +18,7 @@ const SEMESTER_LABEL = "2026년 1학기";
 const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
+const NEW_ROUTINE_ROUTE = "/semester/routine/new";
 
 // 과목이 5개 넘어가면 4색으로는 겹쳐서 옆 카드랑 구분이 안 됐다 — 한 학기 보통 수강 과목 수를
 // 감안해 8색으로 늘렸다(그 이상이면 다시 겹치지만 흔치 않은 경우).
@@ -44,6 +46,7 @@ function currentYearMonth(): { year: number; month: number } {
 export default function SemesterOverviewPage() {
   const router = useRouter();
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [routines, setRoutines] = useState<SavedRoutineSummary[] | null>(null);
   const [semesterBounds, setSemesterBounds] = useState<{
     startYear: number;
     startMonth: number;
@@ -65,12 +68,14 @@ export default function SemesterOverviewPage() {
     async function load() {
       try {
         const supabase = createClient();
-        const [courseResult, semester] = await Promise.all([
+        const [courseResult, routineResult, semester] = await Promise.all([
           loadCourseSummaries(supabase),
+          loadRoutineSummaries(supabase),
           loadSemester(supabase),
         ]);
         if (cancelled) return;
         setCourses(courseResult);
+        setRoutines(routineResult);
 
         if (semester) {
           const [startYear, startMonth] = semester.startDate.split("-").map(Number);
@@ -174,7 +179,6 @@ export default function SemesterOverviewPage() {
         {monthWeeks && (
           <MonthCalendar
             monthLabel={monthLabel}
-            legendHint="시험·과제·마감"
             weeks={monthWeeks}
             legend={CALENDAR_LEGEND}
             onPrevMonth={goToPrevMonth}
@@ -210,10 +214,41 @@ export default function SemesterOverviewPage() {
           </div>
         )}
 
+        <div className="mt-6 flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">정기 일정</p>
+          <button
+            type="button"
+            onClick={() => router.push(NEW_ROUTINE_ROUTE)}
+            className="text-sm font-semibold text-sky-600 dark:text-sky-400"
+          >
+            + 추가
+          </button>
+        </div>
+
+        {routines && routines.length === 0 && (
+          <p className="mt-3 text-sm text-slate-400 dark:text-slate-500">
+            아직 등록된 정기 일정이 없어요.
+          </p>
+        )}
+
+        {routines && routines.length > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {routines.map((routine, index) => (
+              <SubjectSummaryCard
+                key={routine.id}
+                name={routine.name}
+                summary={routine.meetingCount > 0 ? `주 ${routine.meetingCount}회` : "시간 미정"}
+                colorClass={CARD_COLORS[((courses?.length ?? 0) + index) % CARD_COLORS.length]}
+                onClick={() => router.push(`/semester/routine/${routine.id}`)}
+              />
+            ))}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => router.push(REPORT_ROUTE)}
-          className="mt-4 text-sm font-semibold text-sky-600 dark:text-sky-400"
+          className="mt-6 text-sm font-semibold text-sky-600 dark:text-sky-400"
         >
           한 학기 리포트 보기 →
         </button>

@@ -16,7 +16,7 @@ import {
   dismissCalendarImportDuplicate,
   type UiScheduleBlock,
 } from "@/lib/supabase/scheduleBlocks";
-import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
+import { loadMonthDeadlines, loadAssignmentsDueOn, CALENDAR_LEGEND, type DueAssignment } from "@/lib/supabase/calendarDeadlines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import {
   buildCurrentWeek,
@@ -73,16 +73,18 @@ function findConflict(
 export default function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ resolved?: string }>;
+  searchParams: Promise<{ resolved?: string; date?: string }>;
 }) {
   const router = useRouter();
-  const { resolved } = use(searchParams);
+  const { resolved, date } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
   const [dismissedConflict, setDismissedConflict] = useState(resolved === "1");
 
-  const [displayedDate, setDisplayedDate] = useState(() => todayDateOnly());
+  // "내일 일정 보기"(스트릭 화면)처럼 특정 날짜를 바로 보여주고 싶을 때 ?date=YYYY-MM-DD로 넘긴다.
+  const [displayedDate, setDisplayedDate] = useState(() => date || todayDateOnly());
   const [weekOffset, setWeekOffset] = useState(0);
   const [dayItems, setDayItems] = useState<UiScheduleBlock[] | null>(null);
+  const [dueAssignments, setDueAssignments] = useState<DueAssignment[]>([]);
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
@@ -127,8 +129,14 @@ export default function CalendarPage({
         const supabase = createClient();
 
         if (view === "day") {
-          const result = await loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate });
-          if (!cancelled) setDayItems(result);
+          const [result, dueResult] = await Promise.all([
+            loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate }),
+            loadAssignmentsDueOn(supabase, displayedDate),
+          ]);
+          if (!cancelled) {
+            setDayItems(result);
+            setDueAssignments(dueResult);
+          }
         } else if (view === "week") {
           const days = buildCurrentWeek(weekOffset);
           const from = days[0].dateIso;
@@ -295,9 +303,38 @@ export default function CalendarPage({
               </div>
             ) : (
               <>
-                <DayAgenda items={dayItems} onSelectBlock={handleSelectBlock} />
+                {dueAssignments.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {dueAssignments.map((assignment) => (
+                      <div
+                        key={assignment.id}
+                        className="rounded-xl bg-violet-50 dark:bg-violet-500/10 p-4"
+                      >
+                        <p className="text-xs font-bold text-violet-500 dark:text-violet-400">과제 마감</p>
+                        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                          {assignment.courseName ? `[${assignment.courseName}] ` : ""}
+                          {assignment.title}
+                        </p>
+                        <p className="mt-1 text-sm text-violet-600/80 dark:text-violet-300/80">
+                          {assignment.dueTime ?? "23:59"}까지
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <DayAgenda
+                  items={dayItems.filter(
+                    (item) => !(item.tone === "study" && item.assignmentId && item.calendarImportId)
+                  )}
+                  onSelectBlock={handleSelectBlock}
+                />
                 {(() => {
-                  const duplicateBlock = dayItems.find((item) => item.possibleDuplicateOfAssignmentId);
+                  // tone==='personal'인 것만 — 이미 과제로 등록돼 study로 바뀐 블록에 옛 표시가
+                  // 남아있어도(버그로 다시 생기지 않게 이미 막아뒀지만, 안전장치로 한 번 더) 중복
+                  // 배너가 뜨지 않게 한다.
+                  const duplicateBlock = dayItems.find(
+                    (item) => item.tone === "personal" && item.possibleDuplicateOfAssignmentId
+                  );
                   if (!duplicateBlock) return null;
                   return (
                     <DuplicateBanner
@@ -368,7 +405,6 @@ export default function CalendarPage({
           ) : (
             <MonthCalendar
               monthLabel={monthLabel}
-              legendHint="시험·과제·마감"
               weeks={monthWeeks}
               legend={CALENDAR_LEGEND}
               onPrevMonth={goToPrevMonth}

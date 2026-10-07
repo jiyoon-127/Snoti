@@ -37,7 +37,7 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
       {assignments.map((assignment) => (
         <div
           key={assignment.id}
-          className="flex items-center gap-3 rounded-xl border border-orange-100 dark:border-orange-500/20 bg-orange-50 dark:bg-orange-500/10 p-4"
+          className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4"
         >
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-base font-bold text-slate-900 dark:text-slate-50">
@@ -47,7 +47,7 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
               {assignment.courseName} · {formatDueDateLabel(assignment.dueDate)}
             </span>
           </div>
-          <span className="shrink-0 text-sm font-bold text-orange-600 dark:text-orange-400">
+          <span className="shrink-0 text-sm font-bold text-violet-600 dark:text-violet-400">
             {formatDDay(assignment.dueDate)}
           </span>
         </div>

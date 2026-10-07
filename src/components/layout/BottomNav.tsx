@@ -10,7 +10,7 @@ import {
   UsersIcon,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadUnreadCount } from "@/lib/supabase/notifications";
+import { loadUnreadFriendNotificationCount } from "@/lib/supabase/notifications";
 import type { ComponentType, SVGProps } from "react";
 
 type Tab = {
@@ -21,7 +21,8 @@ type Tab = {
   isActive: (pathname: string) => boolean;
 };
 
-// 안 읽은 알림 배지는 "친구" 탭에 붙는다 (친구 요청/응원 알림이 대부분이라).
+// "친구" 탭 배지는 친구 요청/수락/응원 알림만 센다(daily_reminder 같은 친구와 무관한 알림은
+// 빼고) — loadUnreadFriendNotificationCount 참고.
 const BADGE_TAB_KEY = "friends";
 const UNREAD_POLL_INTERVAL_MS = 30_000;
 
@@ -74,7 +75,7 @@ export function BottomNav() {
     async function refresh() {
       try {
         const supabase = createClient();
-        const count = await loadUnreadCount(supabase);
+        const count = await loadUnreadFriendNotificationCount(supabase);
         if (!cancelled) setUnreadCount(count);
       } catch {
         // 배지는 부가 정보라 실패해도 조용히 무시 (다음 폴링에서 다시 시도)

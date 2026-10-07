@@ -6,12 +6,17 @@ import { WeekCheckRow } from "@/components/features/streak/WeekCheckRow";
 import { FlameIcon, SparkleIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
-import { weekdayLabel } from "@/lib/scheduling/format";
+import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import {
+  weekdayLabel,
+  addDaysIso,
+  todayDateOnly,
+  toKoreanTimeLabel,
+  toMinutes,
+  scheduleBlockDisplayTitle,
+} from "@/lib/scheduling/format";
 
 // `/home/streak` — 스트릭 상세 (ui_designs/14_streak.png)
-// 다음 일정 안내는 아직 "내일 일정"을 조회하는 함수가 따로 없어 고정 문구를 유지한다 (이번 라운드 범위 밖).
-const NEXT_TASK_LABEL = "심리학 발표 준비 1시간";
-const NEXT_TASK_TIME = "오후 4시";
 const CALENDAR_ROUTE = "/home/calendar";
 const STREAK_RECORD_ROUTE = "/semester/streak-record";
 
@@ -20,6 +25,10 @@ export default function StreakDetailPage() {
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  // undefined = 아직 안 불러옴, null = 내일 일정이 하나도 없음.
+  const [tomorrowFirstItem, setTomorrowFirstItem] = useState<UiScheduleBlock | null | undefined>(
+    undefined
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +47,20 @@ export default function StreakDetailPage() {
       }
     }
 
+    async function loadTomorrowFirstItem() {
+      try {
+        const supabase = createClient();
+        const tomorrowIso = addDaysIso(todayDateOnly(), 1);
+        const items = await loadScheduleBlocks(supabase, { from: tomorrowIso, to: tomorrowIso });
+        if (!cancelled) setTomorrowFirstItem(items[0] ?? null);
+      } catch {
+        // 부가 정보라 실패해도 조용히 무시 — 아래 안내 박스만 안 보이면 된다.
+        if (!cancelled) setTomorrowFirstItem(null);
+      }
+    }
+
     load();
+    loadTomorrowFirstItem();
     return () => {
       cancelled = true;
     };
@@ -80,15 +102,9 @@ export default function StreakDetailPage() {
     : streak.currentStreakDays;
 
   return (
-    <div
-      className="flex flex-1 flex-col"
-      style={{
-        background:
-          "linear-gradient(to bottom, #dcfce7 0%, #f0fdf4 45%, #ffffff 75%)",
-      }}
-    >
+    <div className="flex flex-1 flex-col bg-gradient-to-b from-emerald-100 via-emerald-50 to-white dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900">
       <div className="flex flex-1 flex-col items-center px-4 pt-10 text-center">
-        <span className="flex h-24 w-24 items-center justify-center rounded-full bg-emerald-400 text-white">
+        <span className="flex h-24 w-24 items-center justify-center rounded-full bg-emerald-400 dark:bg-emerald-500 text-white">
           <FlameIcon className="h-11 w-11" />
         </span>
         <p className="mt-4 text-base text-emerald-700 dark:text-emerald-300">연속 학습</p>
@@ -116,13 +132,19 @@ export default function StreakDetailPage() {
           />
         </div>
 
-        <div className="mt-4 w-full rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-left text-sm text-slate-700 dark:text-slate-200">
-          <span className="mr-1 inline-flex align-middle text-sky-400">
-            <SparkleIcon className="h-4 w-4" />
-          </span>
-          내일 첫 일정 <span className="font-bold">{NEXT_TASK_LABEL}</span>이에요 (
-          {NEXT_TASK_TIME})
-        </div>
+        {tomorrowFirstItem && (
+          <div className="mt-4 w-full rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-left text-sm text-slate-700 dark:text-slate-200">
+            <span className="mr-1 inline-flex align-middle text-sky-400">
+              <SparkleIcon className="h-4 w-4" />
+            </span>
+            내일 첫 일정{" "}
+            <span className="font-bold">
+              {scheduleBlockDisplayTitle(tomorrowFirstItem)}{" "}
+              {toMinutes(tomorrowFirstItem.startsAt, tomorrowFirstItem.endsAt)}분
+            </span>
+            이에요 ({toKoreanTimeLabel(tomorrowFirstItem.startsAt)})
+          </div>
+        )}
 
         <button
           type="button"
@@ -147,7 +169,7 @@ export default function StreakDetailPage() {
         </button>
         <button
           type="button"
-          onClick={() => router.push(CALENDAR_ROUTE)}
+          onClick={() => router.push(`${CALENDAR_ROUTE}?date=${addDaysIso(todayDateOnly(), 1)}`)}
           className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           내일 일정 보기

@@ -117,6 +117,23 @@ export async function saveCourses(
   return savedCourses;
 }
 
+// 학기리포트의 "수강 기록" 화면에서 학점·평점을 입력/수정할 때 쓴다. 성적이 아직 안 나왔으면
+// grade는 null로 둘 수 있다.
+export async function updateCourseGradeInfo(
+  supabase: TypedClient,
+  courseId: string,
+  input: { creditHours: number | null; grade: string | null }
+): Promise<void> {
+  const { error } = await supabase
+    .from("courses")
+    .update({ credit_hours: input.creditHours, grade: input.grade })
+    .eq("id", courseId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 학기 개요 등에서 저장된 과목 목록 + 시험/과제 개수를 불러온다.
 export async function loadCourseSummaries(
   supabase: TypedClient
@@ -397,10 +414,25 @@ export async function createAssignmentForScheduleBlock(
   supabase: TypedClient,
   input: { blockId: string; courseId: string; title: string; dueDate: string | null }
 ): Promise<AssignmentInput & { id: string }> {
+  // 이 블록이 캘린더 가져오기로 생긴 거면(calendar_import_id 있음), 그 출처를 과제에도 남겨둔다 —
+  // 나중에 그 캘린더 가져오기를 지우면 "거기서 생긴" 이 과제도 같이 정리되게 하기 위함
+  // (직접 입력/강의계획서로 만든 과제는 이 값이 없어서 캘린더를 지워도 안 건드려진다).
+  const { data: existingBlock } = await supabase
+    .from("schedule_blocks")
+    .select("calendar_import_id")
+    .eq("id", input.blockId)
+    .maybeSingle();
+
   const dueTime = defaultDueTime(input.dueDate, null);
   const { data: assignment, error: insertError } = await supabase
     .from("assignments")
-    .insert({ course_id: input.courseId, title: input.title, due_date: input.dueDate, due_time: dueTime })
+    .insert({
+      course_id: input.courseId,
+      title: input.title,
+      due_date: input.dueDate,
+      due_time: dueTime,
+      created_from_calendar_import_id: existingBlock?.calendar_import_id ?? null,
+    })
     .select("id")
     .single();
 
@@ -408,9 +440,19 @@ export async function createAssignmentForScheduleBlock(
     throw new Error(insertError?.message ?? "과제를 만들지 못했어요.");
   }
 
+  // tone을 study로 맞춘다 — 가져온 캘린더 일정(personal)을 "과제로 등록하기"로 과제화할 때도
+  // 쓰이는 함수라서, 이후로는 일반 study 일정과 똑같이(스케줄 재배치 중복 방지, 완료 처리 등) 취급되게 한다.
+  // possible_duplicate_of_assignment_id도 같이 지운다 — 등록 전에 "같은 과제일 수도 있어요"로
+  // 표시돼 있던 거면, 이제 이 블록 자체가 진짜 과제가 됐으니 그 표시가 남아있으면 안 된다(남아있으면
+  // 캘린더의 중복 배너가 계속 뜨고, "맞아요, 지우기"를 누르면 방금 등록한 과제 일정이 그대로 삭제돼버림).
   const { error: linkError } = await supabase
     .from("schedule_blocks")
-    .update({ course_id: input.courseId, assignment_id: assignment.id })
+    .update({
+      course_id: input.courseId,
+      assignment_id: assignment.id,
+      tone: "study",
+      possible_duplicate_of_assignment_id: null,
+    })
     .eq("id", input.blockId);
 
   if (linkError) {

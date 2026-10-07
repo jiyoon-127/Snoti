@@ -6,7 +6,9 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 type TypedClient = SupabaseClient<Database>;
 
 const EXAM_DOT = "bg-rose-400";
-const ASSIGNMENT_DOT = "bg-orange-400";
+// 과제 마감 점도, 일별 캘린더에서 "이건 마감이다"를 표시할 때 쓰는 것과 같은 보라색으로 맞춘다 —
+// 전에 쓰던 주황색이 시험(장미색)이랑 작은 점으로 보면 너무 비슷해서 구분이 잘 안 됐다.
+const ASSIGNMENT_DOT = "bg-violet-400";
 
 export const CALENDAR_LEGEND = [
   { colorClass: EXAM_DOT, label: "시험" },
@@ -78,4 +80,37 @@ export async function loadMonthDeadlines(
     label: `${month}월`,
     weeks: buildMonthWeeks(year, month, todayIso, examDates, assignmentDates),
   };
+}
+
+export type DueAssignment = {
+  id: string;
+  title: string;
+  dueTime: string | null;
+  courseId: string | null;
+  courseName: string | null;
+};
+
+// 일별 캘린더 맨 위에 "오늘 마감" 카드로 따로 보여줄 과제들 — schedule_blocks를 거치지 않고
+// assignments.due_date를 직접 보기 때문에, 캘린더로 안 가져온(직접 입력한) 과제도 빠짐없이 뜬다.
+export async function loadAssignmentsDueOn(
+  supabase: TypedClient,
+  dateIso: string
+): Promise<DueAssignment[]> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id, title, due_time, course_id, courses(name)")
+    .eq("due_date", dateIso)
+    .order("due_time", { ascending: true, nullsFirst: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    title: row.title,
+    dueTime: row.due_time?.slice(0, 5) ?? null,
+    courseId: row.course_id,
+    courseName: (row.courses as { name: string } | null)?.name ?? null,
+  }));
 }

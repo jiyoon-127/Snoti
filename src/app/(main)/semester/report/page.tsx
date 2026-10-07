@@ -14,6 +14,7 @@ import { captureAndShare } from "@/lib/shareImage";
 
 // `/semester/report` — 한 학기 리포트 (ui_designs/21_report.png)
 const PATTERN_ROUTE = "/semester/report/pattern";
+const TRANSCRIPT_ROUTE = "/semester/report/transcript";
 const SEMESTER_ROUTE = "/semester";
 
 // 과목별 막대 색을 순서대로 돌려쓴다 (과목 개수가 고정이 아니라서 미리 4개만 정해둘 수 없음).
@@ -206,13 +207,20 @@ export default function SemesterReportPage() {
         )}
       </div>
 
-      <div className="px-4 pb-8 pt-4">
+      <div className="flex flex-col gap-2 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => router.push(PATTERN_ROUTE)}
           className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           학습 패턴 자세히 보기
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push(TRANSCRIPT_ROUTE)}
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+        >
+          수강 기록 · 학점 보기
         </button>
       </div>
     </div>

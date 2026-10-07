@@ -14,6 +14,7 @@ export type Database = {
           friend_code: string;
           preferred_study_windows: Json | null;
           preferred_daily_max_minutes: number | null;
+          preferred_class_duration_minutes: number;
           created_at: string;
         };
         Insert: {
@@ -22,6 +23,7 @@ export type Database = {
           friend_code?: string;
           preferred_study_windows?: Json | null;
           preferred_daily_max_minutes?: number | null;
+          preferred_class_duration_minutes?: number;
           created_at?: string;
         };
         Update: {
@@ -30,6 +32,7 @@ export type Database = {
           friend_code?: string;
           preferred_study_windows?: Json | null;
           preferred_daily_max_minutes?: number | null;
+          preferred_class_duration_minutes?: number;
           created_at?: string;
         };
         Relationships: [];
@@ -48,6 +51,8 @@ export type Database = {
           grade_weight_other: number;
           weights_needs_review: boolean;
           source_file_name: string | null;
+          credit_hours: number | null;
+          grade: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -64,6 +69,8 @@ export type Database = {
           grade_weight_other?: number;
           weights_needs_review?: boolean;
           source_file_name?: string | null;
+          credit_hours?: number | null;
+          grade?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -80,6 +87,8 @@ export type Database = {
           grade_weight_other?: number;
           weights_needs_review?: boolean;
           source_file_name?: string | null;
+          credit_hours?: number | null;
+          grade?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -92,6 +101,7 @@ export type Database = {
           title: string;
           due_date: string | null;
           due_time: string | null;
+          created_from_calendar_import_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -100,6 +110,7 @@ export type Database = {
           title: string;
           due_date?: string | null;
           due_time?: string | null;
+          created_from_calendar_import_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -108,6 +119,7 @@ export type Database = {
           title?: string;
           due_date?: string | null;
           due_time?: string | null;
+          created_from_calendar_import_id?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -116,6 +128,13 @@ export type Database = {
             columns: ["course_id"];
             isOneToOne: false;
             referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignments_created_from_calendar_import_id_fkey";
+            columns: ["created_from_calendar_import_id"];
+            isOneToOne: false;
+            referencedRelation: "calendar_imports";
             referencedColumns: ["id"];
           },
         ];
@@ -140,6 +159,7 @@ export type Database = {
           external_uid: string | null;
           possible_duplicate_of_assignment_id: string | null;
           external_category: string | null;
+          routine_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -161,6 +181,7 @@ export type Database = {
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           external_category?: string | null;
+          routine_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -182,6 +203,7 @@ export type Database = {
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           external_category?: string | null;
+          routine_id?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -211,6 +233,69 @@ export type Database = {
             columns: ["possible_duplicate_of_assignment_id"];
             isOneToOne: false;
             referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "schedule_blocks_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      routines: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      routine_meetings: {
+        Row: {
+          id: string;
+          routine_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          routine_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          routine_id?: string;
+          weekday?: number;
+          start_time?: string;
+          end_time?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routine_meetings_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
             referencedColumns: ["id"];
           },
         ];

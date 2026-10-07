@@ -77,6 +77,20 @@ export function toTimeRangeLabel(startsAt: string, endsAt: string): string {
   return `${toTimeLabel(startsAt)} — ${toTimeLabel(endsAt)}`;
 }
 
+// "오후 4시" / "오후 4시 30분" 형태 — 스트릭 화면의 "내일 첫 일정은 N시예요" 같은 문장용.
+export function toKoreanTimeLabel(iso: string): string {
+  const date = new Date(iso);
+  const hour = toHourKst(iso);
+  const minuteText = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    minute: "2-digit",
+  }).format(date);
+  const minute = Number(minuteText);
+  const period = hour < 12 ? "오전" : "오후";
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  return minute === 0 ? `${period} ${displayHour}시` : `${period} ${displayHour}시 ${minute}분`;
+}
+
 // 캘린더에서 어떤 과목의 공부 시간인지 한눈에 보이도록 제목 앞에 [과목명]을 붙인다. DB에 저장할 때
 // 미리 붙여두지 않고 "표시할 때마다" 계산한다 — 과목명을 바꾸거나 다른 과목으로 옮기면 courses 테이블
 // 값이 바로 최신이라, 저장된 제목 문자열을 일일이 찾아 고쳐줄 필요 없이 항상 맞게 보인다.

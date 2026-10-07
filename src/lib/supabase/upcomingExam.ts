@@ -23,9 +23,11 @@ function daysBetween(fromIso: string, toIso: string): number {
   );
 }
 
-// 홈 화면 "시험 준비" 탭용 — 모든 과목의 중간/기말고사 중 가장 가까운 것 하나만 반환한다.
-// 시험 기간(EXAM_PERIOD_WINDOW_DAYS) 안에 든 시험이 하나도 없으면 null — 그러면 탭이 숨겨진다.
-export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingExam | null> {
+// 홈 화면 "시험 준비" 탭용 — 모든 과목의 중간/기말고사 중 시험 기간(EXAM_PERIOD_WINDOW_DAYS)
+// 안에 든 것들을 전부, 가까운 순으로 반환한다. 하나도 없으면 빈 배열 — 그러면 탭이 숨겨진다.
+// (예전엔 가장 가까운 시험 하나만 보여줬는데, 여러 과목 시험이 겹쳐 있으면 다른 과목 시험을
+// 놓칠 수 있다는 피드백을 받아서 전부 보여주는 걸로 바꿨다.)
+export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingExam[]> {
   const todayIso = todayDateOnly();
 
   const { data: courses, error } = await supabase
@@ -36,7 +38,7 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
     throw new Error(error.message);
   }
 
-  let nearest: UpcomingExam | null = null;
+  const exams: UpcomingExam[] = [];
 
   for (const course of courses ?? []) {
     const candidates: { label: "중간고사" | "기말고사"; date: string | null; weight: number }[] = [
@@ -48,17 +50,16 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
       if (!candidate.date || candidate.date < todayIso) continue;
       const daysUntil = daysBetween(todayIso, candidate.date);
       if (daysUntil > EXAM_PERIOD_WINDOW_DAYS) continue;
-      if (nearest === null || daysUntil < nearest.daysUntil) {
-        nearest = {
-          courseName: course.name,
-          examLabel: candidate.label,
-          examDateIso: candidate.date,
-          daysUntil,
-          gradeWeightPercent: Math.round(candidate.weight),
-        };
-      }
+      exams.push({
+        courseName: course.name,
+        examLabel: candidate.label,
+        examDateIso: candidate.date,
+        daysUntil,
+        gradeWeightPercent: Math.round(candidate.weight),
+      });
     }
   }
 
-  return nearest;
+  exams.sort((a, b) => a.daysUntil - b.daysUntil);
+  return exams;
 }

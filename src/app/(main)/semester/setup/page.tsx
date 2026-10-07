@@ -1,18 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
-import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
-import { updatePreferences } from "@/lib/supabase/profile";
+import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import {
   PreferredWindowsField,
 } from "@/components/features/settings/PreferredWindowsField";
@@ -50,6 +50,24 @@ export default function SemesterSetupPage() {
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // 수업 시간 추가 시 끝 시각을 자동으로 채워줄 기본 길이 — 사용자가 전에 설정해둔 값(없으면 75분).
+  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const profile = await loadProfile(supabase);
+        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
+      } catch {
+        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function patchCourse(id: string, patch: Partial<Course>) {
     setCourses((current) =>
@@ -108,6 +126,12 @@ export default function SemesterSetupPage() {
         preferredDailyMaxMinutes:
           dailyMaxMinutesInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
+
+      // 5) 방금 설정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
+      const learnedDuration = lastMeetingDurationMinutes(courses.flatMap((c) => c.meetings));
+      if (learnedDuration) {
+        updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
+      }
 
       router.push(SEMESTER_ROUTE);
     } catch (error) {
@@ -184,6 +208,7 @@ export default function SemesterSetupPage() {
                   meetings={course.meetings}
                   onChange={(next) => patchCourse(course.id, { meetings: next })}
                   alwaysEditing
+                  defaultDurationMinutes={classDurationMinutes}
                 />
                 <ExamDateField
                   label="중간고사"

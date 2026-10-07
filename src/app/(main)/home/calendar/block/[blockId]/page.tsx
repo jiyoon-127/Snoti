@@ -2,13 +2,15 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeftIcon, TrashIcon, SparkleIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, TrashIcon, SparkleIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 import { Spinner } from "@/components/ui/Spinner";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
 import type { AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
+import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 import { createClient } from "@/lib/supabase/client";
 import {
   loadScheduleBlockById,
@@ -81,6 +83,14 @@ export default function ScheduleBlockDetailPage({
   // 시간뿐 아니라 과제 이름·마감일·마감 시각도 이 화면에서 바로 고칠 수 있게 한다.
   const [linkedAssignment, setLinkedAssignment] = useState<AssignmentInput | null>(null);
   const [assignmentError, setAssignmentError] = useState<string | null>(null);
+
+  // 연결된 과제의 이름·마감일·마감시각이나 과목 지정을 바꿀 때 — "수정하기"를 눌러야만 고칠 수
+  // 있고, "저장하기"를 눌러야만 실제로 반영된다 (건드리자마자 바로 저장되던 걸 과목 상세 화면과
+  // 같은 패턴으로 통일했다).
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [draftAssignment, setDraftAssignment] = useState<AssignmentInput | null>(null);
+  const [draftCourseId, setDraftCourseId] = useState("");
 
   // 연결된 과제가 아직 없는 study 일정(과목을 안 고르고 만든 옛날 일정 등)을 "지금이라도" 과제로
   // 등록할 때 쓰는 과목 선택 — 이미 course_id가 있으면 고를 필요 없이 바로 등록 버튼만 보여준다.
@@ -212,7 +222,13 @@ export default function ScheduleBlockDetailPage({
         block.courseName ?? (linkCourses ?? []).find((entry) => entry.id === courseId)?.name ?? null;
       setBlock((current) =>
         current
-          ? { ...current, courseId, assignmentId: created.id, courseName: courseName ?? current.courseName }
+          ? {
+              ...current,
+              tone: "study",
+              courseId,
+              assignmentId: created.id,
+              courseName: courseName ?? current.courseName,
+            }
           : current
       );
       setLinkedAssignment({ title: created.title, dueDate: created.dueDate, dueTime: created.dueTime });
@@ -274,6 +290,30 @@ export default function ScheduleBlockDetailPage({
       );
     } catch (error) {
       setAssignmentError(error instanceof Error ? error.message : "과목을 지정하지 못했어요.");
+    }
+  }
+
+  function startEditingDetails() {
+    if (!block) return;
+    setDraftAssignment(linkedAssignment);
+    setDraftCourseId(block.courseId ?? "");
+    setIsEditingDetails(true);
+  }
+
+  async function handleSaveDetails() {
+    if (!block) return;
+    setIsSavingDetails(true);
+    setAssignmentError(null);
+    try {
+      if (block.tone === "study" && linkedAssignment && draftAssignment) {
+        await handleAssignmentChange(draftAssignment);
+        if (draftCourseId) await handleCourseReassign(draftCourseId);
+      } else if (block.tone === "personal") {
+        await handleAssignCourseToImportedBlock(draftCourseId);
+      }
+    } finally {
+      setIsSavingDetails(false);
+      setIsEditingDetails(false);
     }
   }
 
@@ -662,9 +702,31 @@ export default function ScheduleBlockDetailPage({
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+        <h1 className="flex-1 text-xl font-bold text-slate-900 dark:text-slate-50">
           {block ? scheduleBlockDisplayTitle(block) : "일정 상세"}
         </h1>
+        {block &&
+          ((block.tone === "study" && Boolean(linkedAssignment)) || block.tone === "personal") &&
+          (isEditingDetails ? (
+            <button
+              type="button"
+              onClick={handleSaveDetails}
+              disabled={isSavingDetails}
+              className="flex shrink-0 items-center gap-1 text-sm font-bold text-sky-500 dark:text-sky-400 disabled:opacity-60"
+            >
+              <CheckIcon className="h-4 w-4" />
+              {isSavingDetails ? "저장 중..." : "저장하기"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startEditingDetails}
+              className="flex shrink-0 items-center gap-1 text-sm font-semibold text-slate-500 dark:text-slate-400"
+            >
+              <PencilIcon className="h-4 w-4" />
+              수정하기
+            </button>
+          ))}
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
@@ -712,10 +774,28 @@ export default function ScheduleBlockDetailPage({
               </div>
             )}
 
-            {block.tone === "study" && !block.assignmentId && !linkedAssignment && (
+            {(block.tone === "study" || block.tone === "personal") &&
+              !block.assignmentId &&
+              !linkedAssignment &&
+              block.possibleDuplicateOfAssignmentId && (
+                <div className="rounded-xl border border-dashed border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4">
+                  <p className="text-sm text-amber-700 dark:text-amber-300">
+                    이 일정은 이미 등록된 과제와 같은 걸 수도 있어서, 과제 등록 전에 먼저 확인이
+                    필요해요. 캘린더 화면으로 돌아가면 뜨는 &quot;같은 과제일 수도 있어요&quot; 배너에서
+                    먼저 확인해주세요.
+                  </p>
+                </div>
+              )}
+
+            {(block.tone === "study" || block.tone === "personal") &&
+              !block.assignmentId &&
+              !linkedAssignment &&
+              !block.possibleDuplicateOfAssignmentId && (
               <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  이 일정엔 아직 연결된 과제가 없어요. 과제로 등록하면 마감일도 여기서 바로 고칠 수 있어요.
+                  {block.tone === "personal"
+                    ? "가져온 일정이에요. 과제로 등록하면 다가오는 과제 목록에도 뜨고, 마감일도 여기서 바로 고칠 수 있어요."
+                    : "이 일정엔 아직 연결된 과제가 없어요. 과제로 등록하면 마감일도 여기서 바로 고칠 수 있어요."}
                 </p>
                 {!block.courseId && (
                   <>
@@ -759,52 +839,81 @@ export default function ScheduleBlockDetailPage({
                 {linkCourses && linkCourses.length > 0 && (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                     <span className="text-sm text-slate-400 dark:text-slate-500">과목</span>
-                    <select
-                      value={block.courseId ?? ""}
-                      onChange={(event) => handleCourseReassign(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                    >
-                      {linkCourses.map((course) => (
-                        <option key={course.id} value={course.id}>
-                          {course.name}
-                        </option>
-                      ))}
-                    </select>
+                    {isEditingDetails ? (
+                      <select
+                        value={draftCourseId}
+                        onChange={(event) => setDraftCourseId(event.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                      >
+                        {linkCourses.map((course) => (
+                          <option key={course.id} value={course.id}>
+                            {course.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                        {block.courseName ?? "미지정"}
+                      </p>
+                    )}
                   </div>
                 )}
-                <EditableField
-                  label="과제 이름"
-                  value={linkedAssignment.title}
-                  onChange={(next) => handleAssignmentChange({ ...linkedAssignment, title: next })}
-                />
-                <DateEditableField
-                  label="마감일"
-                  value={linkedAssignment.dueDate}
-                  onChange={(next) =>
-                    handleAssignmentChange({
-                      ...linkedAssignment,
-                      dueDate: next,
-                      dueTime: next ? linkedAssignment.dueTime : null,
-                    })
-                  }
-                />
-                {linkedAssignment.dueDate && (
-                  <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                    <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
-                    <input
-                      type="time"
-                      step={300}
-                      value={linkedAssignment.dueTime ?? ""}
-                      onChange={(event) =>
-                        handleAssignmentChange({
-                          ...linkedAssignment,
-                          dueTime: event.target.value === "" ? null : event.target.value,
-                        })
-                      }
-                      className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm text-slate-900 dark:text-slate-50"
-                    />
+                {isEditingDetails ? (
+                  <EditableField
+                    label="과제 이름"
+                    value={draftAssignment?.title ?? ""}
+                    onChange={(next) =>
+                      setDraftAssignment((current) => (current ? { ...current, title: next } : current))
+                    }
+                    alwaysEditing
+                  />
+                ) : (
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <span className="text-sm text-slate-400 dark:text-slate-500">과제 이름</span>
+                    <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                      {linkedAssignment.title}
+                    </p>
                   </div>
                 )}
+                {isEditingDetails ? (
+                  <DateEditableField
+                    label="마감일"
+                    value={draftAssignment?.dueDate ?? null}
+                    onChange={(next) =>
+                      setDraftAssignment((current) =>
+                        current ? { ...current, dueDate: next, dueTime: next ? current.dueTime : null } : current
+                      )
+                    }
+                    alwaysEditing
+                  />
+                ) : (
+                  <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                    <span className="text-sm text-slate-400 dark:text-slate-500">마감일</span>
+                    <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
+                      {formatKoreanDateWithWeekday(linkedAssignment.dueDate)}
+                    </p>
+                  </div>
+                )}
+                {isEditingDetails
+                  ? draftAssignment?.dueDate && (
+                      <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                        <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
+                        <TimeSelect
+                          value={draftAssignment.dueTime ?? "23:59"}
+                          onChange={(next) =>
+                            setDraftAssignment((current) => (current ? { ...current, dueTime: next } : current))
+                          }
+                        />
+                      </div>
+                    )
+                  : linkedAssignment.dueDate && (
+                      <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                        <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
+                        <span className="text-base font-bold text-slate-900 dark:text-slate-50">
+                          {linkedAssignment.dueTime ?? "23:59"}
+                        </span>
+                      </div>
+                    )}
                 {assignmentError && (
                   <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
                     {assignmentError}
@@ -838,21 +947,29 @@ export default function ScheduleBlockDetailPage({
                 {linkCourses && linkCourses.length > 0 && (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                     <span className="text-sm text-slate-400 dark:text-slate-500">과목 지정 (선택)</span>
-                    <select
-                      value={block.courseId ?? ""}
-                      onChange={(event) => handleAssignCourseToImportedBlock(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                    >
-                      <option value="">지정 안 함</option>
-                      {linkCourses.map((course) => (
-                        <option key={course.id} value={course.id}>
-                          {course.name}
-                        </option>
-                      ))}
-                    </select>
-                    {block.externalCategory && (
-                      <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-                        여기서 고르면, 같은 분류의 다른 일정들도 다음부터 자동으로 이 과목으로 분류돼요
+                    {isEditingDetails ? (
+                      <>
+                        <select
+                          value={draftCourseId}
+                          onChange={(event) => setDraftCourseId(event.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-base font-bold text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                        >
+                          <option value="">지정 안 함</option>
+                          {linkCourses.map((course) => (
+                            <option key={course.id} value={course.id}>
+                              {course.name}
+                            </option>
+                          ))}
+                        </select>
+                        {block.externalCategory && (
+                          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
+                            여기서 고르면, 같은 분류의 다른 일정들도 다음부터 자동으로 이 과목으로 분류돼요
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                        {block.courseName ?? "지정 안 함"}
                       </p>
                     )}
                   </div>
