@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { ChevronLeftIcon, TrashIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
@@ -16,13 +16,17 @@ import {
 } from "@/lib/supabase/routines";
 import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import { regenerateRoutineBlocksForRoutine } from "@/lib/supabase/scheduleBlocks";
-import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 
 // `/semester/routine/[routineId]` — 정기 일정 상세: 학기 화면에서 정기 일정 카드를 누르면 들어온다.
 // 구조는 과목 상세 화면(course/[courseId])과 같다 — 이름은 "수정하기/저장하기"로 한 번에 묶고,
 // 수업 시간은 alwaysEditing이라 바로바로 저장된다.
 const BACK_ROUTE = "/semester";
+
+// 과목 수업시간(KAIST 한 교시 75분 기준, profiles.preferred_class_duration_minutes로 개인화됨)과
+// 달리, 정기 일정은 과외·동아리 등 보통 1시간 단위라 고정 60분을 기본값으로 쓴다 — 과목 쪽 학습값을
+// 그대로 가져다 쓰면 정기 일정에서도 엉뚱하게 75분이 기본으로 채워진다.
+const ROUTINE_DEFAULT_DURATION_MINUTES = 60;
 
 export default function RoutineDetailPage({
   params,
@@ -33,7 +37,6 @@ export default function RoutineDetailPage({
   const { routineId } = use(params);
   const [routine, setRoutine] = useState<RoutineDetail | null>(null);
   const [semester, setSemester] = useState<SemesterInput | null>(null);
-  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -49,10 +52,9 @@ export default function RoutineDetailPage({
     async function load() {
       try {
         const supabase = createClient();
-        const [result, semesterResult, profileResult] = await Promise.all([
+        const [result, semesterResult] = await Promise.all([
           loadRoutineDetail(supabase, routineId),
           loadSemester(supabase),
-          loadProfile(supabase).catch(() => null),
         ]);
         if (!cancelled) {
           if (!result) {
@@ -61,7 +63,6 @@ export default function RoutineDetailPage({
             setRoutine(result);
           }
           setSemester(semesterResult);
-          if (profileResult) setClassDurationMinutes(profileResult.preferredClassDurationMinutes);
         }
       } catch (error) {
         if (!cancelled) {
@@ -113,10 +114,6 @@ export default function RoutineDetailPage({
           });
         } else {
           await replaceRoutineMeetings(supabase, routineId, next);
-        }
-        const learnedDuration = lastMeetingDurationMinutes(next);
-        if (learnedDuration) {
-          updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
         }
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
@@ -210,7 +207,7 @@ export default function RoutineDetailPage({
               meetings={routine.meetings}
               onChange={handleMeetingsChange}
               alwaysEditing
-              defaultDurationMinutes={classDurationMinutes}
+              defaultDurationMinutes={ROUTINE_DEFAULT_DURATION_MINUTES}
               label="시간"
             />
 

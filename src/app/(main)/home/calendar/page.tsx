@@ -21,9 +21,11 @@ import {
   loadMonthDeadlines,
   loadAssignmentsDueOn,
   loadExamsDueOn,
+  loadCourseDeadlinesInRange,
   CALENDAR_LEGEND,
   type DueAssignment,
   type DueExam,
+  type CourseDeadline,
 } from "@/lib/supabase/calendarDeadlines";
 import { confirmAssignmentDuplicate, dismissAssignmentDuplicate, loadCourseSummaries } from "@/lib/supabase/courses";
 import { loadSemester } from "@/lib/supabase/semesters";
@@ -97,6 +99,7 @@ export default function CalendarPage({
   const [dueAssignments, setDueAssignments] = useState<DueAssignment[]>([]);
   const [dueExams, setDueExams] = useState<DueExam[]>([]);
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
+  const [weekCourseDeadlines, setWeekCourseDeadlines] = useState<CourseDeadline[]>([]);
   const [monthLabel, setMonthLabel] = useState("");
   const [monthWeeks, setMonthWeeks] = useState<CalendarDay[][] | null>(null);
   const [semesterBounds, setSemesterBounds] = useState<{
@@ -177,8 +180,14 @@ export default function CalendarPage({
           const days = buildCurrentWeek(weekOffset);
           const from = days[0].dateIso;
           const to = days[days.length - 1].dateIso;
-          const result = await loadScheduleBlocks(supabase, { from, to });
-          if (!cancelled) setWeekBlocks(result);
+          const [result, deadlines] = await Promise.all([
+            loadScheduleBlocks(supabase, { from, to }),
+            loadCourseDeadlinesInRange(supabase, from, to),
+          ]);
+          if (!cancelled) {
+            setWeekBlocks(result);
+            setWeekCourseDeadlines(deadlines);
+          }
         } else {
           const { label, weeks } = await loadMonthDeadlines(supabase, {
             year: displayedYear,
@@ -516,6 +525,7 @@ export default function CalendarPage({
                 weekDays={weekDaysForView}
                 blocks={weekBlocks}
                 courseColorIndexById={courseColorIndexById}
+                courseDeadlines={weekCourseDeadlines}
                 onSelectBlock={handleSelectBlock}
               />
             )}

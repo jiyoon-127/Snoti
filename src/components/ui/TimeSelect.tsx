@@ -58,7 +58,12 @@ function MiniDropdown({
       if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       setIsOpen(false);
     }
-    function handleScrollOrResize() {
+    // capture 단계라 팝업 목록 안쪽(overflow-y-auto)을 드래그해서 스크롤하는 것도 "scroll" 이벤트로
+    // 잡힌다 — 팝업 내부 스크롤까지 "바깥에서 스크롤했다"로 오해해서 닫아버리면, 시(時) 목록을
+    // 아래로 드래그해서 보려는 순간 팝업이 닫혀버린다. 이벤트가 팝업 안에서 난 것이면 무시한다.
+    function handleScrollOrResize(event: Event) {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target)) return;
       setIsOpen(false);
     }
 

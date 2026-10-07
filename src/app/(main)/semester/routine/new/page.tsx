@@ -1,43 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
-import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
 import { ChevronLeftIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { createRoutine } from "@/lib/supabase/routines";
 import { generateRoutineBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 
 // `/semester/routine/new` — 과외·동아리처럼 과목은 아니지만 매주 반복되는 일정을 새로 등록한다.
 const SEMESTER_ROUTE = "/semester";
 
+// 과목 수업시간(KAIST 한 교시 75분 기준, profiles.preferred_class_duration_minutes로 개인화됨)과
+// 달리, 정기 일정은 과외·동아리 등 보통 1시간 단위라 고정 60분을 기본값으로 쓴다 — 과목 쪽 학습값을
+// 그대로 가져다 쓰면 정기 일정에서도 엉뚱하게 75분이 기본으로 채워진다.
+const ROUTINE_DEFAULT_DURATION_MINUTES = 60;
+
 export default function NewRoutinePage() {
   const router = useRouter();
   const [name, setName] = useState("새 정기 일정");
   const [meetings, setMeetings] = useState<ClassMeeting[]>([]);
-  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const profile = await loadProfile(supabase);
-        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
-      } catch {
-        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function handleSubmit() {
     if (!name.trim()) {
@@ -65,11 +52,6 @@ export default function NewRoutinePage() {
 
       const blocks = generateRoutineBlocks(semester, [{ routineId, routineName: name, meetings }], user.id);
       await saveScheduleBlocks(supabase, blocks);
-
-      const learnedDuration = lastMeetingDurationMinutes(meetings);
-      if (learnedDuration) {
-        updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
-      }
 
       router.push(SEMESTER_ROUTE);
     } catch (error) {
@@ -102,7 +84,7 @@ export default function NewRoutinePage() {
             meetings={meetings}
             onChange={setMeetings}
             alwaysEditing
-            defaultDurationMinutes={classDurationMinutes}
+            defaultDurationMinutes={ROUTINE_DEFAULT_DURATION_MINUTES}
             label="시간"
           />
         </div>

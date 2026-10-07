@@ -152,6 +152,32 @@ export async function loadAssignmentsDueOn(
   }));
 }
 
+export type CourseDeadline = { dateIso: string; courseId: string };
+
+// 주별 캘린더 날짜 칸에 "그 과목 마감일이면 그 과목 색 동그라미"를 띄우기 위한 원본 데이터.
+// WeekGrid는 어차피 courseColorIndexById로 과목마다 고정된 색을 쓰고 있으니, 여기서는
+// 과목별 상세 정보 없이 날짜-과목id 쌍만 모아서 넘긴다(색 계산은 WeekGrid에서 그대로 재사용).
+export async function loadCourseDeadlinesInRange(
+  supabase: TypedClient,
+  from: string,
+  to: string
+): Promise<CourseDeadline[]> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("due_date, course_id")
+    .gte("due_date", from)
+    .lte("due_date", to)
+    .not("course_id", "is", null);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? [])
+    .filter((row): row is { due_date: string; course_id: string } => Boolean(row.due_date && row.course_id))
+    .map((row) => ({ dateIso: row.due_date, courseId: row.course_id }));
+}
+
 export type DueExam = {
   courseId: string;
   courseName: string;

@@ -13,7 +13,8 @@ export type UpcomingAssignment = {
 
 const DEFAULT_LIMIT = 5;
 
-// 홈 화면 "다가오는 과제" 섹션용 — 오늘(포함) 이후로 마감인 과제를, 과목 상관없이 마감일 가까운 순으로 모은다.
+// 홈 화면 "다가오는 과제" 섹션용 — 오늘(포함) 이후로 마감이고 아직 완료 표시 안 한 과제를,
+// 과목 상관없이 마감일 가까운 순으로 모은다.
 export async function loadUpcomingAssignments(
   supabase: TypedClient,
   options?: { limit?: number }
@@ -23,7 +24,7 @@ export async function loadUpcomingAssignments(
 
   const { data: courses, error } = await supabase
     .from("courses")
-    .select("name, assignments(id, title, due_date)");
+    .select("name, assignments(id, title, due_date, is_completed)");
 
   if (error) {
     throw new Error(error.message);
@@ -32,6 +33,7 @@ export async function loadUpcomingAssignments(
   const upcoming: UpcomingAssignment[] = [];
   for (const course of courses ?? []) {
     for (const assignment of course.assignments ?? []) {
+      if (assignment.is_completed) continue;
       if (!assignment.due_date || assignment.due_date < todayIso) continue;
       upcoming.push({
         id: assignment.id,
@@ -54,15 +56,16 @@ export type AssignmentListItem = {
   courseName: string;
 };
 
-// "과제 모아보기" 화면용 — 지난(마감 이미 지난) 과제는 빼고, 다가오는 과제+마감일 없는 과제를
-// 모은다(다가오는 것만 limit개로 자르는 loadUpcomingAssignments와 달리 여기선 개수 제한이 없다).
+// "과제 모아보기" 화면용 — 지난(마감 이미 지난) 과제와 완료 표시한 과제는 빼고, 다가오는 과제
+// +마감일 없는 과제를 모은다(다가오는 것만 limit개로 자르는 loadUpcomingAssignments와 달리
+// 여기선 개수 제한이 없다).
 // 마감일 가까운 순으로 정렬하고, 마감일이 없는 과제는 맨 뒤로 보낸다.
 export async function loadAllAssignments(supabase: TypedClient): Promise<AssignmentListItem[]> {
   const todayIso = todayDateOnly();
 
   const { data: courses, error } = await supabase
     .from("courses")
-    .select("id, name, assignments(id, title, due_date)");
+    .select("id, name, assignments(id, title, due_date, is_completed)");
 
   if (error) {
     throw new Error(error.message);
@@ -71,6 +74,7 @@ export async function loadAllAssignments(supabase: TypedClient): Promise<Assignm
   const items: AssignmentListItem[] = [];
   for (const course of courses ?? []) {
     for (const assignment of course.assignments ?? []) {
+      if (assignment.is_completed) continue;
       if (assignment.due_date && assignment.due_date < todayIso) continue;
       items.push({
         id: assignment.id,

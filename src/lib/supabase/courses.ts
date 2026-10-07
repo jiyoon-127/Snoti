@@ -522,7 +522,12 @@ export async function loadAssignmentById(
   };
 }
 
-export type AssignmentDetail = AssignmentInput & { id: string; courseId: string; courseName: string };
+export type AssignmentDetail = AssignmentInput & {
+  id: string;
+  courseId: string;
+  courseName: string;
+  isCompleted: boolean;
+};
 
 // "과제 모아보기" 상세 화면용 — 어느 과목 소속인지까지 같이 필요해서 loadAssignmentById와 따로 둔다.
 export async function loadAssignmentDetail(
@@ -531,7 +536,7 @@ export async function loadAssignmentDetail(
 ): Promise<AssignmentDetail | null> {
   const { data, error } = await supabase
     .from("assignments")
-    .select("id, title, due_date, due_time, course_id, courses(name)")
+    .select("id, title, due_date, due_time, course_id, courses(name), is_completed")
     .eq("id", assignmentId)
     .maybeSingle();
 
@@ -547,7 +552,25 @@ export async function loadAssignmentDetail(
     dueTime: data.due_time?.slice(0, 5) ?? null,
     courseId: data.course_id,
     courseName: (data.courses as { name: string } | null)?.name ?? "",
+    isCompleted: data.is_completed,
   };
+}
+
+// 과제 상세의 "완료" 버튼 — 완료로 표시하면 홈의 "다가오는 과제"와 과제 모아보기 목록에서
+// 더 이상 보이지 않는다(upcomingAssignments.ts에서 is_completed를 걸러낸다).
+export async function setAssignmentCompleted(
+  supabase: TypedClient,
+  assignmentId: string,
+  isCompleted: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from("assignments")
+    .update({ is_completed: isCompleted })
+    .eq("id", assignmentId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 // 캘린더 일정 상세에서 연결된 과제를 그 자리에서 바로 고칠 때 쓴다(id는 그대로 유지) — 0015

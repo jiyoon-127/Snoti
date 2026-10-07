@@ -38,6 +38,25 @@ function resolveCourseColorIndex(courseId: string, courseColorIndexById: Map<str
   return courseColorIndexById.get(courseId) ?? fallbackColorIndex(courseId);
 }
 
+function courseDotClass(courseId: string, courseColorIndexById: Map<string, number>): string {
+  return COURSE_COLOR_PALETTE[resolveCourseColorIndex(courseId, courseColorIndexById)].border.replace(
+    "border-",
+    "bg-"
+  );
+}
+
+// 날짜별로 그 날 마감인 과목 id들을 모아둔다(과목당 한 번만 — 같은 과목 과제가 같은 날 여러 개여도
+// 동그라미는 하나만).
+function deadlineCourseIdsByDate(deadlines: { dateIso: string; courseId: string }[]): Map<string, string[]> {
+  const byDate = new Map<string, string[]>();
+  for (const { dateIso, courseId } of deadlines) {
+    const existing = byDate.get(dateIso) ?? [];
+    if (!existing.includes(courseId)) existing.push(courseId);
+    byDate.set(dateIso, existing);
+  }
+  return byDate;
+}
+
 function findBlock(
   blocks: UiScheduleBlock[],
   dateIso: string,
@@ -91,35 +110,50 @@ export function WeekGrid({
   weekDays,
   blocks,
   courseColorIndexById = new Map(),
+  courseDeadlines = [],
   onSelectBlock,
 }: {
   weekDays: WeekDayInfo[];
   blocks: UiScheduleBlock[];
   // 학기 탭 과목 카드와 같은 색 순서를 쓰기 위해 상위(캘린더 페이지)에서 내려준다 — courseColors.ts.
   courseColorIndexById?: Map<string, number>;
+  // 그 주에 마감인 과제들의 (날짜, 과목id) — 날짜 칸 아래에 그 과목 색 동그라미로 표시한다.
+  courseDeadlines?: { dateIso: string; courseId: string }[];
   onSelectBlock: (block: UiScheduleBlock) => void;
 }) {
   const courseLegend = courseLegendFrom(blocks);
+  const deadlinesByDate = deadlineCourseIdsByDate(courseDeadlines);
 
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[320px]">
         <div className="flex">
           <div className="w-8 shrink-0" />
-          {weekDays.map((day) => (
-            <div key={day.dateIso} className="flex-1 text-center">
-              <p className="text-xs text-slate-400 dark:text-slate-500">{day.label}</p>
-              {day.isToday ? (
-                <span className="mx-auto mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-xs font-bold text-white">
-                  {day.date}
-                </span>
-              ) : (
-                <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-50">
-                  {day.date}
-                </p>
-              )}
-            </div>
-          ))}
+          {weekDays.map((day) => {
+            const deadlineCourseIds = deadlinesByDate.get(day.dateIso) ?? [];
+            return (
+              <div key={day.dateIso} className="flex-1 text-center">
+                <p className="text-xs text-slate-400 dark:text-slate-500">{day.label}</p>
+                {day.isToday ? (
+                  <span className="mx-auto mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-xs font-bold text-white">
+                    {day.date}
+                  </span>
+                ) : (
+                  <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-50">
+                    {day.date}
+                  </p>
+                )}
+                <div className="mt-0.5 flex h-1.5 items-center justify-center gap-0.5">
+                  {deadlineCourseIds.slice(0, 3).map((courseId) => (
+                    <span
+                      key={courseId}
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${courseDotClass(courseId, courseColorIndexById)}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <div className="mt-3 flex flex-col gap-1.5">

@@ -14,6 +14,7 @@ import {
   updateAssignmentById,
   moveAssignmentToCourse,
   loadCourseSummaries,
+  setAssignmentCompleted,
   type AssignmentDetail,
   type SavedCourseSummary,
 } from "@/lib/supabase/courses";
@@ -40,6 +41,7 @@ export default function AssignmentDetailPage({
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState<AssignmentInput | null>(null);
   const [draftCourseId, setDraftCourseId] = useState("");
+  const [isTogglingCompleted, setIsTogglingCompleted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +103,24 @@ export default function AssignmentDetailPage({
     }
   }
 
+  // 완료/완료 취소 — 완료면 홈 "다가오는 과제"와 과제 모아보기 목록에서 바로 빠진다
+  // (upcomingAssignments.ts가 is_completed를 걸러낸다).
+  async function handleToggleCompleted() {
+    if (!assignment) return;
+    setIsTogglingCompleted(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      const next = !assignment.isCompleted;
+      await setAssignmentCompleted(supabase, assignmentId, next);
+      setAssignment((current) => (current ? { ...current, isCompleted: next } : current));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "처리하지 못했어요.");
+    } finally {
+      setIsTogglingCompleted(false);
+    }
+  }
+
   if (!loadError && assignment === null) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -157,6 +177,26 @@ export default function AssignmentDetailPage({
           <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
+        )}
+
+        {assignment && !isEditing && (
+          <button
+            type="button"
+            onClick={handleToggleCompleted}
+            disabled={isTogglingCompleted}
+            className={
+              assignment.isCompleted
+                ? "mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 py-3 text-sm font-bold text-emerald-600 dark:text-emerald-400 disabled:opacity-60"
+                : "mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+            }
+          >
+            <CheckIcon className="h-4 w-4" />
+            {isTogglingCompleted
+              ? "처리 중..."
+              : assignment.isCompleted
+                ? "완료됨 · 눌러서 취소"
+                : "완료로 표시"}
+          </button>
         )}
 
         {assignment && (
