@@ -38,11 +38,11 @@ export default function WalkthroughPage() {
         subtitle={step.subtitle}
       />
 
-      <div className="flex-1 overflow-y-auto px-6 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-8">
         <StepContent />
       </div>
 
-      <div className="flex flex-col gap-4 px-6 pb-8 pt-4">
+      <div className="flex flex-col gap-4 px-4 pb-8 pt-4">
         <StepDots
           total={WALKTHROUGH_STEPS.length}
           activeIndex={stepIndex}
@@ -54,7 +54,7 @@ export default function WalkthroughPage() {
             <button
               type="button"
               onClick={goToPrevious}
-              className="rounded-2xl border border-slate-200 dark:border-slate-700 px-5 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
+              className="rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
             >
               이전
             </button>
@@ -62,7 +62,7 @@ export default function WalkthroughPage() {
           <button
             type="button"
             onClick={goToNext}
-            className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+            className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
           >
             {isLastStep ? "시작하기" : "다음"}
           </button>

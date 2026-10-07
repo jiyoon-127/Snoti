@@ -110,7 +110,7 @@ export function VoiceInputPanel({
   if (status === "unsupported") {
     return (
       <div className="flex flex-col gap-3">
-        <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
           이 브라우저에서는 음성 인식이 지원되지 않아요. 텍스트로 입력해주세요.
         </div>
         <textarea
@@ -125,7 +125,7 @@ export function VoiceInputPanel({
           type="button"
           disabled={!fallbackText.trim()}
           onClick={() => analyzeText(fallbackText.trim())}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
         >
           분석하기
         </button>
@@ -139,7 +139,7 @@ export function VoiceInputPanel({
         <button
           type="button"
           onClick={startListening}
-          className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-10"
+          className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10"
         >
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
             <MicIcon className="h-6 w-6" />
@@ -154,7 +154,7 @@ export function VoiceInputPanel({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <span

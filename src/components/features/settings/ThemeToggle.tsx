@@ -31,7 +31,7 @@ export function ThemeToggle() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-sm text-slate-400 dark:text-slate-500">화면 테마</p>
       <div className="mt-2 flex gap-2">
         {OPTIONS.map((option) => {

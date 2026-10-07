@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
 import { UserPlusIcon, HeartIcon } from "@/components/ui/icons";
+import { Logo } from "@/components/ui/Logo";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -58,14 +60,19 @@ export default function FriendsPage() {
     async function load() {
       try {
         const supabase = createClient();
-        const [streak, profile] = await Promise.all([
+        // 4개를 한꺼번에 병렬로 불러온다 — streak/profile을 먼저 불러온 뒤에야 friends/requests를
+        // 불러오면(직렬) 왕복 시간이 두 배로 걸려서 화면이 그만큼 늦게 뜬다.
+        const [streak, profile, friendResult, requestsResult] = await Promise.all([
           loadStreakInfo(supabase),
           loadProfile(supabase),
+          loadFriends(supabase),
+          loadIncomingRequests(supabase),
         ]);
         if (cancelled) return;
         setMyStreak(streak);
         setFriendCode(profile?.friendCode ?? null);
-        await refreshFriendData();
+        setFriendData(friendResult);
+        setIncomingRequests(requestsResult);
       } catch (error) {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : "불러오지 못했어요.");
@@ -155,27 +162,25 @@ export default function FriendsPage() {
     }
   }
 
+  if (friendData === null && !loadError) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
-        <div>
+      <div className="flex items-center justify-between px-4 pt-6">
+        <Logo className="h-9 w-auto" />
+        <div className="text-right">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            스트릭 · 완료율 · 같이 집중
-          </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddPanel((current) => !current)}
-          aria-label="친구 추가"
-          className="text-sky-500 dark:text-sky-400"
-        >
-          <UserPlusIcon className="h-6 w-6" />
-        </button>
       </div>
 
       {showAddPanel && (
-        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+        <div className="mx-6 mt-3 flex flex-col gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <div>
             <p className="text-sm text-slate-400 dark:text-slate-500">내 친구 코드</p>
             <div className="mt-1 flex items-center gap-2">
@@ -251,15 +256,15 @@ export default function FriendsPage() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
         {loadError && (
-          <div className="mb-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
         )}
 
         {myStreak && (
-          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
+          <div className="flex items-center justify-between rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
             <div>
               <p className="text-sm text-emerald-600 dark:text-emerald-400">내 상태</p>
               <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
@@ -274,7 +279,7 @@ export default function FriendsPage() {
         )}
 
         {friendData && friendData.cheeredByToday.length > 0 && (
-          <div className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             <HeartIcon filled className="h-4 w-4 shrink-0" />
             오늘{" "}
             <span className="font-bold">
@@ -295,12 +300,9 @@ export default function FriendsPage() {
         )}
 
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">친구 목록</p>
-        {friendData === null && !loadError && (
-          <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
-        )}
         {friendData && friendData.friends.length === 0 && (
           <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
-            아직 친구가 없어요. 오른쪽 위 버튼으로 친구 코드를 공유해보세요.
+            아직 친구가 없어요. 오른쪽 아래 버튼으로 친구 코드를 공유해보세요.
           </p>
         )}
         <div className="mt-1 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
@@ -309,6 +311,15 @@ export default function FriendsPage() {
           ))}
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={() => setShowAddPanel((current) => !current)}
+        aria-label="친구 추가"
+        className="fixed bottom-24 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-white dark:bg-slate-700 text-sky-500 dark:text-sky-400 shadow-lg"
+      >
+        <UserPlusIcon className="h-6 w-6" />
+      </button>
     </div>
   );
 }

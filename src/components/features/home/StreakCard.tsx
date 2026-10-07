@@ -14,7 +14,7 @@ export function StreakCard({
   const router = useRouter();
 
   return (
-    <div className="flex items-center justify-between rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
+    <div className="flex items-center justify-between rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-lg font-bold text-white">
           {streakDays}

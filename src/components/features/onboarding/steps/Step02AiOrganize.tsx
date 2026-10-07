@@ -11,7 +11,7 @@ export function Step02AiOrganize() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-center">
-        <div className="relative rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div className="relative rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
           <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-500 px-3 py-1 text-xs font-bold text-white">
             강의계획서
           </span>

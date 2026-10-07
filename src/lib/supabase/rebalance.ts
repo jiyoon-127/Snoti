@@ -76,7 +76,6 @@ export async function previewRebalance(
       {
         id: "rebalance-preview",
         courseId: "",
-        courseName: original.title,
         title: original.title,
         dueDate: fallbackDueDate(),
         gradeWeight: DEFAULT_GRADE_WEIGHT,

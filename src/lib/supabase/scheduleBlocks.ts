@@ -76,6 +76,138 @@ export async function saveScheduleBlocks(
   }
 }
 
+// 과목 상세 화면에서 수업 시간을 나중에 추가/수정했을 때 쓴다 — generateClassBlocks는
+// saveCourses(최초 저장) 시점에만 한 번 호출되기 때문에, 그 이후 수업 시간을 바꿔도 실제
+// 캘린더 일정(class 톤 schedule_blocks)은 저절로 안 바뀐다. 이 함수가 그 과목의 기존 수업
+// 일정을 전부 지우고 지금 수업 시간 기준으로 학기 전체를 다시 만든다.
+export async function regenerateClassBlocksForCourse(
+  supabase: TypedClient,
+  params: {
+    courseId: string;
+    courseName: string;
+    meetings: ClassMeeting[];
+    semester: { startDate: string; endDate: string };
+  }
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  // 기존(수업으로 자동 생성된) 블록의 id만 먼저 기억해둔다 — AI가 배치한 study 블록이나
+  // 개인 일정은 안 건드린다. 여기서 바로 지우지 않는 이유는 아래 참고.
+  const { data: existingBlocks, error: existingError } = await supabase
+    .from("schedule_blocks")
+    .select("id")
+    .eq("course_id", params.courseId)
+    .eq("tone", "class");
+  if (existingError) {
+    throw new Error(existingError.message);
+  }
+
+  // 반드시 "새 블록 먼저 만들기 -> 성공하면 그제서야 옛 블록 지우기" 순서로 한다.
+  // 예전엔 먼저 지우고 나서 새로 만들었는데, 그 사이에 insert가 실패하면(네트워크 오류 등)
+  // 옛 일정은 이미 지워지고 새 일정은 안 만들어져서 그 과목 수업 일정이 통째로 사라지는
+  // 실제 버그가 있었다 — 순서를 바꾸면 중간에 실패해도 최소한 기존 일정은 남아있다.
+  const newBlocks = generateClassBlocks(
+    params.semester,
+    [{ courseId: params.courseId, courseName: params.courseName, meetings: params.meetings }],
+    user.id
+  );
+  await saveScheduleBlocks(supabase, newBlocks);
+
+  const staleIds = (existingBlocks ?? []).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: deleteError } = await supabase.from("schedule_blocks").delete().in("id", staleIds);
+    if (deleteError) {
+      throw new Error(deleteError.message);
+    }
+  }
+}
+
+export type RoutineBlockInput = {
+  routineId: string;
+  routineName: string;
+  meetings: ClassMeeting[];
+};
+
+// 과외·동아리처럼 과목은 아니지만 매주 반복되는 일정 — generateClassBlocks와 완전히 같은 구조고
+// tone만 'routine'으로 다르다.
+export function generateRoutineBlocks(
+  semester: { startDate: string; endDate: string },
+  routines: RoutineBlockInput[],
+  userId: string
+): ScheduleBlockInsert[] {
+  const dates = eachDateInRange(semester.startDate, semester.endDate);
+  const blocks: ScheduleBlockInsert[] = [];
+
+  for (const routine of routines) {
+    for (const meeting of routine.meetings) {
+      for (const date of dates) {
+        if (weekdayOf(date) !== meeting.weekday) continue;
+        blocks.push({
+          user_id: userId,
+          routine_id: routine.routineId,
+          title: routine.routineName,
+          tone: "routine",
+          starts_at: toKstIso(date, meeting.startTime),
+          ends_at: toKstIso(date, meeting.endTime),
+          is_ai_placed: false,
+        });
+      }
+    }
+  }
+
+  return blocks;
+}
+
+// 정기 일정 상세 화면에서 이름/시간을 나중에 고쳤을 때 쓴다 — regenerateClassBlocksForCourse와
+// 같은 "새로 만들고 나서 옛 걸 지우는" 안전한 순서를 그대로 따른다.
+export async function regenerateRoutineBlocksForRoutine(
+  supabase: TypedClient,
+  params: {
+    routineId: string;
+    routineName: string;
+    meetings: ClassMeeting[];
+    semester: { startDate: string; endDate: string };
+  }
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data: existingBlocks, error: existingError } = await supabase
+    .from("schedule_blocks")
+    .select("id")
+    .eq("routine_id", params.routineId)
+    .eq("tone", "routine");
+  if (existingError) {
+    throw new Error(existingError.message);
+  }
+
+  const newBlocks = generateRoutineBlocks(
+    params.semester,
+    [{ routineId: params.routineId, routineName: params.routineName, meetings: params.meetings }],
+    user.id
+  );
+  await saveScheduleBlocks(supabase, newBlocks);
+
+  const staleIds = (existingBlocks ?? []).map((row) => row.id);
+  if (staleIds.length > 0) {
+    const { error: deleteError } = await supabase.from("schedule_blocks").delete().in("id", staleIds);
+    if (deleteError) {
+      throw new Error(deleteError.message);
+    }
+  }
+}
+
 // 화면(WeekGrid/DayAgenda/TodaySchedule 등)이 그대로 쓸 수 있는 모양으로 정리한 일정 블록.
 export type UiScheduleBlock = {
   id: string;
@@ -83,16 +215,39 @@ export type UiScheduleBlock = {
   endsAt: string;
   tone: ScheduleBlockRow["tone"];
   title: string;
+  courseId?: string | null;
   courseName?: string;
+  routineId?: string | null;
+  assignmentId?: string | null;
   isAiPlaced: boolean;
   status: ScheduleBlockRow["status"];
   reasons?: { tag: string; description: string }[];
+  possibleDuplicateOfAssignmentId?: string | null;
+  possibleDuplicateAssignmentTitle?: string;
+  externalCategory?: string | null;
+  // non-null이면 이 블록이 가져온 캘린더 일정(마감 등) 그 자체라는 뜻 — AI가 잡은 공부 시간을
+  // 사용자가 수동으로 옮기거나 나눠도 is_ai_placed는 false가 되므로, "진짜 마감 표시"는
+  // is_ai_placed가 아니라 이 값으로 구분해야 한다.
+  calendarImportId?: string | null;
 };
 
 type ScheduleBlockWithCourseRow = Pick<
   ScheduleBlockRow,
-  "id" | "starts_at" | "ends_at" | "tone" | "title" | "is_ai_placed" | "status" | "placement_reasons"
-> & { courses: { name: string } | null };
+  | "id"
+  | "starts_at"
+  | "ends_at"
+  | "tone"
+  | "title"
+  | "course_id"
+  | "assignment_id"
+  | "is_ai_placed"
+  | "status"
+  | "placement_reasons"
+  | "possible_duplicate_of_assignment_id"
+  | "external_category"
+  | "calendar_import_id"
+  | "routine_id"
+> & { courses: { name: string } | null; duplicate_assignment: { title: string } | null };
 
 function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
   return {
@@ -101,16 +256,23 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     endsAt: row.ends_at,
     tone: row.tone,
     title: row.title,
+    courseId: row.course_id,
     courseName: row.courses?.name ?? undefined,
+    routineId: row.routine_id,
+    assignmentId: row.assignment_id,
     isAiPlaced: row.is_ai_placed,
     status: row.status,
     reasons:
       (row.placement_reasons as { tag: string; description: string }[] | null) ?? undefined,
+    possibleDuplicateOfAssignmentId: row.possible_duplicate_of_assignment_id,
+    possibleDuplicateAssignmentTitle: row.duplicate_assignment?.title ?? undefined,
+    externalCategory: row.external_category,
+    calendarImportId: row.calendar_import_id,
   };
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, is_ai_placed, status, placement_reasons, courses(name)";
+  "id, starts_at, ends_at, tone, title, course_id, routine_id, assignment_id, is_ai_placed, status, placement_reasons, possible_duplicate_of_assignment_id, external_category, calendar_import_id, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
@@ -246,6 +408,23 @@ async function recomputeUserSchedulingStats(supabase: TypedClient, userId: strin
   }
 }
 
+// 완료 화면(`/focus/complete`)에서 "오늘 집중 난이도"를 고를 때: 완료 처리는 이미 끝난 뒤라
+// 별도로 그 값만 업데이트한다 (명세서 #23).
+export async function updatePerceivedDifficulty(
+  supabase: TypedClient,
+  blockId: string,
+  perceivedDifficulty: 1 | 2 | 3
+): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ perceived_difficulty: perceivedDifficulty })
+    .eq("id", blockId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 집중 모드에서 "미완료로 종료"를 눌렀을 때: 블록만 미완료로 표시한다 (스트릭은 늘리지 않음).
 export async function markScheduleBlockIncomplete(
   supabase: TypedClient,
@@ -257,6 +436,149 @@ export async function markScheduleBlockIncomplete(
     .update({ status: "incomplete", actual_minutes: actualMinutes })
     .eq("id", blockId);
 
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더에서 일정을 탭해 "시간 바꾸기"로 새 시간을 고르면 쓴다. 사용자가 직접 고른 시간이므로
+// 더 이상 "AI가 고른 시간"이 아니게 되어 is_ai_placed/placement_reasons를 같이 지운다.
+export async function moveScheduleBlock(
+  supabase: TypedClient,
+  blockId: string,
+  next: { startsAt: string; endsAt: string }
+): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({
+      starts_at: next.startsAt,
+      ends_at: next.endsAt,
+      is_ai_placed: false,
+      placement_reasons: null,
+    })
+    .eq("id", blockId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
+export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 가져온(personal) 캘린더 일정에 "이건 이 과목 거야" 하고 과목만 붙여줄 때 쓴다. 과제로
+// 등록하는 건 아니라서(assignment_id는 그대로 null) assignments 테이블은 안 건드리고
+// schedule_blocks.course_id만 바꾼다 — courseId를 null로 주면 지정을 해제한다.
+export async function updateScheduleBlockCourse(
+  supabase: TypedClient,
+  blockId: string,
+  courseId: string | null
+): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").update({ course_id: courseId }).eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 캘린더로 가져온 일정이 "이미 등록된 과제와 같은 거다"라고 사용자가 확인했을 때 쓴다.
+// 그 과제가 이미 자기 몫의 일정(schedule_blocks)을 따로 갖고 있으면, 이 가져온 일정은 진짜
+// 중복이니 그대로 지운다. 반대로 그 과제가 아직 아무 일정도 없으면(예: 과제만 먼저 등록해두고
+// 캘린더 일정은 안 만든 경우) 지우는 대신 이 가져온 일정을 그 과제에 그대로 연결해서 캘린더에
+// 남긴다 — 안 그러면 "맞아요"를 누르는 순간 그 과제가 캘린더에서 통째로 사라져버린다. 이렇게
+// 연결될 때는 그 과제의 출처도 이 캘린더로 다시 맞춰준다("맞아요"로 확인한 순간부터는 이 캘린더가
+// 그 과제를 대표하는 거라고 보고, 나중에 이 캘린더를 지우면 과제까지 같이 정리되게 한다).
+export async function confirmCalendarImportDuplicate(supabase: TypedClient, blockId: string): Promise<void> {
+  const { data: block, error: loadError } = await supabase
+    .from("schedule_blocks")
+    .select("possible_duplicate_of_assignment_id, calendar_import_id")
+    .eq("id", blockId)
+    .maybeSingle();
+  if (loadError) {
+    throw new Error(loadError.message);
+  }
+
+  const assignmentId = block?.possible_duplicate_of_assignment_id;
+  if (assignmentId) {
+    const { data: existingBlockForAssignment, error: existingBlockError } = await supabase
+      .from("schedule_blocks")
+      .select("id")
+      .eq("assignment_id", assignmentId)
+      .neq("id", blockId)
+      .limit(1)
+      .maybeSingle();
+    if (existingBlockError) {
+      throw new Error(existingBlockError.message);
+    }
+
+    if (!existingBlockForAssignment) {
+      // 그 과제의 course_id도 같이 맞춰준다 — 안 그러면 [과목명] 표시가 안 붙는다.
+      const { data: assignment, error: assignmentError } = await supabase
+        .from("assignments")
+        .select("course_id")
+        .eq("id", assignmentId)
+        .maybeSingle();
+      if (assignmentError) {
+        throw new Error(assignmentError.message);
+      }
+
+      if (block?.calendar_import_id) {
+        const { error: adoptError } = await supabase
+          .from("assignments")
+          .update({ created_from_calendar_import_id: block.calendar_import_id })
+          .eq("id", assignmentId);
+        if (adoptError) {
+          throw new Error(adoptError.message);
+        }
+      }
+
+      const { error: linkError } = await supabase
+        .from("schedule_blocks")
+        .update({
+          assignment_id: assignmentId,
+          course_id: assignment?.course_id ?? null,
+          tone: "study",
+          possible_duplicate_of_assignment_id: null,
+        })
+        .eq("id", blockId);
+      if (linkError) {
+        throw new Error(linkError.message);
+      }
+      return;
+    }
+  }
+
+  // tone='personal'로 한정해서 지운다 — 이미 study로 바뀐(=이미 과제로 등록된) 블록은
+  // 이 함수로 실수로라도 지워지지 않게 하는 안전장치.
+  const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId).eq("tone", "personal");
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// "아니에요, 둘 다 다른 일정이에요"라고 확인했을 때: 일정은 그대로 두고 중복 의심 표시만 지운다.
+export async function dismissCalendarImportDuplicate(supabase: TypedClient, blockId: string): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ possible_duplicate_of_assignment_id: null })
+    .eq("id", blockId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 연결된 과제의 이름을 캘린더 일정 상세에서 바로 고쳤을 때, 캘린더에 보이는 일정 제목도
+// 같이 바꿔서 둘이 따로 놀지 않게 한다.
+export async function updateScheduleBlockTitle(
+  supabase: TypedClient,
+  blockId: string,
+  title: string
+): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").update({ title }).eq("id", blockId);
   if (error) {
     throw new Error(error.message);
   }

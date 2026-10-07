@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeftIcon, UserPlusIcon, HeartIcon, FlameIcon, BellIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
   loadNotifications,
@@ -85,9 +86,17 @@ export default function NotificationsPage() {
 
   const hasUnread = notifications?.some((notification) => !notification.isRead) ?? false;
 
+  if (!loadError && notifications === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center justify-between gap-3 px-6 pt-6">
+      <div className="flex items-center justify-between gap-3 px-4 pt-6">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -110,15 +119,11 @@ export default function NotificationsPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
-        )}
-
-        {!loadError && notifications === null && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {!loadError && notifications !== null && notifications.length === 0 && (
@@ -139,8 +144,8 @@ export default function NotificationsPage() {
                   onClick={() => handleSelect(notification)}
                   className={
                     notification.isRead
-                      ? "flex items-center gap-3 rounded-2xl bg-white dark:bg-slate-900 p-4 text-left"
-                      : "flex items-center gap-3 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
+                      ? "flex items-center gap-3 rounded-xl bg-white dark:bg-slate-900 p-4 text-left"
+                      : "flex items-center gap-3 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
                   }
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-500/15 text-sky-500 dark:text-sky-400">

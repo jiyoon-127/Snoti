@@ -88,6 +88,33 @@ export async function loadUnreadCount(supabase: TypedClient): Promise<number> {
   return count ?? 0;
 }
 
+// "친구" 탭 배지 전용 — daily_reminder(오늘 집중 안 했어요 등 친구와 무관한 알림)는 빼고,
+// 친구 요청/수락/응원만 센다. 홈 화면 종 아이콘(전체 안 읽은 알림)과는 의도적으로 다른 숫자다.
+const FRIEND_NOTIFICATION_TYPES: NotificationType[] = ["friend_request", "friend_accepted", "cheer"];
+
+export async function loadUnreadFriendNotificationCount(supabase: TypedClient): Promise<number> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false)
+    .in("type", FRIEND_NOTIFICATION_TYPES);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return count ?? 0;
+}
+
 export async function markAllRead(supabase: TypedClient): Promise<void> {
   const {
     data: { user },

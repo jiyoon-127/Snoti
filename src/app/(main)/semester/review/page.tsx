@@ -3,14 +3,17 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
-import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
+import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester, startNewSemester, loadSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 
 // `/semester/review` — AI 분석 결과 확인·검수 (ui_designs/03_result.png)
 const UPLOAD_ROUTE = "/semester/upload";
@@ -20,6 +23,8 @@ const NEXT_ROUTE = "/semester/schedule-preview";
 // 기본값은 2026학년도 1학기 통상적인 기간으로 미리 채워두고 사용자가 고칠 수 있게 한다.
 const DEFAULT_SEMESTER_START = "2026-03-02";
 const DEFAULT_SEMESTER_END = "2026-06-19";
+const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
+const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 export default function SyllabusReviewPage() {
   const router = useRouter();
@@ -35,6 +40,23 @@ export default function SyllabusReviewPage() {
   const [semesterEnd, setSemesterEnd] = useState(DEFAULT_SEMESTER_END);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const profile = await loadProfile(supabase);
+        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
+      } catch {
+        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 분석 결과 없이(예: 새로고침, 직접 접근) 이 화면에 들어온 경우 업로드로 되돌린다
   useEffect(() => {
@@ -134,6 +156,12 @@ export default function SyllabusReviewPage() {
       );
       await saveScheduleBlocks(supabase, classBlocks);
 
+      // 방금 확정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
+      const learnedDuration = lastMeetingDurationMinutes(courses.flatMap((c) => c.meetings));
+      if (learnedDuration) {
+        updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
+      }
+
       setContextCourses(courses);
       setIsNewSemester(false);
       router.push(NEXT_ROUTE);
@@ -147,7 +175,7 @@ export default function SyllabusReviewPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
             분석 결과 확인
@@ -163,8 +191,19 @@ export default function SyllabusReviewPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        {course.analysisFailed && (
+          <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+            <p className="font-bold">이 파일은 분석에 실패했어요</p>
+            <p className="mt-1">
+              {course.analysisErrorMessage ?? "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요."}
+            </p>
+            <p className="mt-1 text-rose-500/80 dark:text-rose-400/80">
+              아래 항목들은 직접 입력해야 해요. 처음부터 다시 시도하려면 &quot;이전&quot;을 눌러 다시 업로드해주세요.
+            </p>
+          </div>
+        )}
+        <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간</p>
           <div className="mt-2 flex items-center gap-2">
             <input
@@ -197,24 +236,34 @@ export default function SyllabusReviewPage() {
             onChange={(next) =>
               patchCourse({ meetings: next, meetingsNeedsReview: false })
             }
+            alwaysEditing
+            defaultDurationMinutes={classDurationMinutes}
           />
-          <EditableField
+          <ExamDateField
             key={`${course.id}-midterm`}
             label="중간고사"
-            value={course.midterm}
-            onChange={(next) => patchCourse({ midterm: next })}
+            examDateIso={course.midtermDateIso}
+            assignments={course.rawAssignments}
+            substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+            onChangeExamDate={(next) => patchCourse({ midtermDateIso: next })}
+            onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
-          <EditableField
+          <ExamDateField
             key={`${course.id}-final`}
             label="기말고사"
-            value={course.final}
-            onChange={(next) => patchCourse({ final: next })}
+            examDateIso={course.finalDateIso}
+            assignments={course.rawAssignments}
+            substituteTitle={FINAL_SUBSTITUTE_TITLE}
+            onChangeExamDate={(next) => patchCourse({ finalDateIso: next })}
+            onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
-          <EditableField
+          <AssignmentsField
             key={`${course.id}-assignments`}
-            label="과제"
-            value={course.assignmentsSummary}
-            onChange={(next) => patchCourse({ assignmentsSummary: next })}
+            assignments={course.rawAssignments}
+            onChange={(next) => patchCourse({ rawAssignments: next })}
+            alwaysEditing
           />
           <GradeWeightsField
             key={`${course.id}-weights`}
@@ -223,22 +272,23 @@ export default function SyllabusReviewPage() {
             onChange={(next) =>
               patchCourse({ weights: next, weightsNeedsReview: false })
             }
+            alwaysEditing
           />
         </div>
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handlePrevious}
           disabled={isSaving}
-          className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+          className="rounded-xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
         >
           이전
         </button>
@@ -246,7 +296,7 @@ export default function SyllabusReviewPage() {
           type="button"
           onClick={handleConfirm}
           disabled={isSaving}
-          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isSaving ? "저장 중..." : "확정하기"}
         </button>

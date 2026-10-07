@@ -16,7 +16,7 @@ export function UploadMethodCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-4 text-left"
+      className="flex items-center gap-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-4 text-left"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400">
         {icon}

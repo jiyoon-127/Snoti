@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { StatTile } from "@/components/features/schedule/StatTile";
-import { AlertCircleIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { completeScheduleBlock, markScheduleBlockIncomplete } from "@/lib/supabase/scheduleBlocks";
@@ -14,12 +14,12 @@ import { loadStreakInfo } from "@/lib/supabase/streak";
 // `/focus` — 집중 모드 (ui_designs/12_focus.png, 31_overtime.png)
 // title/block/minutes 쿼리 파라미터로 다른 화면(예: 시험 단계별 학습)에서 특정 과제를 넘겨줄 수 있다.
 // blockId가 있으면(홈 화면의 study 블록에서 들어온 경우) 완료/미완료 시 실제 schedule_blocks에 저장한다.
-const DEFAULT_BLOCK_LABEL = "자료구조 과제 · 1차 블록";
-const DEFAULT_TASK_TITLE = "자료구조 1-35쪽";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const DEFAULT_ESTIMATED_MINUTES = 60;
 const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
 const INCOMPLETE_ROUTE = "/focus/incomplete";
+const HOME_ROUTE = "/home";
 
 export default function FocusPage({
   searchParams,
@@ -29,7 +29,6 @@ export default function FocusPage({
   const router = useRouter();
   const params = use(searchParams);
   const taskTitle = params.title || DEFAULT_TASK_TITLE;
-  const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
   const blockId = params.blockId;
   const initialEstimatedMinutes =
     Number(params.minutes) > 0 ? Number(params.minutes) : DEFAULT_ESTIMATED_MINUTES;
@@ -63,9 +62,12 @@ export default function FocusPage({
     );
 
     if (!blockId) {
-      router.push(
-        `${COMPLETE_ROUTE}?estimated=${estimatedMinutes}&actual=${elapsedMinutes}`
-      );
+      const query = new URLSearchParams({
+        title: taskTitle,
+        estimated: String(estimatedMinutes),
+        actual: String(elapsedMinutes),
+      });
+      router.push(`${COMPLETE_ROUTE}?${query.toString()}`);
       return;
     }
 
@@ -78,9 +80,11 @@ export default function FocusPage({
       await completeScheduleBlock(supabase, blockId, elapsedMinutes);
 
       const query = new URLSearchParams({
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(elapsedMinutes),
         streakBefore: String(before.currentStreakDays),
+        blockId,
       });
       router.push(`${COMPLETE_ROUTE}?${query.toString()}`);
     } catch (error) {
@@ -94,7 +98,7 @@ export default function FocusPage({
   async function handleMarkIncomplete() {
     if (!blockId) {
       const query = new URLSearchParams({
-        block: blockLabel,
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(totalElapsedMinutes),
       });
@@ -110,7 +114,7 @@ export default function FocusPage({
 
       const query = new URLSearchParams({
         blockId,
-        block: blockLabel,
+        title: taskTitle,
         estimated: String(estimatedMinutes),
         actual: String(totalElapsedMinutes),
       });
@@ -139,10 +143,20 @@ export default function FocusPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+      <div className="flex items-start justify-between px-4 pt-6">
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(HOME_ROUTE)}
+            aria-label="뒤로"
+            className="mt-1 text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">집중 모드</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
+          </div>
         </div>
         <span
           className={
@@ -155,7 +169,7 @@ export default function FocusPage({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-8">
+      <div className="flex-1 overflow-y-auto px-4 py-8">
         <div className="flex justify-center">
           <ProgressRing
             percent={ringPercent}
@@ -194,7 +208,7 @@ export default function FocusPage({
               </p>
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
+            <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 p-4">
               <div>
                 <p className="text-base font-semibold text-slate-900 dark:text-slate-50">
                   방해금지 모드
@@ -215,7 +229,7 @@ export default function FocusPage({
               <StatTile label="실제" value={formatMinutesEnglish(totalElapsedMinutes)} />
               <StatTile label="상태" value="미완료" />
             </div>
-            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0" />
               예상 시간이 끝났지만 진행 중이에요. 어떻게 마무리할까요?
             </div>
@@ -223,20 +237,20 @@ export default function FocusPage({
         )}
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         {phase === "active" ? (
           <>
             <button
               type="button"
               onClick={() => setIsPaused((paused) => !paused)}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isPaused ? "재개" : "일시정지"}
             </button>
@@ -244,7 +258,7 @@ export default function FocusPage({
               type="button"
               onClick={handleComplete}
               disabled={isSaving}
-              className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isSaving ? "저장 중..." : "완료하기"}
             </button>
@@ -255,7 +269,7 @@ export default function FocusPage({
               type="button"
               onClick={handleExtend}
               disabled={isSaving}
-              className="rounded-2xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="rounded-xl bg-slate-800 dark:bg-slate-700 px-6 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               15분 더
             </button>
@@ -263,7 +277,7 @@ export default function FocusPage({
               type="button"
               onClick={handleMarkIncomplete}
               disabled={isSaving}
-              className="flex-1 rounded-2xl bg-amber-500 py-4 text-base font-bold text-white disabled:opacity-60"
+              className="flex-1 rounded-xl bg-amber-500 py-4 text-base font-bold text-white disabled:opacity-60"
             >
               {isSaving ? "저장 중..." : "미완료로 종료"}
             </button>

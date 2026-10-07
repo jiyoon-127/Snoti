@@ -1,18 +1,69 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { UploadIcon, RefreshIcon } from "@/components/ui/icons";
+import { useEffect, useRef, useState } from "react";
+import { UploadIcon, RefreshIcon, HelpCircleIcon, TrashIcon, PencilIcon } from "@/components/ui/icons";
+import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { createClient } from "@/lib/supabase/client";
+import {
+  loadCalendarImports,
+  setCalendarAutoSyncEnabled,
+  renameCalendarImport,
+  deleteCalendarImport,
+  type CalendarImportSummary,
+} from "@/lib/supabase/calendarImports";
+import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
+import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
+
+// 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
+const IMPORT_GUIDES = [
+  {
+    key: "klms",
+    title: "KLMS(학교 강의 캘린더)",
+    steps: [
+      "KLMS 로그인 → 캘린더 메뉴 이동",
+      "주소창에 klms.kaist.ac.kr/calendar/export.php 입력",
+      "\"Events to export\"에서 \"전체\"(All) 선택 — \"강좌 관련 일정\"을 고르면 과제 마감일이 빠질 수 있어요",
+      "기간은 \"다가오는 일정\"(Recent / upcoming) 선택 후 \"달력 URL 가져옴\" 클릭 (\"내보냄\" 아님)",
+      "나온 URL을 복사해서 위 입력창에 붙여넣기",
+    ],
+  },
+  {
+    key: "google",
+    title: "Google 캘린더",
+    steps: [
+      "calendar.google.com 접속",
+      "왼쪽 \"내 캘린더\"에서 원하는 캘린더에 마우스를 올리고 점 3개(⋮) 클릭 → \"설정 및 공유\"",
+      "\"캘린더 통합\" 항목에서 \"비공개 주소(iCal 형식)\" 링크 복사",
+      "그 URL을 위 입력창에 붙여넣기",
+    ],
+  },
+  {
+    key: "etc",
+    title: "그 외(Outlook, Apple 캘린더 등)",
+    steps: [
+      "캘린더 앱/사이트의 설정에서 \"공유\", \"게시\", \"구독\", \"iCal\" 같은 단어 찾기",
+      "생성된 URL(보통 http(s):// 또는 webcal://로 시작)을 복사해서 위 입력창에 붙여넣기",
+    ],
+  },
+] as const;
+
+type UnmappedCategory = { category: string; exampleTitle: string };
 
 type ImportResult = {
   importedCount: number;
   createdCount: number;
   updatedCount: number;
   removedCount: number;
-  lastSyncedAt: string;
+  unmappedCategories: UnmappedCategory[];
 };
 
-// 옵트인 원칙(스펙 #13과 동일): 여기 버튼을 직접 눌렀을 때만 동기화가 일어나고,
-// 자동/백그라운드로 외부 캘린더를 읽어오는 코드는 없다.
+function formatSyncedAt(iso: string | null): string {
+  if (!iso) return "아직 동기화 안 함";
+  return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
+}
+
+// 옵트인 원칙(스펙 #13과 동일): 직접 "지금 동기화"를 누르거나, 각 캘린더의 "자동 정기 동기화" 토글을
+// 사용자가 직접 켰을 때만 동기화가 일어난다. 토글을 켜지 않으면 자동/백그라운드 동기화는 없다.
 export function CalendarImportField() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -21,6 +72,116 @@ export function CalendarImportField() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<ImportResult | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+
+  // 동기화해둔 캘린더 전체 목록 — 설정 화면에 리스트로 보여준다.
+  const [imports, setImports] = useState<CalendarImportSummary[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState("");
+  const [savingLabelId, setSavingLabelId] = useState<string | null>(null);
+
+  // 방금 가져온 일정 중, 과목 코드는 있는데 아직 어느 과목인지 모르는 것들 — 가져오기 직후에
+  // "이거 무슨 과목이에요?" 하고 바로 물어본다. 한 번 고르면 같은 코드의 다른 일정도 자동으로 분류된다.
+  const [pendingCategories, setPendingCategories] = useState<UnmappedCategory[]>([]);
+  const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
+  const [savingCategory, setSavingCategory] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  async function refreshImports() {
+    try {
+      const supabase = createClient();
+      const result = await loadCalendarImports(supabase);
+      setImports(result);
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "목록을 불러오지 못했어요.");
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const result = await loadCalendarImports(supabase);
+        if (!cancelled) setImports(result);
+      } catch (error) {
+        if (!cancelled) {
+          setListError(error instanceof Error ? error.message : "목록을 불러오지 못했어요.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleToggleAutoSync(importId: string, next: boolean) {
+    setImports((current) =>
+      (current ?? []).map((item) => (item.id === importId ? { ...item, autoSyncEnabled: next } : item))
+    );
+    setTogglingId(importId);
+    try {
+      const supabase = createClient();
+      await setCalendarAutoSyncEnabled(supabase, importId, next);
+    } catch (error) {
+      setImports((current) =>
+        (current ?? []).map((item) => (item.id === importId ? { ...item, autoSyncEnabled: !next } : item))
+      );
+      setListError(error instanceof Error ? error.message : "자동 동기화 설정을 저장하지 못했어요.");
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  function startEditingLabel(item: CalendarImportSummary) {
+    setEditingId(item.id);
+    setEditingLabel(item.label);
+  }
+
+  async function commitLabelEdit(importId: string) {
+    const nextLabel = editingLabel.trim();
+    setEditingId(null);
+    if (!nextLabel) return;
+
+    const previous = (imports ?? []).find((item) => item.id === importId)?.label;
+    if (nextLabel === previous) return;
+
+    setImports((current) =>
+      (current ?? []).map((item) => (item.id === importId ? { ...item, label: nextLabel } : item))
+    );
+    setSavingLabelId(importId);
+    try {
+      const supabase = createClient();
+      await renameCalendarImport(supabase, importId, nextLabel);
+    } catch (error) {
+      setImports((current) =>
+        (current ?? []).map((item) =>
+          item.id === importId ? { ...item, label: previous ?? item.label } : item
+        )
+      );
+      setListError(error instanceof Error ? error.message : "이름을 바꾸지 못했어요.");
+    } finally {
+      setSavingLabelId(null);
+    }
+  }
+
+  async function handleDeleteImport(importId: string) {
+    setDeletingId(importId);
+    setListError(null);
+    try {
+      const supabase = createClient();
+      await deleteCalendarImport(supabase, importId);
+      setImports((current) => (current ?? []).filter((item) => item.id !== importId));
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "삭제하지 못했어요.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   function handleFilePicked(fileList: FileList | null) {
     const file = fileList?.[0];
@@ -41,6 +202,36 @@ export function CalendarImportField() {
     setFileText(null);
   }
 
+  // 새 캘린더 추가든, 이미 등록된 캘린더의 "지금 동기화" 버튼이든 둘 다 이 함수를 거친다 —
+  // /api/calendar/import가 같은 URL/라벨이면 그 calendar_imports 행을 그대로 재사용해서
+  // 갱신해주니, 호출하는 쪽은 라벨+URL(또는 파일 내용)만 넘기면 된다.
+  async function performSync(label: string, payload: { icsText?: string; sourceUrl?: string }) {
+    setSyncError(null);
+    const response = await fetch("/api/calendar/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, ...payload }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      throw new Error(body?.error ?? "동기화에 실패했어요.");
+    }
+    setLastResult(body);
+    await refreshImports();
+
+    const unmapped: UnmappedCategory[] = body.unmappedCategories ?? [];
+    setPendingCategories(unmapped);
+    if (unmapped.length > 0 && courses === null) {
+      try {
+        const supabase = createClient();
+        setCourses(await loadCourseSummaries(supabase));
+      } catch {
+        // 과목 목록을 못 불러와도 동기화 자체는 이미 끝났으니 조용히 무시한다 — 이 경우
+        // 과목 지정 질문만 못 띄우고, 나중에 캘린더에서 블록을 직접 열어 지정할 수 있다.
+      }
+    }
+  }
+
   async function handleSync() {
     if (!fileText && !urlInput.trim()) {
       setSyncError("ICS 파일을 선택하거나 공개 URL을 입력해주세요.");
@@ -48,21 +239,12 @@ export function CalendarImportField() {
     }
 
     setIsSyncing(true);
-    setSyncError(null);
     try {
       const label = fileName ?? "공개 URL 캘린더";
-      const response = await fetch("/api/calendar/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          fileText ? { label, icsText: fileText } : { label, sourceUrl: urlInput.trim() }
-        ),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error(body?.error ?? "동기화에 실패했어요.");
-      }
-      setLastResult(body);
+      await performSync(label, fileText ? { icsText: fileText } : { sourceUrl: urlInput.trim() });
+      setFileName(null);
+      setFileText(null);
+      setUrlInput("");
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : "동기화에 실패했어요.");
     } finally {
@@ -70,12 +252,68 @@ export function CalendarImportField() {
     }
   }
 
+  // URL 구독형 캘린더만 다시 가져올 수 있다 — 파일 업로드는 그 자리에 다시 가져올 원본이 없다.
+  async function handleSyncItem(item: CalendarImportSummary) {
+    if (!item.sourceUrl) return;
+    setSyncingItemId(item.id);
+    try {
+      await performSync(item.label, { sourceUrl: item.sourceUrl });
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "동기화에 실패했어요.");
+    } finally {
+      setSyncingItemId(null);
+    }
+  }
+
+  async function handleAssignPendingCategory(category: string, courseId: string) {
+    if (!courseId) return;
+    setSavingCategory(category);
+    setCategoryError(null);
+    try {
+      const supabase = createClient();
+      await learnCalendarImportCourseMapping(supabase, { externalCategory: category, courseId });
+      setPendingCategories((current) => current.filter((item) => item.category !== category));
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : "과목을 지정하지 못했어요.");
+    } finally {
+      setSavingCategory(null);
+    }
+  }
+
   return (
-    <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
+        <button
+          type="button"
+          onClick={() => setShowGuide((prev) => !prev)}
+          aria-label="캘린더 가져오는 법 안내"
+          aria-expanded={showGuide}
+          className="text-slate-300 dark:text-slate-600"
+        >
+          <HelpCircleIcon className="h-5 w-5" />
+        </button>
+      </div>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         다른 캘린더의 일정을 가져와서, 자동 배치가 그 시간을 피하게 할 수 있어요
       </p>
+
+      {showGuide && (
+        <div className="mt-3 flex flex-col gap-3 rounded-xl bg-slate-50 dark:bg-slate-800 p-3">
+          {IMPORT_GUIDES.map((guide) => (
+            <div key={guide.key}>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">{guide.title}</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                {guide.steps.map((step, index) => (
+                  <li key={index} className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    {step}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      )}
 
       <button
         type="button"
@@ -114,10 +352,125 @@ export function CalendarImportField() {
       {lastResult && (
         <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
           {lastResult.importedCount}개 일정을 가져왔어요 (신규 {lastResult.createdCount} · 갱신{" "}
-          {lastResult.updatedCount} · 삭제 {lastResult.removedCount}) · 마지막 동기화{" "}
-          {new Date(lastResult.lastSyncedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}
+          {lastResult.updatedCount} · 삭제 {lastResult.removedCount})
         </p>
       )}
+
+      {pendingCategories.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-3">
+          <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+            이 일정들, 무슨 과목인가요? 한 번 골라두면 같은 과목의 다른 일정도 자동으로 분류돼요
+          </p>
+          {courses === null ? (
+            <p className="text-xs text-sky-600 dark:text-sky-400">과목 목록 불러오는 중...</p>
+          ) : courses.length === 0 ? (
+            <p className="text-xs text-sky-600 dark:text-sky-400">
+              아직 등록된 과목이 없어요. 학기 탭에서 과목을 먼저 추가해주세요.
+            </p>
+          ) : (
+            pendingCategories.map((item) => (
+              <div key={item.category} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                  {item.exampleTitle}
+                </span>
+                <select
+                  defaultValue=""
+                  disabled={savingCategory === item.category}
+                  onChange={(event) => handleAssignPendingCategory(item.category, event.target.value)}
+                  className="shrink-0 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                >
+                  <option value="" disabled>
+                    과목 선택
+                  </option>
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))
+          )}
+          {categoryError && <p className="text-xs text-rose-600 dark:text-rose-400">{categoryError}</p>}
+        </div>
+      )}
+
+      {imports && imports.length > 0 && (
+        <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">동기화한 캘린더</p>
+          {imports.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                {editingId === item.id ? (
+                  <input
+                    autoFocus
+                    value={editingLabel}
+                    onChange={(event) => setEditingLabel(event.target.value)}
+                    onBlur={() => commitLabelEdit(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                    className="w-full rounded-lg border border-sky-300 dark:border-sky-600 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => startEditingLabel(item)}
+                    className="flex items-center gap-1 truncate text-left"
+                  >
+                    <span className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {item.label}
+                    </span>
+                    <PencilIcon className="h-3 w-3 shrink-0 text-slate-300 dark:text-slate-600" />
+                  </button>
+                )}
+                <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                  마지막 동기화 {formatSyncedAt(item.lastSyncedAt)}
+                </p>
+              </div>
+              {item.sourceUrl && (
+                <button
+                  type="button"
+                  onClick={() => handleSyncItem(item)}
+                  disabled={syncingItemId === item.id}
+                  aria-label={`${item.label} 지금 동기화`}
+                  className="shrink-0 text-slate-400 dark:text-slate-500 disabled:opacity-40"
+                >
+                  <RefreshIcon className={`h-4 w-4 ${syncingItemId === item.id ? "animate-spin" : ""}`} />
+                </button>
+              )}
+              {item.sourceUrl && (
+                <ToggleSwitch
+                  checked={item.autoSyncEnabled}
+                  onChange={(next) => handleToggleAutoSync(item.id, next)}
+                  label={`${item.label} 자동 정기 동기화`}
+                />
+              )}
+              {(togglingId === item.id || savingLabelId === item.id) && (
+                <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">저장 중</span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleDeleteImport(item.id)}
+                disabled={deletingId === item.id}
+                aria-label={`${item.label} 삭제`}
+                className="shrink-0 text-slate-300 dark:text-slate-600 disabled:opacity-40"
+              >
+                <TrashIcon className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {imports.some((item) => item.sourceUrl) && (
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              자동 정기 동기화를 켜두면 매일 한 번씩 알아서 다시 불러와요
+            </p>
+          )}
+        </div>
+      )}
+      {listError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{listError}</p>}
     </div>
   );
 }

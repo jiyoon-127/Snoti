@@ -40,7 +40,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6">
+    <div className="flex flex-1 flex-col items-center justify-center px-4">
       <AppMark />
       <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-slate-50">로그인</h1>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -70,7 +70,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="mt-1 w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="mt-1 w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isSubmitting ? "로그인 중..." : "로그인"}
         </button>

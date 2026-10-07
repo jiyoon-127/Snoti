@@ -1,40 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
-import { ClassMeetingsField } from "@/components/features/syllabus/ClassMeetingsField";
+import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
+import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
-import { updatePreferences } from "@/lib/supabase/profile";
+import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import {
   PreferredWindowsField,
-  bucketsToPreferredWindows,
-  type PreferredBucketKey,
 } from "@/components/features/settings/PreferredWindowsField";
+import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { PlusIcon, XIcon } from "@/components/ui/icons";
 
 // `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
 const SEMESTER_ROUTE = "/semester";
+const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
+const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
 function createEmptyCourse(): Course {
   return {
     id: crypto.randomUUID(),
     name: "새 과목",
-    midterm: "",
-    final: "",
     assignmentsSummary: "",
-    weights: { midterm: 0, final: 0, assignment: 0 },
+    weights: { midterm: 0, final: 0, assignment: 0, other: 0 },
     weightsNeedsReview: false,
     meetings: [],
     meetingsNeedsReview: false,
     midtermDateIso: null,
     finalDateIso: null,
     rawAssignments: [],
+    analysisFailed: false,
+    analysisErrorMessage: null,
   };
 }
 
@@ -43,19 +46,28 @@ export default function SemesterSetupPage() {
   const [semesterStart, setSemesterStart] = useState("");
   const [semesterEnd, setSemesterEnd] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
-  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // 수업 시간 추가 시 끝 시각을 자동으로 채워줄 기본 길이 — 사용자가 전에 설정해둔 값(없으면 75분).
+  const [classDurationMinutes, setClassDurationMinutes] = useState(75);
 
-  function toggleBucket(key: PreferredBucketKey) {
-    setPreferredBuckets((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const profile = await loadProfile(supabase);
+        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
+      } catch {
+        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function patchCourse(id: string, patch: Partial<Course>) {
     setCourses((current) =>
@@ -110,10 +122,16 @@ export default function SemesterSetupPage() {
       // 4) 선호 학습 시간대 · 하루 최대 학습 시간 저장
       const parsedDailyMax = Number(dailyMaxMinutesInput);
       await updatePreferences(supabase, {
-        preferredWindows: bucketsToPreferredWindows(preferredBuckets),
+        preferredWindows,
         preferredDailyMaxMinutes:
           dailyMaxMinutesInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
+
+      // 5) 방금 설정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
+      const learnedDuration = lastMeetingDurationMinutes(courses.flatMap((c) => c.meetings));
+      if (learnedDuration) {
+        updatePreferredClassDurationMinutes(supabase, learnedDuration).catch(() => {});
+      }
 
       router.push(SEMESTER_ROUTE);
     } catch (error) {
@@ -126,15 +144,15 @@ export default function SemesterSetupPage() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학기 직접 입력</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           강의계획서 없이 학기와 과목을 직접 등록해요
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
           <p className="text-sm text-slate-400 dark:text-slate-500">학기 기간 (필수)</p>
           <div className="mt-2 flex items-center gap-2">
             <input
@@ -155,8 +173,8 @@ export default function SemesterSetupPage() {
 
         <div className="mt-4">
           <PreferredWindowsField
-            selectedBuckets={preferredBuckets}
-            onToggleBucket={toggleBucket}
+            windows={preferredWindows}
+            onChange={setPreferredWindows}
             dailyMaxMinutes={dailyMaxMinutesInput}
             onDailyMaxMinutesChange={setDailyMaxMinutesInput}
           />
@@ -164,7 +182,7 @@ export default function SemesterSetupPage() {
 
         <div className="mt-4 flex flex-col gap-4">
           {courses.map((course, index) => (
-            <div key={course.id} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4">
+            <div key={course.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                   과목 {index + 1}
@@ -184,31 +202,41 @@ export default function SemesterSetupPage() {
                   label="과목명"
                   value={course.name}
                   onChange={(next) => patchCourse(course.id, { name: next })}
+                  alwaysEditing
                 />
                 <ClassMeetingsField
                   meetings={course.meetings}
                   onChange={(next) => patchCourse(course.id, { meetings: next })}
+                  alwaysEditing
+                  defaultDurationMinutes={classDurationMinutes}
                 />
-                <EditableField
+                <ExamDateField
                   label="중간고사"
-                  value={course.midterm}
-                  onChange={(next) => patchCourse(course.id, { midterm: next })}
+                  examDateIso={course.midtermDateIso}
+                  assignments={course.rawAssignments}
+                  substituteTitle={MIDTERM_SUBSTITUTE_TITLE}
+                  onChangeExamDate={(next) => patchCourse(course.id, { midtermDateIso: next })}
+                  onChangeAssignments={(next) => patchCourse(course.id, { rawAssignments: next })}
+                  alwaysEditing
                 />
-                <EditableField
+                <ExamDateField
                   label="기말고사"
-                  value={course.final}
-                  onChange={(next) => patchCourse(course.id, { final: next })}
+                  examDateIso={course.finalDateIso}
+                  assignments={course.rawAssignments}
+                  substituteTitle={FINAL_SUBSTITUTE_TITLE}
+                  onChangeExamDate={(next) => patchCourse(course.id, { finalDateIso: next })}
+                  onChangeAssignments={(next) => patchCourse(course.id, { rawAssignments: next })}
+                  alwaysEditing
                 />
-                <EditableField
-                  label="과제"
-                  value={course.assignmentsSummary}
-                  onChange={(next) =>
-                    patchCourse(course.id, { assignmentsSummary: next })
-                  }
+                <AssignmentsField
+                  assignments={course.rawAssignments}
+                  onChange={(next) => patchCourse(course.id, { rawAssignments: next })}
+                  alwaysEditing
                 />
                 <GradeWeightsField
                   weights={course.weights}
                   onChange={(next) => patchCourse(course.id, { weights: next })}
+                  alwaysEditing
                 />
               </div>
             </div>
@@ -217,7 +245,7 @@ export default function SemesterSetupPage() {
           <button
             type="button"
             onClick={addCourse}
-            className="flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-4 text-sm font-semibold text-slate-500 dark:text-slate-400"
           >
             <PlusIcon className="h-4 w-4" />
             과목 추가
@@ -225,18 +253,18 @@ export default function SemesterSetupPage() {
         </div>
 
         {saveError && (
-          <div className="mt-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {saveError}
           </div>
         )}
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleSubmit}
           disabled={isSaving}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isSaving ? "저장 중..." : "완료"}
         </button>

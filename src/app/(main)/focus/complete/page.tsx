@@ -5,25 +5,47 @@ import { useRouter } from "next/navigation";
 import { formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo } from "@/lib/supabase/streak";
-import { SparkleIcon, XIcon } from "@/components/ui/icons";
+import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
+import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
+import { XIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
 // 실제 스트릭 반영은 /focus의 handleComplete에서 이미 끝난 상태로 여기 들어온다.
 // streakBefore(완료 처리 직전 값)는 쿼리로 받고, streakAfter(현재 값)는 여기서 다시 조회한다.
-const BLOCK_LABEL = "자료구조 과제 1차 블록";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const HOME_ROUTE = "/home";
 const DIFFICULTY_OPTIONS = ["쉬움", "적당함", "어려움"] as const;
+const DIFFICULTY_VALUES: Record<(typeof DIFFICULTY_OPTIONS)[number], 1 | 2 | 3> = {
+  쉬움: 1,
+  적당함: 2,
+  어려움: 3,
+};
 
 export default function FocusCompletePage({
   searchParams,
 }: {
-  searchParams: Promise<{ estimated?: string; actual?: string; streakBefore?: string }>;
+  searchParams: Promise<{
+    title?: string;
+    estimated?: string;
+    actual?: string;
+    streakBefore?: string;
+    blockId?: string;
+  }>;
 }) {
   const router = useRouter();
-  const { estimated, actual, streakBefore } = use(searchParams);
+  const { title, estimated, actual, streakBefore, blockId } = use(searchParams);
+  const taskTitle = title || DEFAULT_TASK_TITLE;
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
     "적당함"
   );
+
+  function handleDifficultyChange(option: (typeof DIFFICULTY_OPTIONS)[number]) {
+    setDifficulty(option);
+    if (!blockId) return;
+    // 실패해도 완료 처리 자체와는 무관한 부가 정보라, 사용자에게 에러를 보여주지 않고 조용히 넘어간다.
+    updatePerceivedDifficulty(createClient(), blockId, DIFFICULTY_VALUES[option]).catch(() => {});
+  }
   const [streakAfter, setStreakAfter] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -66,12 +88,23 @@ export default function FocusCompletePage({
       ? parsedStreakBefore
       : null;
 
+  const reachedMilestone =
+    streakAfter !== null ? checkMilestone(streakBeforeValue, streakAfter).reached : null;
+
+  if (!loadError && streakAfter === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">완료했어요 🎉</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{BLOCK_LABEL}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
         </div>
         <button
           type="button"
@@ -83,17 +116,24 @@ export default function FocusCompletePage({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
+        {reachedMilestone !== null && (
+          <div
+            className="mb-4 rounded-xl p-6 text-center text-white shadow-lg"
+            style={{ background: "linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)" }}
+          >
+            <p className="text-3xl">🎉</p>
+            <p className="mt-2 text-xl font-bold">첫 {reachedMilestone}일 연속 달성!</p>
+            <p className="mt-1 text-sm text-white/90">{MILESTONE_MESSAGES[reachedMilestone]}</p>
+          </div>
+        )}
+
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-6 text-center">
           <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
             오늘 스트릭 유지 완료
           </p>
 
           {loadError && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{loadError}</p>}
-
-          {!loadError && streakAfter === null && (
-            <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">불러오는 중...</p>
-          )}
 
           {!loadError && streakAfter !== null && (
             <div className="mt-3 flex items-center justify-center gap-3">
@@ -117,13 +157,13 @@ export default function FocusCompletePage({
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
             <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(estimatedMinutes)}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
             <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
             <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(actualMinutes)}
@@ -138,18 +178,6 @@ export default function FocusCompletePage({
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
-            <SparkleIcon className="h-4 w-4" />
-            다음부터 이렇게 반영할게요
-          </p>
-          <p className="mt-1.5 text-sm leading-6 text-slate-700 dark:text-slate-200">
-            비슷한 계산 과제는{" "}
-            {diffMinutes > 0 ? "예상 시간보다 조금 짧게" : "예상 시간보다 여유 있게"},{" "}
-            <span className="font-bold">오후 4시대 배치</span> 우선
-          </p>
-        </div>
-
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
           오늘 집중 난이도
         </p>
@@ -160,11 +188,11 @@ export default function FocusCompletePage({
               <button
                 key={option}
                 type="button"
-                onClick={() => setDifficulty(option)}
+                onClick={() => handleDifficultyChange(option)}
                 className={
                   selected
-                    ? "flex-1 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
-                    : "flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                    ? "flex-1 rounded-xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
+                    : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
                 }
               >
                 {option}
@@ -174,11 +202,11 @@ export default function FocusCompletePage({
         </div>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           다음 일정 보기 →
         </button>

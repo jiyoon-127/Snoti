@@ -12,6 +12,7 @@ import {
   toDurationLabel,
   toTimeRangeLabel,
   todayDateOnly,
+  scheduleBlockDisplayTitle,
 } from "@/lib/scheduling/format";
 import { FlameIcon, SparkleIcon } from "@/components/ui/icons";
 
@@ -110,14 +111,14 @@ export default function SchedulePreviewConfirmPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="px-6 pt-6">
+      <div className="px-4 pt-6">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학습 일정 확인</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           총 {blocks.length}개 블록 · {distinctDayCount}일 분산
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {stats && (
           <div className="mb-4">
             <AIWorkSummaryCard stats={stats} />
@@ -139,8 +140,8 @@ export default function SchedulePreviewConfirmPage({
                 onClick={() => router.push(`/semester/schedule-preview/${block.id}`)}
                 className={
                   isToday
-                    ? "flex items-center gap-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
-                    : "flex items-center gap-4 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-left"
+                    ? "flex items-center gap-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
+                    : "flex items-center gap-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-left"
                 }
               >
                 <div className="w-12 shrink-0 text-center">
@@ -151,7 +152,7 @@ export default function SchedulePreviewConfirmPage({
                 </div>
                 <div className="flex-1">
                   <p className="text-base font-bold text-slate-900 dark:text-slate-50">
-                    {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
+                    {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
                   </p>
                   <p className="text-sm text-slate-400 dark:text-slate-500">
                     {toTimeRangeLabel(block.startsAt, block.endsAt)}
@@ -175,17 +176,17 @@ export default function SchedulePreviewConfirmPage({
           </button>
         )}
 
-        <div className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+        <div className="mt-6 flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
           <FlameIcon className="h-4 w-4 shrink-0" />
           오늘 첫 블록 완료 시 스트릭 시작
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 px-6 pb-8 pt-4">
+      <div className="flex flex-col gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
         >
           이대로 확정
         </button>
@@ -194,14 +195,14 @@ export default function SchedulePreviewConfirmPage({
             type="button"
             onClick={handleRegenerate}
             disabled={isRegenerating}
-            className="flex-1 rounded-2xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+            className="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
           >
             {isRegenerating ? "재배치 중..." : "다시 배치"}
           </button>
           <button
             type="button"
             onClick={() => router.push(MANUAL_EDIT_ROUTE)}
-            className="flex-1 rounded-2xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
           >
             직접 수정
           </button>

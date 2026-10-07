@@ -9,7 +9,7 @@ import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/l
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/focus/incomplete` — 미완료 처리 (ui_designs/16_incomplete.png)
-const DEFAULT_BLOCK_LABEL = "자료구조 프로젝트 · 1차";
+const DEFAULT_TASK_TITLE = "집중 시간";
 const HOME_ROUTE = "/home";
 
 const REASONS = [
@@ -30,12 +30,12 @@ function calculateRemainingMinutes(estimatedMinutes: number, actualMinutes: numb
 export default function FocusIncompletePage({
   searchParams,
 }: {
-  searchParams: Promise<{ blockId?: string; block?: string; estimated?: string; actual?: string }>;
+  searchParams: Promise<{ blockId?: string; title?: string; estimated?: string; actual?: string }>;
 }) {
   const router = useRouter();
   const params = use(searchParams);
   const blockId = params.blockId;
-  const blockLabel = params.block || DEFAULT_BLOCK_LABEL;
+  const taskTitle = params.title || DEFAULT_TASK_TITLE;
   const estimatedMinutes = Number(params.estimated) || 60;
   const actualMinutes = Number(params.actual) || 100;
   const overMinutes = actualMinutes - estimatedMinutes;
@@ -101,10 +101,10 @@ export default function FocusIncompletePage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-start justify-between px-6 pt-6">
+      <div className="flex items-start justify-between px-4 pt-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">미완료 처리</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{blockLabel}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{taskTitle}</p>
         </div>
         <button
           type="button"
@@ -116,8 +116,8 @@ export default function FocusIncompletePage({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="grid grid-cols-2 gap-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 p-4">
+      <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div className="grid grid-cols-2 gap-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 p-4">
           <div>
             <p className="text-sm text-amber-600 dark:text-amber-400">예상 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -151,8 +151,8 @@ export default function FocusIncompletePage({
                 onClick={() => setReason(option)}
                 className={
                   selected
-                    ? "flex items-center gap-3 rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
-                    : "flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 text-left"
+                    ? "flex items-center gap-3 rounded-xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 p-4 text-left"
+                    : "flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4 text-left"
                 }
               >
                 <span
@@ -172,7 +172,7 @@ export default function FocusIncompletePage({
           })}
         </div>
 
-        <div className="mt-6 rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+        <div className="mt-6 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
             <SparkleIcon className="h-4 w-4" />
             남은 작업 자동 재배치
@@ -217,12 +217,12 @@ export default function FocusIncompletePage({
         </div>
       </div>
 
-      <div className="px-6 pb-8 pt-4">
+      <div className="px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleConfirm}
           disabled={isConfirming || isDone}
-          className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isConfirming ? "저장 중..." : "확인하고 재배치"}
         </button>

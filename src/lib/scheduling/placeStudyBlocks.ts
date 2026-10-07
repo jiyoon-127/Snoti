@@ -13,7 +13,6 @@
 export type PlacementTask = {
   id: string; // assignments 테이블의 실제 id — schedule_blocks.assignment_id로 그대로 저장된다
   courseId: string;
-  courseName: string;
   title: string;
   dueDate: string; // ISO 날짜 (YYYY-MM-DD)
   gradeWeight: number; // 0~100, 이 과제가 속한 과목의 평가 비율
@@ -78,6 +77,11 @@ const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
 const FATIGUE_THRESHOLD = 4; // 이 값 이상이면 "많이 지쳤다"고 본다
 const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상한을 20% 낮춘다
+// 앞뒤 일정(수업/다른 학습 세션)과 최소 이만큼은 띄운다. 예전엔 10분이라 세션끼리 거의 붙어서
+// 배치돼 하루가 빡빡해 보였다("사용자 피드백: 과제1 15~16시면 16~17시는 그냥 비워두고 과제2는
+// 17~18시로") — 세션 사이에 눈에 띄는 빈 시간이 실제로 남도록 60분으로 늘렸다.
+const BUFFER_MINUTES = 60;
+const BUFFER_MS = BUFFER_MINUTES * 60 * 1000;
 
 // DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(우리가 저장할 때 쓴 +09:00 표시가 남아있지 않음),
 // "그 날짜"를 구할 때 문자열을 그냥 자르면 안 되고 Asia/Seoul 기준으로 다시 변환해야 한다.
@@ -149,8 +153,10 @@ function toBusyInterval(startsAt: string, endsAt: string): BusyInterval {
   };
 }
 
+// 정확히 겹치는지뿐 아니라, 앞뒤로 BUFFER_MS만큼은 항상 비어있어야 "안 겹친다"고 본다
+// (쉬는 시간/이동 시간 없이 수업이 끝나자마자 학습이 시작되는 걸 막기 위함).
 function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
-  return aStart < bEnd && bStart < aEnd;
+  return aStart < bEnd + BUFFER_MS && bStart - BUFFER_MS < aEnd;
 }
 
 // 그날 적용되는 선호 시간대들을 분 단위 [시작, 끝] 범위로 변환한다. 전체 탐색 범위(08:00~23:00) 밖으로
@@ -175,10 +181,16 @@ function labelForWindowStart(startMinutes: number): string {
   return "저녁";
 }
 
+// "직후"로 봐줄 최대 간격 — 버퍼(BUFFER_MS)만큼은 항상 띄우고 배치되니, 정확히 맞닿는 경우는
+// 더 이상 없다. 버퍼 + 한 탐색 스텝(SLOT_STEP_MINUTES) 정도 차이면 "직후"로 봐도 자연스럽다.
+const IMMEDIATELY_AFTER_TOLERANCE_MS = BUFFER_MS + SLOT_STEP_MINUTES * 60 * 1000;
+
 // 배치한 빈 시간이 "수업 직후"인지 "수업 사이"인지에 따라 다른 문구를 만든다.
 function describeGap(day: string, slotStart: number, slotEnd: number, busy: BusyInterval[]): string {
   const sameDay = busy.filter((interval) => interval.day === day);
-  const immediatelyAfterClass = sameDay.some((interval) => interval.end === slotStart);
+  const immediatelyAfterClass = sameDay.some(
+    (interval) => slotStart >= interval.end && slotStart - interval.end <= IMMEDIATELY_AFTER_TOLERANCE_MS
+  );
   if (immediatelyAfterClass) return "수업 직후 빈 시간을 활용해요";
 
   const hasEarlier = sameDay.some((interval) => interval.end <= slotStart);
@@ -310,10 +322,18 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     // 2) 긴 학습량은 여러 세션으로 분할
     const sessions = splitIntoSessions(task.estimatedMinutes);
 
-    // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지
+    // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지.
+    // 단, 마감일이 오늘이거나 내일이라 "전날까지"로는 범위가 아예 안 남는 경우(searchEnd < searchStart)엔
+    // 마감일 당일까지는 허용한다 — 그렇지 않으면 마감 임박 과제가 빈 시간이 있어도 무조건 배치 실패한다.
     const searchStart = today > input.semester.startDate ? today : input.semester.startDate;
     const dueDateEve = addDaysIso(task.dueDate, -1);
-    const searchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
+    const preferredSearchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
+    const searchEnd =
+      preferredSearchEnd >= searchStart
+        ? preferredSearchEnd
+        : task.dueDate < input.semester.endDate
+          ? task.dueDate
+          : input.semester.endDate;
 
     let unplacedMinutesForTask = 0;
 

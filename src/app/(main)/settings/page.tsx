@@ -6,13 +6,11 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
-import {
-  PreferredWindowsField,
-  bucketsToPreferredWindows,
-  preferredWindowsToBuckets,
-  type PreferredBucketKey,
-} from "@/components/features/settings/PreferredWindowsField";
+import { FeedbackField } from "@/components/features/settings/FeedbackField";
+import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
+import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadProfile, updateDisplayName, updatePreferences } from "@/lib/supabase/profile";
 import {
@@ -36,7 +34,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [account, setAccount] = useState<AccountState | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
-  const [preferredBuckets, setPreferredBuckets] = useState<Set<PreferredBucketKey>>(new Set());
+  const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -74,7 +72,7 @@ export default function SettingsPage() {
           });
           setDisplayName(profile?.displayName ?? "");
           if (profile) {
-            setPreferredBuckets(preferredWindowsToBuckets(profile.preferredWindows));
+            setPreferredWindows(profile.preferredWindows);
             setDailyMaxMinutesInput(
               profile.preferredDailyMaxMinutes !== null
                 ? String(profile.preferredDailyMaxMinutes)
@@ -130,12 +128,12 @@ export default function SettingsPage() {
     }
   }
 
-  async function persistPreferences(nextBuckets: Set<PreferredBucketKey>, nextDailyMaxInput: string) {
+  async function persistPreferences(nextWindows: PreferredWindow[], nextDailyMaxInput: string) {
     try {
       const supabase = createClient();
       const parsedDailyMax = Number(nextDailyMaxInput);
       await updatePreferences(supabase, {
-        preferredWindows: bucketsToPreferredWindows(nextBuckets),
+        preferredWindows: nextWindows,
         preferredDailyMaxMinutes:
           nextDailyMaxInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
@@ -146,19 +144,14 @@ export default function SettingsPage() {
     }
   }
 
-  function handleToggleBucket(key: PreferredBucketKey) {
-    setPreferredBuckets((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      persistPreferences(next, dailyMaxMinutesInput);
-      return next;
-    });
+  function handleChangeWindows(next: PreferredWindow[]) {
+    setPreferredWindows(next);
+    persistPreferences(next, dailyMaxMinutesInput);
   }
 
   function handleDailyMaxMinutesChange(value: string) {
     setDailyMaxMinutesInput(value);
-    persistPreferences(preferredBuckets, value);
+    persistPreferences(preferredWindows, value);
   }
 
   async function handleCreateAccount(event: React.FormEvent) {
@@ -213,9 +206,17 @@ export default function SettingsPage() {
     }
   }
 
+  if (!loadError && (!account || displayName === null)) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(HOME_ROUTE)}
@@ -227,22 +228,18 @@ export default function SettingsPage() {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">설정</h1>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
-        )}
-
-        {!account && !loadError && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {account && displayName !== null && (
           <div className="flex flex-col gap-4">
             <ThemeToggle />
 
-            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
@@ -275,8 +272,8 @@ export default function SettingsPage() {
               onChange={handleSaveDisplayName}
             />
             <PreferredWindowsField
-              selectedBuckets={preferredBuckets}
-              onToggleBucket={handleToggleBucket}
+              windows={preferredWindows}
+              onChange={handleChangeWindows}
               dailyMaxMinutes={dailyMaxMinutesInput}
               onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
             />
@@ -284,7 +281,7 @@ export default function SettingsPage() {
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}
 
-            <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
                 캘린더 앱으로 내보내기
               </p>
@@ -303,9 +300,11 @@ export default function SettingsPage() {
 
             <CalendarImportField />
 
+            <FeedbackField />
+
             {account.isAnonymous ? (
               <>
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">게스트로 사용 중</p>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                     지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
@@ -339,7 +338,7 @@ export default function SettingsPage() {
                   <button
                     type="submit"
                     disabled={isCreatingAccount}
-                    className="w-full rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                    className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
                   >
                     {isCreatingAccount ? "만드는 중..." : "이메일로 계정 만들기"}
                   </button>
@@ -355,12 +354,12 @@ export default function SettingsPage() {
               </>
             ) : (
               <>
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
                   <p className="text-sm text-slate-400 dark:text-slate-500">이메일</p>
                   <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{account.email}</p>
                 </div>
 
-                <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
                   로그아웃하면 다음 방문 때 새 게스트 계정으로 자동 로그인돼요. 이 계정으로
                   다시 들어오려면 로그인 화면에서 이메일/비밀번호를 입력해야 해요.
                 </div>
@@ -369,7 +368,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={handleLogout}
                   disabled={isLoggingOut}
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
                 >
                   <LogOutIcon className="h-4 w-4" />
                   {isLoggingOut ? "로그아웃 중..." : "로그아웃"}

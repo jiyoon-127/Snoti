@@ -17,13 +17,25 @@ export type AnalyzedSyllabusCourse = {
   errorMessage?: string;
 };
 
+// Gemini 원본 에러 메시지는 영어 JSON 뭉치라 그대로 보여주면 사용자가 이해할 수 없다 —
+// 자주 나오는 패턴만 한국어 안내 문구로 바꾼다.
+function describeAnalysisError(raw: string): string {
+  if (/RESOURCE_EXHAUSTED|429|quota/i.test(raw)) {
+    return "AI 사용량 한도를 초과했어요. 잠시 후(보통 1분 이내) 다시 시도해주세요.";
+  }
+  if (/UNAVAILABLE|503|high demand|overloaded/i.test(raw)) {
+    return "지금 AI 서버가 혼잡해요. 잠시 후 다시 시도해주세요.";
+  }
+  return "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요.";
+}
+
 const FALLBACK_COURSE: SyllabusCourse = {
   courseName: "확인 필요",
   professor: null,
   midtermDate: null,
   finalDate: null,
   assignments: [],
-  gradeWeights: { midterm: 0, final: 0, assignment: 0 },
+  gradeWeights: { midterm: 0, final: 0, assignment: 0, other: 0 },
   weightsConfident: false,
   meetings: [],
   meetingsConfident: false,
@@ -56,27 +68,57 @@ export async function POST(request: Request) {
     }
   }
 
+  // groupSizes: 종이 강의계획서를 여러 장 사진으로 찍어 올린 경우, 그 사진들이 "같은 과목"이라는
+  // 걸 서버에 알려주는 값 — files를 앞에서부터 이 크기만큼씩 잘라서 한 그룹(=한 과목)으로 묶는다.
+  // 안 보내면(예: 예전 클라이언트 호환) 파일 하나당 그룹 하나로 취급한다.
+  const groupSizesRaw = formData.get("groupSizes");
+  let groupSizes: number[];
+  try {
+    groupSizes = groupSizesRaw ? JSON.parse(String(groupSizesRaw)) : files.map(() => 1);
+  } catch {
+    return NextResponse.json({ error: "잘못된 요청이에요." }, { status: 400 });
+  }
+
+  const isValidGroupSizes =
+    Array.isArray(groupSizes) &&
+    groupSizes.every((size) => Number.isInteger(size) && size > 0) &&
+    groupSizes.reduce((sum, size) => sum + size, 0) === files.length;
+  if (!isValidGroupSizes) {
+    return NextResponse.json({ error: "잘못된 요청이에요." }, { status: 400 });
+  }
+
+  const fileGroups: File[][] = [];
+  let cursor = 0;
+  for (const size of groupSizes) {
+    fileGroups.push(files.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
   const results = await Promise.all(
-    files.map(async (file): Promise<AnalyzedSyllabusCourse> => {
+    fileGroups.map(async (group): Promise<AnalyzedSyllabusCourse> => {
+      const sourceFileName = group.map((file) => file.name).join(", ");
       try {
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const base64 = buffer.toString("base64");
-        const mediaType = file.type || "application/pdf";
-        const data = await extractSyllabusCourse({ base64, mediaType });
+        const groupFiles = await Promise.all(
+          group.map(async (file) => {
+            const buffer = Buffer.from(await file.arrayBuffer());
+            return { base64: buffer.toString("base64"), mediaType: file.type || "application/pdf" };
+          })
+        );
+        const data = await extractSyllabusCourse({ files: groupFiles });
         return {
           id: crypto.randomUUID(),
-          sourceFileName: file.name,
+          sourceFileName,
           status: "ok",
           data,
         };
       } catch (error) {
+        const rawMessage = error instanceof Error ? error.message : String(error);
         return {
           id: crypto.randomUUID(),
-          sourceFileName: file.name,
+          sourceFileName,
           status: "error",
           data: FALLBACK_COURSE,
-          errorMessage:
-            error instanceof Error ? error.message : "분석 중 오류가 발생했어요.",
+          errorMessage: describeAnalysisError(rawMessage),
         };
       }
     })

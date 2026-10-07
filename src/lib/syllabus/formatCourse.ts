@@ -1,7 +1,7 @@
 import type { AnalyzedSyllabusCourse } from "@/app/api/syllabus/analyze/route";
 import type { Course } from "@/components/features/syllabus/course";
 
-function formatKoreanDateWithWeekday(iso: string | null): string {
+export function formatKoreanDateWithWeekday(iso: string | null): string {
   if (!iso) return "날짜 확인 필요";
   const date = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(date.getTime())) return "날짜 확인 필요";
@@ -12,13 +12,14 @@ function formatKoreanDateWithWeekday(iso: string | null): string {
 export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
   const { data } = analyzed;
   const weightsSum =
-    data.gradeWeights.midterm + data.gradeWeights.final + data.gradeWeights.assignment;
+    data.gradeWeights.midterm +
+    data.gradeWeights.final +
+    data.gradeWeights.assignment +
+    data.gradeWeights.other;
 
   return {
     id: analyzed.id,
     name: data.courseName,
-    midterm: formatKoreanDateWithWeekday(data.midtermDate),
-    final: formatKoreanDateWithWeekday(data.finalDate),
     assignmentsSummary: `총 ${data.assignments.length}개`,
     weights: data.gradeWeights,
     weightsNeedsReview:
@@ -27,6 +28,10 @@ export function toDisplayCourse(analyzed: AnalyzedSyllabusCourse): Course {
     meetingsNeedsReview: analyzed.status === "error" || !data.meetingsConfident,
     midtermDateIso: data.midtermDate,
     finalDateIso: data.finalDate,
-    rawAssignments: data.assignments,
+    // 강의계획서에는 보통 마감 "시각"까지는 안 적혀 있어서 일단 null로 두고,
+    // 필요하면 검수 화면에서 AssignmentsField로 직접 채워 넣는다.
+    rawAssignments: data.assignments.map((assignment) => ({ ...assignment, dueTime: null })),
+    analysisFailed: analyzed.status === "error",
+    analysisErrorMessage: analyzed.errorMessage ?? null,
   };
 }

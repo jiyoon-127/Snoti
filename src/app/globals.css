@@ -7,6 +7,11 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* Snoti 디자인 시스템(ui_designs/UI DESIGN.md)의 기본 파랑 — Tailwind 기본 sky-500(#0ea5e9)보다
+     차분한 톤. bg-sky-500/text-sky-500 등 기존 유틸리티 클래스를 그대로 두고 이 변수만 바꿔서
+     앱 전체(버튼, 아이콘, 뱃지, 활성 탭)에 한 번에 반영한다. */
+  --color-sky-500: #4ea7e8;
 }
 
 @theme inline {
@@ -19,6 +24,21 @@
 .dark {
   --background: #020617;
   --foreground: #f1f5f9;
+
+  /* 버튼·아이콘 등에 쓰는 sky/emerald/rose/amber/violet-500이 코드 곳곳에서 라이트/다크
+     구분 없이 그대로 쓰이고 있어서, 다크모드에서 어두운 배경 위에 너무 쨍하게 튀었다.
+     Tailwind v4는 색상표 전체를 CSS 변수로 노출하므로, 여기서 -500 값만 채도·명도를
+     낮춰 덮어쓰면 앱 전체(버튼 배경, 아이콘, 텍스트)에 한 번에 반영된다. 색조(hue)는
+     그대로 두고 명도(L)·채도(C)만 낮춰서 "같은 색인데 화면이 덜 튀는" 느낌을 유지한다. */
+  --color-sky-500: color-mix(in oklch, #4ea7e8 65%, black);
+  --color-emerald-500: oklch(63% 0.12 162.48);
+  --color-rose-500: oklch(58% 0.16 16.439);
+  --color-amber-500: oklch(70% 0.13 70.08);
+  --color-violet-500: oklch(55% 0.17 292.717);
+  /* 과목 카드 색상 팔레트를 8색으로 늘리며 추가된 색들 — 같은 방식(color-mix로 어둡게)으로 맞춤 */
+  --color-orange-500: color-mix(in oklch, #f97316 65%, black);
+  --color-teal-500: color-mix(in oklch, #14b8a6 65%, black);
+  --color-fuchsia-500: color-mix(in oklch, #d946ef 65%, black);
 }
 
 body {
@@ -28,4 +48,13 @@ body {
   /* 한글 단어(음절) 중간에서 줄바꿈되는 것을 방지 */
   word-break: keep-all;
   overflow-wrap: break-word;
+}
+
+/* HomeCarousel처럼 스와이프로만 넘기는 가로 스크롤 영역에서 스크롤바를 숨긴다 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

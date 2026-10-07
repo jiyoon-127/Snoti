@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FocusHeatmap } from "@/components/features/report/FocusHeatmap";
 import { ChevronLeftIcon } from "@/components/ui/icons";
+import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import {
@@ -79,9 +80,17 @@ export default function FocusHistoryPage() {
 
   const weeks = semester && history ? buildFocusHeatmapWeeks(semester, history) : null;
 
+  if (!loadError && !weeks) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(BACK_ROUTE)}
@@ -98,15 +107,11 @@ export default function FocusHistoryPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {loadError && (
-          <div className="rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
           </div>
-        )}
-
-        {!loadError && !weeks && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
         )}
 
         {weeks && (
@@ -120,7 +125,7 @@ export default function FocusHistoryPage() {
                 </p>
 
                 {detailError && (
-                  <div className="mt-2 rounded-2xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+                  <div className="mt-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
                     {detailError}
                   </div>
                 )}
@@ -140,7 +145,7 @@ export default function FocusHistoryPage() {
                     {selectedDetails.map((detail) => (
                       <div
                         key={detail.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800 p-4"
+                        className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-800 p-4"
                       >
                         <div>
                           <p className="text-base font-bold text-slate-900 dark:text-slate-50">

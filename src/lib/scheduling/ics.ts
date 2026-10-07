@@ -3,7 +3,7 @@
 // 가져오기(parse)는 반복 일정(RRULE) 전개까지 직접 짜면 범위를 크게 넘어서므로 node-ical을 쓴다.
 // Google/Apple 캘린더는 포맷이 살짝만 어긋나도 파일 전체를 무시하는 경우가 많아서,
 // 줄바꿈(CRLF)·줄 접기(75옥텟)·특수문자 이스케이프까지 꼼꼼히 맞춰준다.
-import ical, { type VEvent, type ParameterValue } from "node-ical";
+import ical, { type VEvent, type VTodo, type ParameterValue } from "node-ical";
 
 const ICS_LINE_FOLD_LIMIT = 75; // RFC 5545 3.1 — 한 줄은 75옥텟까지, 넘으면 다음 줄로 접어서 이어 붙인다
 
@@ -47,6 +47,10 @@ export type IcsEvent = {
   dtstart: string; // ISO (오프셋 포함) — schedule_blocks.starts_at / quick_tasks.due_at 그대로 넘기면 됨
   dtend: string;
   summary: string;
+  // KLMS(Moodle) 등 일부 캘린더는 이벤트마다 과목 코드를 CATEGORIES로 붙여준다(예: "EE.20001_2026_3").
+  // 과목 자동 분류(calendar_import_course_mappings)에 쓴다 — 여러 개면 첫 번째 것만 쓴다.
+  // buildIcsCalendar(내보내기)는 이 값을 안 쓰므로 선택 필드다.
+  category?: string | null;
 };
 
 export function buildIcsCalendar(events: IcsEvent[]): string {
@@ -74,13 +78,28 @@ export function buildIcsCalendar(events: IcsEvent[]): string {
   return lines.map(foldLine).join("\r\n") + "\r\n";
 }
 
-// 과거 데이터까지 다 가져올 필요는 없어서, export.ics와 같은 범위(오늘 -7일 ~ +90일)만 가져온다.
+// 과거 데이터까지 다 가져올 필요는 없어서 -7일부터만 가져오되, 미래 쪽은 한 학기(보통 16주 안팎)를
+// 넉넉히 덮도록 넓게 잡는다. 예전엔 +90일이었는데, 학기 초에 강의계획서 전체 과제가 한꺼번에
+// 올라오는 LMS 캘린더(KLMS 등)의 경우 학기 뒷부분 과제 마감일이 90일을 넘어가서 아예 안 들어오는
+// 문제가 있었다 — 캘린더에 분명히 있는 과제인데 Snoti엔 안 뜬다는 피드백이 이 때문이었다.
 const IMPORT_RANGE_DAYS_BEFORE = 7;
-const IMPORT_RANGE_DAYS_AFTER = 90;
+const IMPORT_RANGE_DAYS_AFTER = 200;
 
-function textOf(value: ParameterValue<string> | undefined, fallback: string): string {
+// Moodle 계열(KLMS 등) 캘린더는 과제 마감 이벤트 제목 끝에 기계적으로 " is due"를 붙인다.
+// 근데 이건 Moodle만의 습관이라, 다른 캘린더(Google/Outlook 등)에서 어쩌다 제목이 실제로
+// "...is due"로 끝나는 경우까지 똑같이 잘라버리면 안 된다 — 그래서 PRODID로 Moodle이
+// 확인됐을 때만 이 정리를 적용한다.
+const TITLE_SUFFIX_PATTERNS = [/\s+is due$/i];
+
+function textOf(
+  value: ParameterValue<string> | undefined,
+  fallback: string,
+  shouldCleanSuffix: boolean
+): string {
   if (!value) return fallback;
-  return typeof value === "string" ? value : value.val;
+  const raw = typeof value === "string" ? value : value.val;
+  if (!shouldCleanSuffix) return raw;
+  return TITLE_SUFFIX_PATTERNS.reduce((result, pattern) => result.replace(pattern, ""), raw).trim();
 }
 
 // ICS 텍스트를 파싱해서 표준 이벤트 목록으로 돌려준다. 반복 일정(RRULE)은 오늘 -7일~+90일
@@ -88,9 +107,14 @@ function textOf(value: ParameterValue<string> | undefined, fallback: string): st
 // (schedule_blocks의 (user_id, external_uid) 유니크 인덱스 기준 upsert가 정확히 동작하게) 반환한다.
 export function parseIcsCalendar(icsText: string): IcsEvent[] {
   const parsed = ical.sync.parseICS(icsText);
-  const events = Object.values(parsed).filter(
-    (component): component is VEvent => component?.type === "VEVENT"
-  );
+  // 캘린더 전체의 PRODID(이 파일을 누가 만들었는지)를 보고 Moodle(KLMS 등) 여부를 판단한다 —
+  // 이벤트별이 아니라 캘린더 전체에 한 번 붙는 값이라 여기서 한 번만 확인하면 된다.
+  const isMoodleSource = /moodle/i.test(parsed.vcalendar?.prodid ?? "");
+  const components = Object.values(parsed);
+  const events = components.filter((component): component is VEvent => component?.type === "VEVENT");
+  // 학교 LMS(KLMS 등 Moodle 계열) 캘린더는 과제 마감일을 VEVENT가 아니라 VTODO(할 일, DUE 날짜만
+  // 있음)로 내보내는 경우가 흔하다 — VEVENT만 읽으면 이런 과제가 통째로 안 보이게 된다.
+  const todos = components.filter((component): component is VTodo => component?.type === "VTODO");
 
   const now = new Date();
   const rangeStart = new Date(now.getTime() - IMPORT_RANGE_DAYS_BEFORE * 24 * 60 * 60 * 1000);
@@ -99,6 +123,8 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
   const result: IcsEvent[] = [];
 
   for (const event of events) {
+    const category = event.categories?.[0] ?? null;
+
     if (event.rrule) {
       const instances = ical.expandRecurringEvent(event, { from: rangeStart, to: rangeEnd });
       for (const instance of instances) {
@@ -106,7 +132,8 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
           uid: `${event.uid}-${instance.start.toISOString()}`,
           dtstart: instance.start.toISOString(),
           dtend: instance.end.toISOString(),
-          summary: textOf(instance.summary, "제목 없음"),
+          summary: textOf(instance.summary, "제목 없음", isMoodleSource),
+          category,
         });
       }
       continue;
@@ -123,7 +150,25 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       uid: event.uid,
       dtstart: start.toISOString(),
       dtend: end.toISOString(),
-      summary: textOf(event.summary, "제목 없음"),
+      summary: textOf(event.summary, "제목 없음", isMoodleSource),
+      category,
+    });
+  }
+
+  for (const todo of todos) {
+    if (!todo.due) continue; // 마감일 자체가 없는 할 일은 캘린더에 앉힐 기준이 없어 건너뛴다
+    const due = todo.due;
+    // VTODO는 "그 시각까지 끝내야 하는 일" 한 시점이라, 마감 직전 1시간짜리 일정으로 표시한다.
+    const start = new Date(due.getTime() - 60 * 60 * 1000);
+
+    if (due < rangeStart || start > rangeEnd) continue;
+
+    result.push({
+      uid: todo.uid,
+      dtstart: start.toISOString(),
+      dtend: due.toISOString(),
+      summary: textOf(todo.summary, "제목 없음", isMoodleSource),
+      category: todo.categories?.[0] ?? null,
     });
   }
 

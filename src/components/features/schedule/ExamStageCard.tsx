@@ -19,8 +19,8 @@ export function ExamStageCard({ stage }: { stage: ExamStage }) {
     <div
       className={
         isActive
-          ? "rounded-2xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 p-4"
-          : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+          ? "rounded-xl border border-sky-400 bg-sky-50 dark:bg-sky-500/10 p-4"
+          : "rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
       }
     >
       <div className="flex items-center gap-3">

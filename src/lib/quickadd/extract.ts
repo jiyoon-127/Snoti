@@ -54,7 +54,7 @@ const RESPONSE_SCHEMA: Schema = {
 };
 
 export async function extractQuickTask(
-  input: { text: string } | { base64: string; mediaType: string }
+  input: { text: string } | { images: { base64: string; mediaType: string }[] }
 ): Promise<QuickTask> {
   if (AI_MOCK_MODE) {
     return pickMockQuickTask();
@@ -65,12 +65,23 @@ export async function extractQuickTask(
   if ("text" in input) {
     parts = [{ text: input.text }];
   } else {
-    if (!isAllowedImageMediaType(input.mediaType)) {
-      throw new Error(`지원하지 않는 이미지 형식이에요: ${input.mediaType}`);
+    for (const image of input.images) {
+      if (!isAllowedImageMediaType(image.mediaType)) {
+        throw new Error(`지원하지 않는 이미지 형식이에요: ${image.mediaType}`);
+      }
     }
+    // 같은 할 일에 대한 사진 여러 장(예: 칠판 앞/뒤, 공지 여러 페이지)일 수 있어서
+    // 전부 한 요청에 같이 넣어 하나의 결과로 합쳐서 추출한다.
     parts = [
-      { inlineData: { mimeType: input.mediaType, data: input.base64 } },
-      { text: "이 사진 속 할 일/과제 정보를 추출해주세요." },
+      ...input.images.map((image) => ({
+        inlineData: { mimeType: image.mediaType, data: image.base64 },
+      })),
+      {
+        text:
+          input.images.length > 1
+            ? "이 사진들은 모두 같은 할 일/과제에 대한 것입니다. 속 내용을 종합해서 정보를 추출해주세요."
+            : "이 사진 속 할 일/과제 정보를 추출해주세요.",
+      },
     ];
   }
 

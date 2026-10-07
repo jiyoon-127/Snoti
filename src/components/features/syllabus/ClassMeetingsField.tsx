@@ -2,22 +2,64 @@
 
 import { useState } from "react";
 import { CheckIcon, PencilIcon, XIcon } from "@/components/ui/icons";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-function createEmptyMeeting(): ClassMeeting {
-  return { weekday: 1, startTime: "09:00", endTime: "10:15" };
+// KAIST 한 교시 기준(75분) 기본값 — defaultDurationMinutes가 안 넘어오면(과거 호출부 등) 이걸 쓴다.
+const FALLBACK_MEETING_DURATION_MINUTES = 75;
+
+function createEmptyMeeting(durationMinutes: number): ClassMeeting {
+  return { weekday: 1, startTime: "09:00", endTime: addMinutesToTime("09:00", durationMinutes) };
+}
+
+// 수업 시간을 저장하는 화면들(semester/setup, semester/review, 과목 상세)이 "사용자가 방금
+// 설정한 수업 길이"를 profiles.preferred_class_duration_minutes에 기록할 때 같이 쓴다.
+export function lastMeetingDurationMinutes(meetings: ClassMeeting[]): number | null {
+  const last = meetings[meetings.length - 1];
+  if (!last) return null;
+  const [startHours, startMinutes] = last.startTime.split(":").map(Number);
+  const [endHours, endMinutes] = last.endTime.split(":").map(Number);
+  const duration = endHours * 60 + endMinutes - (startHours * 60 + startMinutes);
+  return duration > 0 ? duration : null;
+}
+
+// "HH:mm"에 분을 더한다. 자정을 넘어가면(예: 밤 11시 수업) 그날 23:55로 잘라서, 시작 시각보다
+// 앞선 이상한 종료 시각(다음날 새벽)이 자동으로 채워지는 걸 막는다 — 그런 경우는 드물어서 사용자가
+// 직접 고치면 된다.
+function addMinutesToTime(time: string, minutesToAdd: number): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  const total = hours * 60 + minutes + minutesToAdd;
+  if (total >= 24 * 60) return "23:55";
+  const nextHours = Math.floor(total / 60);
+  const nextMinutes = total % 60;
+  return `${String(nextHours).padStart(2, "0")}:${String(nextMinutes).padStart(2, "0")}`;
 }
 
 export function ClassMeetingsField({
   meetings,
   onChange,
   needsReview = false,
+  alwaysEditing = false,
+  defaultDurationMinutes = FALLBACK_MEETING_DURATION_MINUTES,
+  showToggle = true,
+  label = "수업 시간",
 }: {
   meetings: ClassMeeting[];
   onChange: (next: ClassMeeting[]) => void;
   needsReview?: boolean;
+  // EditableField와 같은 목적 — 연필→체크 없이 처음부터 편집 폼을 보여주고, 바꿀 때마다 바로 onChange한다.
+  alwaysEditing?: boolean;
+  // 새 수업 시간을 추가하거나 시작 시각을 바꿨을 때 끝 시각을 자동으로 채워주는 길이(분).
+  // 호출하는 쪽에서 profiles.preferred_class_duration_minutes(사용자가 마지막으로 설정한 길이)를
+  // 넘겨주면, 매번 75분으로 리셋되지 않고 사용자 습관에 맞춰 개인화된다.
+  defaultDurationMinutes?: number;
+  // false면(alwaysEditing이 false여도) 이 칸 자체의 연필/체크 버튼을 안 보여준다 — 바깥(페이지
+  // 전체)의 "수정하기/저장하기" 토글이 alwaysEditing 값을 직접 넘겨줘서 편집 가능 여부를 정할 때 쓴다.
+  showToggle?: boolean;
+  // 과목 "수업 시간"이 아니라 정기 일정처럼 다른 맥락에서 쓸 때 라벨을 바꿀 수 있게 한다(예: "시간").
+  label?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClassMeeting[]>(meetings);
@@ -33,57 +75,72 @@ export function ClassMeetingsField({
   }
 
   function updateMeeting(index: number, patch: Partial<ClassMeeting>) {
+    if (alwaysEditing) {
+      onChange(meetings.map((meeting, i) => (i === index ? { ...meeting, ...patch } : meeting)));
+      return;
+    }
     setDraft((current) =>
       current.map((meeting, i) => (i === index ? { ...meeting, ...patch } : meeting))
     );
   }
 
   function removeMeeting(index: number) {
+    if (alwaysEditing) {
+      onChange(meetings.filter((_, i) => i !== index));
+      return;
+    }
     setDraft((current) => current.filter((_, i) => i !== index));
   }
 
   function addMeeting() {
-    setDraft((current) => [...current, createEmptyMeeting()]);
+    if (alwaysEditing) {
+      onChange([...meetings, createEmptyMeeting(defaultDurationMinutes)]);
+      return;
+    }
+    setDraft((current) => [...current, createEmptyMeeting(defaultDurationMinutes)]);
   }
 
-  const visibleMeetings = editing ? draft : meetings;
+  const isEditingView = alwaysEditing || editing;
+  const visibleMeetings = isEditingView && !alwaysEditing ? draft : meetings;
 
   return (
     <div
       className={
         needsReview
-          ? "rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
-          : "rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+          ? "rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4"
+          : "rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
       }
     >
       <div className="flex items-center justify-between">
         <span
           className={needsReview ? "text-sm text-amber-600 dark:text-amber-400" : "text-sm text-slate-400 dark:text-slate-500"}
         >
-          수업 시간{needsReview ? " · 확인 필요" : ""}
+          {label}{needsReview ? " · 확인 필요" : ""}
         </span>
-        <button
-          type="button"
-          onClick={() => (editing ? commit() : startEditing())}
-          className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
-          aria-label={editing ? "수업 시간 저장" : "수업 시간 수정"}
-        >
-          {editing ? (
-            <CheckIcon className="h-4 w-4" />
-          ) : (
-            <PencilIcon className="h-4 w-4" />
-          )}
-        </button>
+        {!alwaysEditing && showToggle && (
+          <button
+            type="button"
+            onClick={() => (editing ? commit() : startEditing())}
+            className={needsReview ? "text-amber-500" : "text-sky-500 dark:text-sky-400"}
+            aria-label={editing ? `${label} 저장` : `${label} 수정`}
+          >
+            {editing ? (
+              <CheckIcon className="h-4 w-4" />
+            ) : (
+              <PencilIcon className="h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
 
-      {!editing && visibleMeetings.length === 0 && (
-        <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">등록된 수업 시간이 없어요</p>
+      {!isEditingView && visibleMeetings.length === 0 && (
+        <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">등록된 {label}이 없어요</p>
       )}
 
       <div className="mt-3 flex flex-col gap-2">
         {visibleMeetings.map((meeting, index) => (
           <div key={index} className="rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">
-            {editing ? (
+            {isEditingView ? (
               <div className="flex flex-col gap-2">
                 <div className="flex gap-1">
                   {WEEKDAY_LABELS.map((label, weekday) => (
@@ -102,27 +159,26 @@ export function ClassMeetingsField({
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="time"
+                  <TimeSelect
                     value={meeting.startTime}
-                    onChange={(event) =>
-                      updateMeeting(index, { startTime: event.target.value })
+                    onChange={(next) =>
+                      // 시작 시각을 바꾸면 종료 시각도 일단 기본 길이만큼 뒤로 자동으로 맞춰준다 —
+                      // 그 다음 종료 시각 칸은 그대로 두니 사용자가 원하면 바로 고칠 수 있다.
+                      updateMeeting(index, {
+                        startTime: next,
+                        endTime: addMinutesToTime(next, defaultDurationMinutes),
+                      })
                     }
-                    className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm"
                   />
                   <span className="text-slate-400 dark:text-slate-500">—</span>
-                  <input
-                    type="time"
+                  <TimeSelect
                     value={meeting.endTime}
-                    onChange={(event) =>
-                      updateMeeting(index, { endTime: event.target.value })
-                    }
-                    className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-sm"
+                    onChange={(next) => updateMeeting(index, { endTime: next })}
                   />
                   <button
                     type="button"
                     onClick={() => removeMeeting(index)}
-                    aria-label="이 수업 시간 삭제"
+                    aria-label={`이 ${label} 삭제`}
                     className="shrink-0 text-slate-300 dark:text-slate-600"
                   >
                     <XIcon className="h-4 w-4" />
@@ -138,13 +194,13 @@ export function ClassMeetingsField({
         ))}
       </div>
 
-      {editing && (
+      {isEditingView && (
         <button
           type="button"
           onClick={addMeeting}
           className="mt-2 w-full rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-2 text-sm text-slate-400 dark:text-slate-500"
         >
-          + 수업 시간 추가
+          + {label} 추가
         </button>
       )}
     </div>

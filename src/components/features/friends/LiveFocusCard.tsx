@@ -11,7 +11,7 @@ export function LiveFocusCard({
   onJoin: () => void;
 }) {
   return (
-    <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+    <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
         지금 집중 중인 친구

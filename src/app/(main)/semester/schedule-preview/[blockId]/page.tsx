@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlockById, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
-import { toDateLabel, toDurationLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
+import { toDateLabel, toDurationLabel, toTimeRangeLabel, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import { ChevronLeftIcon, SparkleIcon } from "@/components/ui/icons";
 
 // `/semester/schedule-preview/[blockId]` — AI 배치 이유 (ui_designs/07_reasoning.png)
@@ -83,7 +83,7 @@ export default function ScheduleReasoningPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-3 px-6 pt-6">
+      <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
           onClick={() => router.push(GRID_ROUTE)}
@@ -93,18 +93,20 @@ export default function ScheduleReasoningPage({
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">{block.title}</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+            {scheduleBlockDisplayTitle(block)}
+          </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
           </p>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-5">
           <p className="text-xs font-bold text-sky-500 dark:text-sky-400">학습 블록</p>
           <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-50">
-            {block.title} · {toDurationLabel(block.startsAt, block.endsAt)}
+            {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>
         </div>
@@ -118,7 +120,7 @@ export default function ScheduleReasoningPage({
           {block.reasons.map((reason, index) => (
             <div
               key={`${reason.tag}-${index}`}
-              className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 p-4"
+              className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 p-4"
             >
               <span
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
@@ -135,12 +137,12 @@ export default function ScheduleReasoningPage({
         </div>
       </div>
 
-      <div className="flex items-center gap-3 px-6 pb-8 pt-4">
+      <div className="flex items-center gap-3 px-4 pb-8 pt-4">
         <button
           type="button"
           onClick={handleRegenerate}
           disabled={isRegenerating}
-          className="rounded-2xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+          className="rounded-xl bg-slate-100 dark:bg-slate-800 px-6 py-4 text-base font-bold text-slate-500 dark:text-slate-400 disabled:opacity-60"
         >
           {isRegenerating ? "재배치 중..." : "다시 배치"}
         </button>
@@ -148,7 +150,7 @@ export default function ScheduleReasoningPage({
           type="button"
           onClick={() => router.push(GRID_ROUTE)}
           disabled={isRegenerating}
-          className="flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           이대로 진행
         </button>

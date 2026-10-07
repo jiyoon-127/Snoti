@@ -14,7 +14,7 @@ export function ConflictBanner({
   onConfirm: () => void;
 }) {
   return (
-    <div className="rounded-2xl border-2 border-rose-300 dark:border-rose-500/40 bg-white dark:bg-slate-900 p-4 shadow-sm">
+    <div className="rounded-xl border-2 border-rose-300 dark:border-rose-500/40 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <p className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-100 dark:bg-rose-500/15 text-rose-500 dark:text-rose-400">
           <AlertCircleIcon className="h-4 w-4" />

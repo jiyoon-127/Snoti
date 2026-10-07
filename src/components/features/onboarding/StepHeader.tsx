@@ -8,7 +8,7 @@ export function StepHeader({
   subtitle?: string;
 }) {
   return (
-    <div className="px-6 pt-6">
+    <div className="px-4 pt-6">
       <p className="text-xs font-bold tracking-wide text-sky-500 dark:text-sky-400">
         {eyebrow}
       </p>

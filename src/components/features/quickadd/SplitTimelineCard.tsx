@@ -3,7 +3,7 @@ import type { SplitSession } from "@/components/features/quickadd/types";
 
 export function SplitTimelineCard({ sessions }: { sessions: SplitSession[] }) {
   return (
-    <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 p-4">
+    <div className="rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
         <SparkleIcon className="h-4 w-4" />
         빈 시간을 나눠 배치했어요

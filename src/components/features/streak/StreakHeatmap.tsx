@@ -15,7 +15,7 @@ const WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
 export function StreakHeatmap({ weeks }: { weeks: HeatmapWeek[] }) {
   return (
-    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+    <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
       <div className="ml-8 grid grid-cols-7 gap-1.5 text-center text-xs text-slate-400 dark:text-slate-500">
         {WEEKDAY_LABELS.map((label) => (
           <span key={label}>{label}</span>
