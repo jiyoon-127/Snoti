@@ -1,12 +1,13 @@
 import { SparkleIcon } from "@/components/ui/icons";
 
+// 실제 배치/재배치 화면(rebalance, 과제 미리보기 등)에서 쓰는 근거 태그 4종과 색을 그대로 맞췄다
+// (src/lib/scheduling/placeStudyBlocks.ts의 PlacementReason) — 예전엔 "예상 소요"·"분할 가능성"·
+// "학습 패턴"처럼 실제로는 안 쓰는 항목이 섞여 있어서, 튜토리얼에서 본 것과 실제 화면이 달랐다.
 const FACTORS: { color: string; label: string }[] = [
-  { color: "bg-rose-400", label: "마감일" },
-  { color: "bg-amber-400", label: "평가 비율" },
-  { color: "bg-sky-400", label: "예상 소요" },
+  { color: "bg-rose-400", label: "마감" },
+  { color: "bg-sky-400", label: "중요도" },
   { color: "bg-emerald-400", label: "빈 시간" },
-  { color: "bg-violet-400", label: "분할 가능성" },
-  { color: "bg-slate-500", label: "학습 패턴" },
+  { color: "bg-violet-400", label: "선호 시간" },
 ];
 
 export function Step06Explanation() {
@@ -32,7 +33,7 @@ export function Step06Explanation() {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-          마감일·평가비율·빈 시간을 같이 봐요
+          마감·중요도·빈 시간·선호 시간을 같이 봐요
         </p>
         <div className="grid grid-cols-2 gap-3">
           {FACTORS.map((factor) => (

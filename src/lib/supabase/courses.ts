@@ -77,9 +77,10 @@ export async function saveCourses(
       throw new Error(courseError?.message ?? `${course.name} 저장에 실패했어요.`);
     }
 
-    if (course.rawAssignments.length > 0) {
+    const nonBlankRawAssignments = course.rawAssignments.filter((a) => !isBlankAssignment(a));
+    if (nonBlankRawAssignments.length > 0) {
       const { error: assignmentsError } = await supabase.from("assignments").insert(
-        course.rawAssignments.map((assignment) => ({
+        nonBlankRawAssignments.map((assignment) => ({
           course_id: insertedCourse.id,
           title: assignment.title,
           due_date: assignment.dueDate,
@@ -280,11 +281,19 @@ export async function replaceCourseMeetings(
 // 배치된 과제"를 못 알아보고 똑같은 과제를 또 배치해서 캘린더에 같은 일정이 중복으로 쌓이는 실제
 // 버그가 있었다. 0015 마이그레이션으로 update 정책이 생긴 뒤로는, id가 있는 과제는 진짜 update로
 // 그대로 유지하고, id가 없는(새로 추가된) 과제만 insert, 화면에서 빠진 과제만 delete한다.
+// 이름도 안 적고 마감일도 안 고른 완전히 빈 과제 행 — "+ 과제 추가"를 눌러놓고 아무것도
+// 안 채운 채 다른 데를 고치거나 화면을 나가면, 그 빈 행은 저장하지 않고 자동으로 사라지게 한다.
+function isBlankAssignment(assignment: AssignmentInput): boolean {
+  return assignment.title.trim() === "" && assignment.dueDate === null;
+}
+
 export async function replaceCourseAssignments(
   supabase: TypedClient,
   courseId: string,
   assignments: AssignmentInput[]
 ): Promise<void> {
+  const nonBlankAssignments = assignments.filter((a) => !isBlankAssignment(a));
+
   const { data: existingRows, error: loadError } = await supabase
     .from("assignments")
     .select("id, due_date")
@@ -294,11 +303,11 @@ export async function replaceCourseAssignments(
   }
 
   const existingById = new Map((existingRows ?? []).map((row) => [row.id, row]));
-  const incomingIds = new Set(assignments.filter((a) => a.id).map((a) => a.id as string));
+  const incomingIds = new Set(nonBlankAssignments.filter((a) => a.id).map((a) => a.id as string));
 
   const idsToDelete = [...existingById.keys()].filter((id) => !incomingIds.has(id));
-  const toUpdate = assignments.filter((a) => a.id && existingById.has(a.id as string));
-  const toInsert = assignments.filter((a) => !a.id || !existingById.has(a.id as string));
+  const toUpdate = nonBlankAssignments.filter((a) => a.id && existingById.has(a.id as string));
+  const toInsert = nonBlankAssignments.filter((a) => !a.id || !existingById.has(a.id as string));
 
   if (idsToDelete.length > 0) {
     const { error: deleteError } = await supabase.from("assignments").delete().in("id", idsToDelete);

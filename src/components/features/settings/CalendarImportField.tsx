@@ -11,8 +11,10 @@ import {
   deleteCalendarImport,
   type CalendarImportSummary,
 } from "@/lib/supabase/calendarImports";
-import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
+import { loadCourseSummaries, createAssignmentForScheduleBlock, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
+import { learnCalendarImportTitleAlias } from "@/lib/supabase/calendarImportTitleAliases";
+import type { PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
 
 // 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
 const IMPORT_GUIDES = [
@@ -48,6 +50,7 @@ const IMPORT_GUIDES = [
 ] as const;
 
 type UnmappedCategory = { category: string; exampleTitle: string };
+type UnmappedTitleToken = { token: string; exampleTitle: string };
 
 type ImportResult = {
   importedCount: number;
@@ -55,6 +58,8 @@ type ImportResult = {
   updatedCount: number;
   removedCount: number;
   unmappedCategories: UnmappedCategory[];
+  unmappedTitleTokens: UnmappedTitleToken[];
+  pendingAssignmentCandidates: PendingAssignmentCandidate[];
 };
 
 function formatSyncedAt(iso: string | null): string {
@@ -90,6 +95,19 @@ export function CalendarImportField() {
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
   const [savingCategory, setSavingCategory] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  // 과목 코드 자체가 없는 캘린더(Google 등)에서, 이름 일치로도 못 찾은 일정들 — 제목 맨 앞
+  // 단어를 "줄임말 후보"로 보여주고 과목을 고르게 한다. 한 번 고르면 같은 줄임말이 들어간
+  // 다음 일정부터는 자동으로 분류된다.
+  const [pendingTitleTokens, setPendingTitleTokens] = useState<UnmappedTitleToken[]>([]);
+  const [savingTitleToken, setSavingTitleToken] = useState<string | null>(null);
+  const [titleTokenError, setTitleTokenError] = useState<string | null>(null);
+
+  // 과목은 밝혀졌지만 아직 과제로 등록은 안 한 가져온 일정들 — 과목 매핑처럼, 가져오기 직후에
+  // "이거 과제로 등록할까요?" 하고 한 번 물어본다(예전엔 묻지 않고 바로 등록했었음).
+  const [pendingAssignments, setPendingAssignments] = useState<PendingAssignmentCandidate[]>([]);
+  const [savingAssignmentBlockId, setSavingAssignmentBlockId] = useState<string | null>(null);
+  const [assignmentActionError, setAssignmentActionError] = useState<string | null>(null);
 
   async function refreshImports() {
     try {
@@ -220,8 +238,12 @@ export function CalendarImportField() {
     await refreshImports();
 
     const unmapped: UnmappedCategory[] = body.unmappedCategories ?? [];
+    const unmappedTokens: UnmappedTitleToken[] = body.unmappedTitleTokens ?? [];
+    const assignmentCandidates: PendingAssignmentCandidate[] = body.pendingAssignmentCandidates ?? [];
     setPendingCategories(unmapped);
-    if (unmapped.length > 0 && courses === null) {
+    setPendingTitleTokens(unmappedTokens);
+    setPendingAssignments(assignmentCandidates);
+    if ((unmapped.length > 0 || unmappedTokens.length > 0 || assignmentCandidates.length > 0) && courses === null) {
       try {
         const supabase = createClient();
         setCourses(await loadCourseSummaries(supabase));
@@ -278,6 +300,48 @@ export function CalendarImportField() {
     } finally {
       setSavingCategory(null);
     }
+  }
+
+  async function handleAssignPendingTitleToken(token: string, courseId: string) {
+    if (!courseId) return;
+    setSavingTitleToken(token);
+    setTitleTokenError(null);
+    try {
+      const supabase = createClient();
+      await learnCalendarImportTitleAlias(supabase, { alias: token, courseId });
+      setPendingTitleTokens((current) => current.filter((item) => item.token !== token));
+    } catch (error) {
+      setTitleTokenError(error instanceof Error ? error.message : "과목을 지정하지 못했어요.");
+    } finally {
+      setSavingTitleToken(null);
+    }
+  }
+
+  // "과제로 등록" — createAssignmentForScheduleBlock이 과제 생성 + 그 일정의 course_id/assignment_id/
+  // tone을 한 번에 맞춰준다(캘린더 일정 상세에서 수동으로 과제 연결할 때 쓰는 것과 같은 함수).
+  async function handleConfirmPendingAssignment(candidate: PendingAssignmentCandidate) {
+    setSavingAssignmentBlockId(candidate.blockId);
+    setAssignmentActionError(null);
+    try {
+      const supabase = createClient();
+      await createAssignmentForScheduleBlock(supabase, {
+        blockId: candidate.blockId,
+        courseId: candidate.courseId,
+        title: candidate.title,
+        dueDate: candidate.dueDate,
+      });
+      setPendingAssignments((current) => current.filter((item) => item.blockId !== candidate.blockId));
+    } catch (error) {
+      setAssignmentActionError(error instanceof Error ? error.message : "과제로 등록하지 못했어요.");
+    } finally {
+      setSavingAssignmentBlockId(null);
+    }
+  }
+
+  // "아니에요" — 과제로는 안 만들고, 그냥 가져온 개인 일정으로 둔다. 다음 동기화 때 이 일정은
+  // 이미 과목이 정해진 상태라 다시 묻지 않는다(한 번만 물어보는 게 과목 매핑과 같은 원칙).
+  function handleDismissPendingAssignment(blockId: string) {
+    setPendingAssignments((current) => current.filter((item) => item.blockId !== blockId));
   }
 
   return (
@@ -392,6 +456,84 @@ export function CalendarImportField() {
             ))
           )}
           {categoryError && <p className="text-xs text-rose-600 dark:text-rose-400">{categoryError}</p>}
+        </div>
+      )}
+
+      {pendingTitleTokens.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 p-3">
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+            이 일정들, 무슨 과목인가요? 줄임말로 적혀있는 것 같아요 — 한 번 골라두면 같은 줄임말이
+            들어간 다음 일정도 자동으로 분류돼요
+          </p>
+          {courses === null ? (
+            <p className="text-xs text-amber-600 dark:text-amber-400">과목 목록 불러오는 중...</p>
+          ) : courses.length === 0 ? (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              아직 등록된 과목이 없어요. 학기 탭에서 과목을 먼저 추가해주세요.
+            </p>
+          ) : (
+            pendingTitleTokens.map((item) => (
+              <div key={item.token} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                  {item.exampleTitle}
+                </span>
+                <select
+                  defaultValue=""
+                  disabled={savingTitleToken === item.token}
+                  onChange={(event) => handleAssignPendingTitleToken(item.token, event.target.value)}
+                  className="shrink-0 rounded-lg border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                >
+                  <option value="" disabled>
+                    과목 선택
+                  </option>
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))
+          )}
+          {titleTokenError && <p className="text-xs text-rose-600 dark:text-rose-400">{titleTokenError}</p>}
+        </div>
+      )}
+
+      {pendingAssignments.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-violet-50 dark:bg-violet-500/10 p-3">
+          <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+            이 일정들, 과제로 등록할까요? 등록하면 &ldquo;다가오는 과제&rdquo;에도 뜨고 완료 체크도 할 수 있어요
+          </p>
+          {pendingAssignments.map((candidate) => {
+            const courseName = courses?.find((course) => course.id === candidate.courseId)?.name ?? "";
+            return (
+              <div key={candidate.blockId} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                  {courseName ? `[${courseName}] ` : ""}
+                  {candidate.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDismissPendingAssignment(candidate.blockId)}
+                  disabled={savingAssignmentBlockId === candidate.blockId}
+                  className="shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 disabled:opacity-60"
+                >
+                  아니에요
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmPendingAssignment(candidate)}
+                  disabled={savingAssignmentBlockId === candidate.blockId}
+                  className="shrink-0 rounded-lg bg-violet-500 px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {savingAssignmentBlockId === candidate.blockId ? "등록 중..." : "과제로 등록"}
+                </button>
+              </div>
+            );
+          })}
+          {assignmentActionError && (
+            <p className="text-xs text-rose-600 dark:text-rose-400">{assignmentActionError}</p>
+          )}
         </div>
       )}
 

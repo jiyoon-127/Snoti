@@ -717,6 +717,38 @@ export type Database = {
           },
         ];
       };
+      calendar_import_title_aliases: {
+        Row: {
+          id: string;
+          user_id: string;
+          alias: string;
+          course_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          alias: string;
+          course_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          alias?: string;
+          course_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "calendar_import_title_aliases_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       feedback: {
         Row: {
           id: string;

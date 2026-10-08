@@ -188,6 +188,14 @@ export function PlusIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function MinusIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
 export function MicIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>

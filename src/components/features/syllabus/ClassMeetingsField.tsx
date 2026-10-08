@@ -14,6 +14,15 @@ function createEmptyMeeting(durationMinutes: number): ClassMeeting {
   return { weekday: 1, startTime: "09:00", endTime: addMinutesToTime("09:00", durationMinutes) };
 }
 
+// "+ 시간 추가"를 눌렀을 때 — 같은 과목은 보통 요일만 다르고 시간대는 비슷한 경우가 많아서
+// (예: 월 13시 수업이면 수 13시도 많다), 매번 "월요일 09:00" 기본값으로 리셋되는 대신 바로
+// 전에 입력해둔 요일·시간을 그대로 복사해서 보여준다 — 사용자는 요일만 바꾸면 되게끔.
+// 첫 번째로 추가하는 경우(기존 항목이 없음)에는 기존 기본값을 그대로 쓴다.
+function nextMeetingTemplate(existing: ClassMeeting[], durationMinutes: number): ClassMeeting {
+  const last = existing[existing.length - 1];
+  return last ? { ...last } : createEmptyMeeting(durationMinutes);
+}
+
 // 수업 시간을 저장하는 화면들(semester/setup, semester/review, 과목 상세)이 "사용자가 방금
 // 설정한 수업 길이"를 profiles.preferred_class_duration_minutes에 기록할 때 같이 쓴다.
 export function lastMeetingDurationMinutes(meetings: ClassMeeting[]): number | null {
@@ -94,10 +103,10 @@ export function ClassMeetingsField({
 
   function addMeeting() {
     if (alwaysEditing) {
-      onChange([...meetings, createEmptyMeeting(defaultDurationMinutes)]);
+      onChange([...meetings, nextMeetingTemplate(meetings, defaultDurationMinutes)]);
       return;
     }
-    setDraft((current) => [...current, createEmptyMeeting(defaultDurationMinutes)]);
+    setDraft((current) => [...current, nextMeetingTemplate(current, defaultDurationMinutes)]);
   }
 
   const isEditingView = alwaysEditing || editing;

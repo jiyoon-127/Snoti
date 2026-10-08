@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, PencilIcon } from "@/components/ui/icons";
+import { CheckIcon, PencilIcon, MinusIcon, PlusIcon } from "@/components/ui/icons";
+
+function clampWeight(value: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
 
 export type GradeWeights = { midterm: number; final: number; assignment: number; other: number };
 
@@ -52,6 +57,23 @@ export function GradeWeightsField({
   const isEditingView = alwaysEditing || editing;
   const liveSum = weights.midterm + weights.final + weights.assignment + weights.other;
 
+  function setWeight(key: keyof GradeWeights, nextValue: number) {
+    const clamped = clampWeight(nextValue);
+    if (alwaysEditing) {
+      onChange({ ...weights, [key]: clamped });
+      return;
+    }
+    setDraft((current) => ({ ...current, [key]: clamped }));
+  }
+
+  // 네이티브 number input의 위/아래 화살표는 모바일 브라우저에서는 아예 안 보여서(데스크톱
+  // 전용 UI), 폰에서는 0에서 숫자를 1씩 올릴 방법 자체가 없었다 — 터치로도 바로 누를 수 있는
+  // −/+ 버튼을 따로 만들어서 모든 환경에서 똑같이 동작하게 했다.
+  function adjustWeight(key: keyof GradeWeights, delta: number) {
+    const current = alwaysEditing ? weights[key] : draft[key];
+    setWeight(key, current + delta);
+  }
+
   return (
     <div
       className={
@@ -92,21 +114,32 @@ export function GradeWeightsField({
           >
             <p className="text-xs text-slate-400 dark:text-slate-500">{cell.label}</p>
             {isEditingView ? (
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={alwaysEditing ? weights[cell.key] : draft[cell.key]}
-                onChange={(event) => {
-                  const nextValue = Number(event.target.value);
-                  if (alwaysEditing) {
-                    onChange({ ...weights, [cell.key]: nextValue });
-                    return;
-                  }
-                  setDraft((current) => ({ ...current, [cell.key]: nextValue }));
-                }}
-                className="mt-1 w-full border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
-              />
+              <div className="mt-1 flex items-center justify-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => adjustWeight(cell.key, -1)}
+                  aria-label={`${cell.label} 1 줄이기`}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                >
+                  <MinusIcon className="h-3 w-3" />
+                </button>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={alwaysEditing ? weights[cell.key] : draft[cell.key]}
+                  onChange={(event) => setWeight(cell.key, Number(event.target.value))}
+                  className="w-8 min-w-0 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-center text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustWeight(cell.key, 1)}
+                  aria-label={`${cell.label} 1 늘리기`}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                >
+                  <PlusIcon className="h-3 w-3" />
+                </button>
+              </div>
             ) : (
               <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                 {weights[cell.key]}%

@@ -17,6 +17,7 @@ type Mode = "login" | "signup";
 function LoginForm({ initialMode }: { initialMode: Mode }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,9 +52,14 @@ function LoginForm({ initialMode }: { initialMode: Mode }) {
 
       // 회원가입 — 기존 익명 계정을 "승격"하는 게 아니라(지금은 로그인 전이라 세션 자체가 없음)
       // 처음부터 새 이메일 계정을 만든다(settings.tsx의 updateUser 승격 방식과는 다름).
+      // 이름은 options.data(user_metadata)로 같이 넘겨서, handle_new_user 트리거(0028)가
+      // profiles 행을 만드는 바로 그 시점에 display_name을 채우게 한다 — "이메일 확인"이 켜져
+      // 있으면 가입 직후엔 세션이 없어서 클라이언트에서 따로 updateDisplayName을 호출할 수
+      // 없는데, 트리거 쪽에서 처리하면 이 경우에도 이름이 비지 않는다.
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
+        options: { data: { display_name: name.trim() || undefined } },
       });
       if (signUpError) {
         throw new Error(signUpError.message);
@@ -107,6 +113,16 @@ function LoginForm({ initialMode }: { initialMode: Mode }) {
       </div>
 
       <form onSubmit={handleSubmit} className="mt-4 flex w-full flex-col gap-3">
+        {mode === "signup" && (
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="이름 (선택)"
+            autoComplete="name"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+          />
+        )}
         <input
           type="email"
           value={email}
