@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
@@ -10,7 +11,7 @@ import { TodaySchedule } from "@/components/features/home/TodaySchedule";
 import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignments";
 import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
 import { HomeCarousel } from "@/components/features/home/HomeCarousel";
-import { SettingsIcon, BellIcon, FlameIcon } from "@/components/ui/icons";
+import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -28,7 +29,7 @@ import {
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
-const DEFAULT_USER_NAME = "하루";
+const DEFAULT_USER_NAME = "사용자";
 const SETTINGS_ROUTE = "/settings";
 const NOTIFICATIONS_ROUTE = "/notifications";
 const STREAK_ROUTE = "/home/streak";
@@ -80,16 +81,22 @@ export default function HomePage() {
     let cancelled = false;
 
     async function load() {
+      let headerRequested = false;
       try {
         const supabase = createClient();
         const today = todayDateOnly();
+        // 일정 조회가 실패해도 이름과 스트릭은 각각 불러온 결과를 표시한다.
+        const headerPromise = Promise.allSettled([loadProfile(supabase), loadStreakInfo(supabase)]).then(([profile, streak]) => {
+          if (cancelled) return;
+          setUserName(profile.status === "fulfilled" ? profile.value?.displayName ?? DEFAULT_USER_NAME : DEFAULT_USER_NAME);
+          if (streak.status === "fulfilled") setStreak(streak.value);
+        });
+        headerRequested = true;
         const [
           scheduleResult,
           todayDeadlinesResult,
           upcomingResult,
           upcomingExamsResult,
-          streakResult,
-          profile,
           todayCheckin,
           unreadCount,
         ] = await Promise.all([
@@ -97,10 +104,9 @@ export default function HomePage() {
           loadTodayAssignmentDeadlines(supabase),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
-          loadStreakInfo(supabase),
-          loadProfile(supabase),
           loadTodayCheckin(supabase),
           loadUnreadCount(supabase),
+          headerPromise,
         ]);
         // 오늘 끝난 수업이 있는 과목들만 추려서, 그 과목들에 대한 체크인 "음소거" 여부를 따로
         // 불러온다 — 전체 과목이 아니라 오늘 관련 있는 과목만 조회하면 되니 이렇게 나눴다.
@@ -119,14 +125,12 @@ export default function HomePage() {
           setTodayDeadlines(todayDeadlinesResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExams(upcomingExamsResult);
-          setStreak(streakResult);
-          setUserName(profile?.displayName ?? DEFAULT_USER_NAME);
           setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
         }
       } catch (error) {
         if (!cancelled) {
-          setUserName((current) => current ?? DEFAULT_USER_NAME);
+          if (!headerRequested) setUserName(DEFAULT_USER_NAME);
           setLoadError(
             error instanceof Error ? error.message : "오늘 일정을 불러오지 못했어요."
           );
@@ -140,8 +144,7 @@ export default function HomePage() {
     };
   }, []);
 
-  // 이름·오늘 일정·스트릭이 다 준비되기 전에는 화면 일부만 먼저 그려서 내용이
-  // 하나씩 바뀌는 걸 보여주지 않고, 전부 준비된 뒤 한 번에 화면을 그린다.
+  // 이름을 불러오는 동안에는 로딩 화면을 표시한다.
   if (userName === null) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -212,6 +215,16 @@ export default function HomePage() {
               setTodayFatigueScore(score);
             }}
           />
+
+          <div className="flex justify-end">
+            <Link
+              href="/exams"
+              className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+            >
+              <ClipboardIcon className="h-4 w-4" />
+              시험 계획
+            </Link>
+          </div>
 
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">

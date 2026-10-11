@@ -16,6 +16,7 @@ import {
   loadScheduleBlockById,
   loadScheduleBlocks,
   moveScheduleBlock,
+  setScheduleBlockLocked,
   updateScheduleBlockTitle,
   updateScheduleBlockCourse,
   deleteScheduleBlockById,
@@ -78,6 +79,7 @@ export default function ScheduleBlockDetailPage({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [savingLock, setSavingLock] = useState(false);
 
   // 이 일정에 연결된 과제(quickadd "과목 관련"으로 만든 경우 assignment_id가 붙어 있다) — 있으면
   // 시간뿐 아니라 과제 이름·마감일·마감 시각도 이 화면에서 바로 고칠 수 있게 한다.
@@ -746,6 +748,19 @@ export default function ScheduleBlockDetailPage({
                 {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
               </p>
             </div>
+
+            {block.examKind && block.isAiPlaced && <label className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+              <input type="checkbox" checked={block.isLocked ?? false} disabled={savingLock} onChange={async (event) => {
+                const locked = event.target.checked;
+                setSavingLock(true); setActionError(null);
+                try {
+                  await setScheduleBlockLocked(createClient(), block.id, locked);
+                  setBlock((current) => current ? { ...current, isLocked: locked } : current);
+                } catch (error) { setActionError(error instanceof Error ? error.message : "잠금 상태를 저장하지 못했어요."); }
+                finally { setSavingLock(false); }
+              }} />
+              이 일정 고정 · AI 재계산에서 제외
+            </label>}
 
             {block.tone === "study" && block.reasons && block.reasons.length > 0 && (
               <div>

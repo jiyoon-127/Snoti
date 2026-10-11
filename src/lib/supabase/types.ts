@@ -57,6 +57,7 @@ export type Database = {
           midterm_estimated_hours: number | null;
           final_scope: string | null;
           final_estimated_hours: number | null;
+          exam_plan_settings: Json;
           created_at: string;
           updated_at: string;
         };
@@ -79,6 +80,7 @@ export type Database = {
           midterm_estimated_hours?: number | null;
           final_scope?: string | null;
           final_estimated_hours?: number | null;
+          exam_plan_settings?: Json;
           created_at?: string;
           updated_at?: string;
         };
@@ -101,6 +103,7 @@ export type Database = {
           midterm_estimated_hours?: number | null;
           final_scope?: string | null;
           final_estimated_hours?: number | null;
+          exam_plan_settings?: Json;
           created_at?: string;
           updated_at?: string;
         };
@@ -175,6 +178,8 @@ export type Database = {
           starts_at: string;
           ends_at: string;
           is_ai_placed: boolean;
+          exam_kind: "midterm" | "final" | null;
+          is_locked: boolean;
           status: "scheduled" | "completed" | "incomplete";
           estimated_minutes: number | null;
           actual_minutes: number | null;
@@ -200,6 +205,8 @@ export type Database = {
           starts_at: string;
           ends_at: string;
           is_ai_placed?: boolean;
+          exam_kind?: "midterm" | "final" | null;
+          is_locked?: boolean;
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
@@ -225,6 +232,8 @@ export type Database = {
           starts_at?: string;
           ends_at?: string;
           is_ai_placed?: boolean;
+          exam_kind?: "midterm" | "final" | null;
+          is_locked?: boolean;
           status?: "scheduled" | "completed" | "incomplete";
           estimated_minutes?: number | null;
           actual_minutes?: number | null;
@@ -776,6 +785,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      replace_exam_plan: {
+        Args: { expected_blocks: Json; expected_courses: Json; replace_ids: string[]; new_blocks: Json; course_settings: Json };
+        Returns: undefined;
+      };
       get_friend_streak_activity: {
         Args: { friend_ids: string[]; since_date: string };
         Returns: { user_id: string; activity_date: string }[];

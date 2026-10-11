@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeftIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
+import { ExamStudyPlanner } from "@/components/features/schedule/ExamStudyPlanner";
 import { createClient } from "@/lib/supabase/client";
 import { loadExamHubEntries, type ExamHubEntry } from "@/lib/supabase/examHub";
 
@@ -25,6 +26,7 @@ export default function ExamsPage() {
   const router = useRouter();
   const [entries, setEntries] = useState<ExamHubEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [showPlanner, setShowPlanner] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,16 +70,20 @@ export default function ExamsPage() {
       <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
-          onClick={() => router.push(HOME_ROUTE)}
+          onClick={() => showPlanner ? setShowPlanner(false) : router.push(HOME_ROUTE)}
           aria-label="뒤로"
           className="text-slate-400 dark:text-slate-500"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">시험</h1>
+        <h1 className="flex-1 text-xl font-bold text-slate-900 dark:text-slate-50">시험</h1>
+        <button type="button" onClick={() => setShowPlanner((current) => !current)} aria-expanded={showPlanner} className="text-sm font-semibold text-sky-500 dark:text-sky-400">
+          {showPlanner ? "시험 목록" : "전체 계획"}
+        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
+        {showPlanner && <ExamStudyPlanner />}
         {loadError && (
           <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}

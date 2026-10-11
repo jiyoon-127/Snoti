@@ -27,3 +27,10 @@ export const QuickTaskSchema = z.object({
 });
 
 export type QuickTask = z.infer<typeof QuickTaskSchema>;
+
+export const StudyFeedbackSchema = z.object({
+  courseId: z.string().uuid().nullable(),
+  action: z.enum(["increase", "decrease", "maintain"]),
+  intensity: z.number().min(0.25).max(2),
+  date: z.iso.date().nullable(),
+});

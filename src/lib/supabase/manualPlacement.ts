@@ -109,7 +109,7 @@ export async function splitScheduleBlock(
 
   const { data: original, error: originalError } = await supabase
     .from("schedule_blocks")
-    .select("title, course_id, assignment_id")
+    .select("*")
     .eq("id", input.originalBlockId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -127,6 +127,7 @@ export async function splitScheduleBlock(
     input.sessions.map((session, index) => ({
       user_id: user.id,
       course_id: original.course_id,
+      ...(original.exam_kind ? { exam_kind: original.exam_kind } : {}),
       // 나뉜 세션들도 같은 과제의 공부 시간이므로, 연결된 과제가 있었으면 전부 그대로 물려받는다
       // (안 그러면 캘린더에서 나눈 세션을 탭했을 때 "연결된 과제" 편집 칸이 사라져 버린다).
       assignment_id: original.assignment_id,

@@ -10,6 +10,8 @@
 // 6) 선호 시간대(preferredWindows)가 있으면 그 시간대를 먼저 훑고, 못 채우면 전체 범위로 확장
 // 7) 최근 평균 피로도(recentAvgFatigue)가 높으면 "오늘"의 배치량 상한만 낮춤 (다른 날은 그대로)
 
+import { IMPORTANCE_WEIGHTS, MIN_INITIAL_ALLOCATION_RATIO, STUDY_UTILIZATION_RATIO, type ExamSettings, type StudyFeedback } from "./examConfig";
+
 export type PlacementTask = {
   id: string; // assignments 테이블의 실제 id — schedule_blocks.assignment_id로 그대로 저장된다
   courseId: string;
@@ -17,6 +19,9 @@ export type PlacementTask = {
   dueDate: string; // ISO 날짜 (YYYY-MM-DD)
   gradeWeight: number; // 0~100, 이 과제가 속한 과목의 평가 비율
   estimatedMinutes: number; // 필요한 총 학습 시간
+  deadlineAt?: string; // 시험 시각. 모르면 시험 당일 00:00으로 제한한다.
+  sessionMinutes?: number;
+  excludedDates?: string[];
 };
 
 // 선호 학습 시간대 하나. weekday가 null이면 "매일" 적용된다 (0=일 ... 6=토).
@@ -28,12 +33,15 @@ export type PreferredWindow = {
 
 export type PlacementInput = {
   semester: { startDate: string; endDate: string };
-  fixedBlocks: { startsAt: string; endsAt: string }[]; // 이미 확정된 수업/개인 일정 — 겹치면 안 됨
+  fixedBlocks: { startsAt: string; endsAt: string; tone?: string }[]; // 이미 확정된 수업/개인 일정
   tasks: PlacementTask[];
   dailyMaxMinutes: number; // 하루 최대 학습 배치량
   today?: string; // 테스트에서 날짜를 고정하고 싶을 때만 지정. 생략하면 한국 시간 기준 오늘.
   preferredWindows?: PreferredWindow[]; // 등록해둔 선호 학습 시간대 — 있으면 이 시간대를 먼저 탐색
   recentAvgFatigue?: number; // 최근 3일 평균 피로도(1~5). 4 이상이면 "오늘"의 배치량 상한을 20% 낮춘다
+  now?: string;
+  dailyLimits?: Record<string, number>; // 이미 있는 학습 시간을 제외한 추가 배치 한도
+  interleaveTasks?: boolean;
 };
 
 export type PlacementReason = {
@@ -258,7 +266,9 @@ function findAvailableSlot(
   busy: BusyInterval[],
   rangesForDay: (day: string) => [number, number][],
   onCandidate: () => void,
-  onConflict: () => void
+  onConflict: () => void,
+  earliest: number,
+  deadline: number
 ): FoundSlot | null {
   for (let day = searchStart; day <= searchEnd; day = addDaysIso(day, 1)) {
     const usedToday = dailyUsedMinutes.get(day) ?? 0;
@@ -275,10 +285,11 @@ function findAvailableSlot(
         const endsAt = toKstIso(day, slotEndMin);
         const slotStart = new Date(startsAt).getTime();
         const slotEnd = new Date(endsAt).getTime();
+        if (slotStart < earliest || slotEnd > deadline) continue;
 
         onCandidate();
         const hasConflict = busy.some(
-          (interval) => interval.day === day && overlaps(slotStart, slotEnd, interval.start, interval.end)
+          (interval) => overlaps(slotStart, slotEnd, interval.start, interval.end)
         );
         if (hasConflict) {
           onConflict();
@@ -294,6 +305,7 @@ function findAvailableSlot(
 
 export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   const today = input.today ?? todayIsoInKst();
+  const earliest = Date.parse(input.now ?? (input.today ? `${today}T00:00:00+09:00` : new Date().toISOString()));
   const busy: BusyInterval[] = input.fixedBlocks.map((block) =>
     toBusyInterval(block.startsAt, block.endsAt)
   );
@@ -306,21 +318,29 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   // 최근 평균 피로도가 높으면 "오늘"의 배치량 상한만 낮춘다 (다른 날은 그대로 dailyMaxMinutes).
   const isFatiguedToday = (input.recentAvgFatigue ?? 0) >= FATIGUE_THRESHOLD;
   const fatiguedDailyMax = Math.round(input.dailyMaxMinutes * FATIGUE_DAILY_MAX_MULTIPLIER);
-  const dailyMaxMinutesForDay = (day: string) =>
-    isFatiguedToday && day === today ? fatiguedDailyMax : input.dailyMaxMinutes;
+  const dailyMaxMinutesForDay = (day: string) => input.dailyLimits?.[day] ??
+    (isFatiguedToday && day === today ? fatiguedDailyMax : input.dailyMaxMinutes);
 
   const fullDayRange: [number, number][] = [[STUDY_WINDOW_START_MINUTES, STUDY_WINDOW_END_MINUTES]];
   const hasPreferredWindows = (input.preferredWindows?.length ?? 0) > 0;
 
   // 1) 마감일 오름차순 -> 같은 마감일이면 평가 비율(중요도) 내림차순
-  const sortedTasks = [...input.tasks].sort((a, b) => {
+  const sortedTasks = [...input.tasks].filter((task) => Number.isFinite(task.estimatedMinutes) && task.estimatedMinutes > 0).sort((a, b) => {
     if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
     return b.gradeWeight - a.gradeWeight;
   });
 
-  for (const task of sortedTasks) {
+  const taskSessions = sortedTasks.map((task) => {
+    const count = task.sessionMinutes ? Math.ceil(task.estimatedMinutes / task.sessionMinutes) : 0;
+    return { task, sessions: count ? Array.from({ length: count }, (_, i) =>
+      Math.min(task.sessionMinutes!, task.estimatedMinutes - i * task.sessionMinutes!)) : splitIntoSessions(task.estimatedMinutes) };
+  });
+  const queue = input.interleaveTasks
+    ? Array.from({ length: Math.max(0, ...taskSessions.map((item) => item.sessions.length)) }, (_, index) =>
+      taskSessions.flatMap(({ task, sessions }) => sessions[index] ? [{ task, sessions: [sessions[index]] }] : [])).flat()
+    : taskSessions;
+  for (const { task, sessions } of queue) {
     // 2) 긴 학습량은 여러 세션으로 분할
-    const sessions = splitIntoSessions(task.estimatedMinutes);
 
     // 3) 탐색 범위: 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감일 전날(또는 학기 종료일 중 이른 쪽)까지.
     // 단, 마감일이 오늘이거나 내일이라 "전날까지"로는 범위가 아예 안 남는 경우(searchEnd < searchStart)엔
@@ -328,8 +348,9 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     const searchStart = today > input.semester.startDate ? today : input.semester.startDate;
     const dueDateEve = addDaysIso(task.dueDate, -1);
     const preferredSearchEnd = dueDateEve < input.semester.endDate ? dueDateEve : input.semester.endDate;
-    const searchEnd =
-      preferredSearchEnd >= searchStart
+    const searchEnd = task.deadlineAt
+      ? (task.dueDate < input.semester.endDate ? task.dueDate : input.semester.endDate)
+      : preferredSearchEnd >= searchStart
         ? preferredSearchEnd
         : task.dueDate < input.semester.endDate
           ? task.dueDate
@@ -352,9 +373,11 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
           dailyUsedMinutes,
           dailyMaxMinutesForDay,
           busy,
-          (day) => preferredRangesForDay(day, input.preferredWindows!),
+          (day) => task.excludedDates?.includes(day) ? [] : preferredRangesForDay(day, input.preferredWindows!),
           onCandidate,
-          onConflict
+          onConflict,
+          earliest,
+          task.deadlineAt ? Date.parse(task.deadlineAt) : Infinity
         );
         placedViaPreferred = found !== null;
       }
@@ -368,9 +391,11 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
           dailyUsedMinutes,
           dailyMaxMinutesForDay,
           busy,
-          () => fullDayRange,
+          (day) => task.excludedDates?.includes(day) ? [] : fullDayRange,
           onCandidate,
-          onConflict
+          onConflict,
+          earliest,
+          task.deadlineAt ? Date.parse(task.deadlineAt) : Infinity
         );
       }
 
@@ -420,5 +445,157 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
       candidateSlots,
       conflictsAvoided,
     },
+  };
+}
+
+export type ExamStudyTask = PlacementTask & { settings: ExamSettings };
+export type ExistingExamBlock = {
+  id: string;
+  taskId: string | null;
+  startsAt: string;
+  endsAt: string;
+  tone: string;
+  status: string;
+  isAiPlaced: boolean;
+  isLocked: boolean;
+  actualMinutes?: number | null;
+};
+
+export function isMutableExamBlock(block: ExistingExamBlock, now: string): boolean {
+  return block.taskId !== null && block.tone === "study" && block.isAiPlaced &&
+    !block.isLocked && block.status === "scheduled" && Date.parse(block.startsAt) > Date.parse(now);
+}
+
+export function calculateExamPriority(task: ExamStudyTask, today: string): number {
+  const days = daysBetweenIso(today, task.dueDate);
+  const urgency = days <= 1 ? 1.45 : days === 2 ? 1.25 : days === 3 ? 1.1 : 1;
+  return IMPORTANCE_WEIGHTS[task.settings.importance - 1] * task.settings.adjustment * urgency;
+}
+
+// 절대 시각으로 구간을 합쳐 차감한다. 자정을 넘는 일정/중복 일정도 한 번만 제외한다.
+export function calculateAvailableStudyTime(input: PlacementInput): Record<string, number> {
+  const today = input.today ?? todayIsoInKst();
+  const now = Date.parse(input.now ?? (input.today ? `${today}T00:00:00+09:00` : new Date().toISOString()));
+  const result: Record<string, number> = {};
+  for (let day = today > input.semester.startDate ? today : input.semester.startDate;
+    day <= input.semester.endDate; day = addDaysIso(day, 1)) {
+    const start = Math.max(now, Date.parse(toKstIso(day, STUDY_WINDOW_START_MINUTES)));
+    const end = Date.parse(toKstIso(day, STUDY_WINDOW_END_MINUTES));
+    const busy = input.fixedBlocks.map((b) => [Math.max(start, Date.parse(b.startsAt) - BUFFER_MS), Math.min(end, Date.parse(b.endsAt) + BUFFER_MS)])
+      .filter(([s, e]) => s < e).sort((a, b) => a[0] - b[0]);
+    let cursor = start;
+    let free = 0;
+    for (const [s, e] of busy) { free += Math.max(0, s - cursor); cursor = Math.max(cursor, e); }
+    free += Math.max(0, end - cursor);
+    const dayStart = Date.parse(`${day}T00:00:00+09:00`);
+    const dayEnd = dayStart + 86400000;
+    const existingStudy = input.fixedBlocks.filter((b) => b.tone === "study").reduce((sum, b) =>
+      sum + Math.max(0, Math.min(dayEnd, Date.parse(b.endsAt)) - Math.max(dayStart, Date.parse(b.startsAt))) / 60000, 0);
+    const fatigue = day === today && (input.recentAvgFatigue ?? 0) >= FATIGUE_THRESHOLD ? FATIGUE_DAILY_MAX_MULTIPLIER : 1;
+    result[day] = Math.max(0, Math.floor(Math.min(free / 60000 * STUDY_UTILIZATION_RATIO,
+      input.dailyMaxMinutes * fatigue - existingStudy)));
+  }
+  return result;
+}
+
+// 상한(남은 학습량)에 도달한 과목의 몫을 나머지 과목으로 돌리는 가중 배분.
+export function calculateSubjectStudyAllocation(budget: number, weights: number[], caps: number[], floors = weights.map(() => 0)): number[] {
+  const result = floors.map((floor, i) => Math.min(floor, caps[i]));
+  const floorSum = result.reduce((a, b) => a + b, 0);
+  if (floorSum > budget) return result.map((v) => v * budget / floorSum);
+  let left = budget - floorSum;
+  for (let iteration = 0; iteration <= weights.length && left > 0.001; iteration++) {
+    const active = weights.map((_, i) => i).filter((i) => result[i] + 0.001 < caps[i]);
+    const totalWeight = active.reduce((sum, i) => sum + weights[i], 0);
+    if (!totalWeight) break;
+    let used = 0;
+    for (const i of active) { const amount = Math.min(caps[i] - result[i], left * weights[i] / totalWeight); result[i] += amount; used += amount; }
+    left -= used;
+  }
+  return result;
+}
+
+export function planExamStudyBlocks(input: Omit<PlacementInput, "tasks" | "fixedBlocks"> & {
+  tasks: ExamStudyTask[];
+  existingBlocks: ExistingExamBlock[];
+  feedback?: StudyFeedback;
+  previousAdjustments?: Record<string, number>;
+}) {
+  const now = input.now ?? new Date().toISOString();
+  const today = kstDateOf(now);
+  const ids = new Set(input.tasks.map((t) => t.id));
+  const replace = input.existingBlocks.filter((b) => ids.has(b.taskId ?? "") && isMutableExamBlock(b, now) &&
+    (input.feedback?.date ? kstDateOf(b.startsAt) === input.feedback.date
+      : !input.tasks.some((t) => t.id === b.taskId && t.settings.dateAdjustments[kstDateOf(b.startsAt)] !== undefined)));
+  const replaceIds = new Set(replace.map((b) => b.id));
+  const fixed = input.existingBlocks.filter((b) => !replaceIds.has(b.id));
+  const minutes = (b: { startsAt: string; endsAt: string }) => (Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 60000;
+  const latest = input.tasks.map((t) => t.dueDate).sort().at(-1) ?? today;
+  const semester = { startDate: input.semester.startDate, endDate: latest < input.semester.endDate ? latest : input.semester.endDate };
+  const limits = calculateAvailableStudyTime({ ...input, now, today, semester, tasks: input.tasks, fixedBlocks: fixed });
+  for (const day of Object.keys(limits)) {
+    if (input.feedback?.date) {
+      if (day !== input.feedback.date) limits[day] = 0;
+    } else if (input.tasks.every((t) => t.settings.dateAdjustments[day] !== undefined)) {
+      limits[day] = 0;
+    }
+  }
+  const availableMinutes = Object.values(limits).reduce((a, b) => a + b, 0);
+  const weights = input.tasks.map((t) => calculateExamPriority(t, today));
+  const protectedMinutes = input.tasks.map((t) => fixed.filter((b) => b.taskId === t.id).reduce((sum, b) => sum + minutes(b), 0));
+  const caps = input.tasks.map((t) => {
+    const history = fixed.filter((b) => b.taskId === t.id);
+    const completed = history.reduce((sum, b) => sum + (b.status === "completed" ? b.actualMinutes ?? minutes(b)
+      : b.status === "incomplete" ? b.actualMinutes ?? 0 : 0), 0);
+    const committed = history.filter((b) => b.status === "scheduled" && Date.parse(b.endsAt) > Date.parse(now))
+      .reduce((sum, b) => sum + minutes(b), 0);
+    // 사용자가 입력한 진도와 완료 기록을 중복 차감하지 않는다. 지난 미완료 일정은 학습한 것으로 세지 않는다.
+    return Math.max(0, t.estimatedMinutes - Math.max(t.estimatedMinutes * t.settings.progress / 100, completed) - committed);
+  });
+  const oldMinutes = input.tasks.map((t) => replace.filter((b) => b.taskId === t.id).reduce((sum, b) => sum + minutes(b), 0));
+  const floors = input.tasks.map((t, i) => Math.max(0, (t.settings.initialMinutes ?? 0) * MIN_INITIAL_ALLOCATION_RATIO - protectedMinutes[i]));
+  let targets = calculateSubjectStudyAllocation(availableMinutes, weights, caps, floors);
+  if (input.feedback) {
+    const f = input.feedback;
+    const affected = input.tasks.map((t) => f.courseId === null || t.courseId === f.courseId);
+    targets = oldMinutes.map((n, i) => {
+      const task = input.tasks[i];
+      const adjustment = f.date ? task.settings.dateAdjustments[f.date] ?? 1 : task.settings.adjustment;
+      const previous = input.previousAdjustments?.[task.id];
+      const multiplier = previous ? adjustment / previous : f.action === "increase" ? 1 + 0.15 * f.intensity : f.action === "decrease" ? 1 - 0.1 * f.intensity : 1;
+      return Math.min(caps[i], affected[i] ? Math.max(Math.min(floors[i], caps[i]), n * multiplier) : n);
+    });
+    let excess = targets.reduce((a, b) => a + b, 0) - availableMinutes;
+    // 빈 용량을 먼저 쓰고, 모자라는 만큼만 낮은 가중치의 비대상 과목에서 가져온다.
+    const donors = weights.map((_, i) => i).filter((i) => !affected[i]).sort((a, b) => weights[a] - weights[b]);
+    for (const i of donors) { const take = Math.min(Math.max(0, targets[i] - floors[i]), Math.max(0, excess)); targets[i] -= take; excess -= take; }
+    if (excess > 0) targets = calculateSubjectStudyAllocation(availableMinutes, weights, targets, floors.map((v, i) => Math.min(v, targets[i])));
+    // 특정 날짜의 '덜 공부'는 빈 시간을 남긴다. 과목별 감소분은 다른 과목에 배분한다.
+    if (f.action === "decrease" && f.courseId !== null) {
+      const released = Math.max(0, oldMinutes.reduce((a, b) => a + b, 0) - targets.reduce((a, b) => a + b, 0));
+      const extra = calculateSubjectStudyAllocation(released, weights, caps.map((cap, i) => affected[i] ? 0 : Math.max(0, cap - targets[i])));
+      targets = targets.map((n, i) => n + extra[i]);
+    }
+  }
+  const tasks = input.tasks.map((t, i) => ({ ...t, estimatedMinutes: Math.floor(targets[i]), sessionMinutes: t.settings.sessionMinutes,
+    excludedDates: input.feedback?.date ? [] : Object.keys(t.settings.dateAdjustments),
+    deadlineAt: `${t.dueDate}T${t.settings.examTime ?? "00:00"}:00+09:00` }));
+  const result = placeStudyBlocks({ ...input, semester, now, today, tasks, fixedBlocks: fixed, dailyLimits: limits, interleaveTasks: true });
+  for (const block of result.placed) {
+    const index = input.tasks.findIndex((t) => t.id === block.taskId);
+    block.reasons = block.reasons.map((reason) => reason.tag === "중요도" ? {
+      tag: "중요도", description: `중요도 ${input.tasks[index].settings.importance}/5 · 피드백 ${input.tasks[index].settings.adjustment.toFixed(2)}배 · 임박도를 반영한 가중치 ${weights[index].toFixed(2)}`,
+    } : reason);
+  }
+  return {
+    ...result, availableMinutes, replaceIds: [...replaceIds],
+    allocations: input.tasks.map((t, i) => {
+      const plannedMinutes = result.placed.filter((b) => b.taskId === t.id).reduce((sum, b) => sum + minutes(b), 0);
+      return { taskId: t.id, courseId: t.courseId, title: t.title, beforeMinutes: oldMinutes[i], plannedMinutes,
+        targetMinutes: Math.floor(targets[i]), weight: weights[i], adjustment: t.settings.adjustment,
+        remainingStudyMinutes: Math.max(0, Math.floor(caps[i]) - plannedMinutes),
+        initialMinutes: t.settings.initialMinutes ?? plannedMinutes + protectedMinutes[i],
+        shortfallMinutes: Math.max(0, Math.floor(targets[i]) - plannedMinutes) };
+    }),
   };
 }

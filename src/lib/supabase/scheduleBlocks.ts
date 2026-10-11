@@ -220,6 +220,8 @@ export type UiScheduleBlock = {
   routineId?: string | null;
   assignmentId?: string | null;
   isAiPlaced: boolean;
+  isLocked?: boolean;
+  examKind?: "midterm" | "final" | null;
   status: ScheduleBlockRow["status"];
   reasons?: { tag: string; description: string }[];
   possibleDuplicateOfAssignmentId?: string | null;
@@ -241,6 +243,8 @@ type ScheduleBlockWithCourseRow = Pick<
   | "course_id"
   | "assignment_id"
   | "is_ai_placed"
+  | "is_locked"
+  | "exam_kind"
   | "status"
   | "placement_reasons"
   | "possible_duplicate_of_assignment_id"
@@ -261,6 +265,8 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
     routineId: row.routine_id,
     assignmentId: row.assignment_id,
     isAiPlaced: row.is_ai_placed,
+    isLocked: row.is_locked ?? false,
+    examKind: row.exam_kind ?? null,
     status: row.status,
     reasons:
       (row.placement_reasons as { tag: string; description: string }[] | null) ?? undefined,
@@ -272,7 +278,8 @@ function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
 }
 
 const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
-  "id, starts_at, ends_at, tone, title, course_id, routine_id, assignment_id, is_ai_placed, status, placement_reasons, possible_duplicate_of_assignment_id, external_category, calendar_import_id, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
+  // 새 시험 필드가 아직 없는 DB에서도 기존 홈/캘린더를 조회할 수 있다.
+  "*, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
 
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
@@ -461,6 +468,12 @@ export async function moveScheduleBlock(
   if (error) {
     throw new Error(error.message);
   }
+}
+
+// AI 재계산에서 제외할 일정을 사용자가 직접 고정한다.
+export async function setScheduleBlockLocked(supabase: TypedClient, blockId: string, locked: boolean): Promise<void> {
+  const { error } = await supabase.from("schedule_blocks").update({ is_locked: locked }).eq("id", blockId);
+  if (error) throw new Error(error.message);
 }
 
 // 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
