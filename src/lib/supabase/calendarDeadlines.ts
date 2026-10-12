@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { CalendarDay } from "@/components/features/semester/MonthCalendar";
 import { todayDateOnly } from "@/lib/scheduling/format";
-import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -74,10 +73,7 @@ export async function loadMonthDeadlines(
     if (course.final_date) examDates.add(course.final_date);
     for (const assignment of course.assignments ?? []) {
       if (!assignment.due_date) continue;
-      // 시험 대신 과제로 대체한 경우(ExamDateField) — 실제론 시험 자리라 과제가 아니라 시험으로 센다.
-      const isExamSubstitute =
-        assignment.title === MIDTERM_SUBSTITUTE_TITLE || assignment.title === FINAL_SUBSTITUTE_TITLE;
-      (isExamSubstitute ? examDates : assignmentDates).add(assignment.due_date);
+      assignmentDates.add(assignment.due_date);
     }
   }
 
@@ -119,11 +115,7 @@ export async function loadAssignmentsDueOn(
     throw new Error(error.message);
   }
 
-  // 시험 대신 과제로 대체한 건 여기(과제 마감) 말고 빨간 "시험" 카드 쪽에서 보여준다 —
-  // loadExamsDueOn 참고.
-  const rows = (data ?? []).filter(
-    (row) => row.title !== MIDTERM_SUBSTITUTE_TITLE && row.title !== FINAL_SUBSTITUTE_TITLE
-  );
+  const rows = data ?? [];
   const duplicateTargetIds = [...new Set(rows.map((r) => r.possible_duplicate_of_assignment_id).filter((id): id is string => Boolean(id)))];
   const titleById = new Map<string, string>();
   if (duplicateTargetIds.length > 0) {
@@ -184,34 +176,22 @@ export type DueExam = {
   kind: "midterm" | "final";
   examLabel: "중간고사" | "기말고사";
   gradeWeightPercent: number;
-  // 과제로 대체된 시험이면 그 과제 id — 눌렀을 때 시험 플랜 화면 대신 과제 수정 화면으로 보낸다.
-  assignmentId: string | null;
 };
 
-// 일별 캘린더 맨 위에 "오늘 시험" 카드로 따로 보여줄 시험들 — 진짜 시험 날짜(courses.midterm_date/
-// final_date)와, 시험 대신 과제로 대체한 경우(그 대체 과제의 마감일) 둘 다 포함한다.
+// 일별 캘린더 맨 위에 "오늘 시험" 카드로 따로 보여줄 시험들 — 실제 시험 날짜(courses.midterm_date/
+// final_date)만 포함한다. 시험 대신 과제로 대체한 경우는 그냥 "오늘 마감" 과제 카드 쪽에서 보여준다.
 export async function loadExamsDueOn(supabase: TypedClient, dateIso: string): Promise<DueExam[]> {
-  const [examCoursesResult, substitutesResult] = await Promise.all([
-    supabase
-      .from("courses")
-      .select("id, name, midterm_date, final_date, grade_weight_midterm, grade_weight_final")
-      .or(`midterm_date.eq.${dateIso},final_date.eq.${dateIso}`),
-    supabase
-      .from("assignments")
-      .select("id, title, course_id, courses(name, grade_weight_midterm, grade_weight_final)")
-      .eq("due_date", dateIso)
-      .in("title", [MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE]),
-  ]);
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id, name, midterm_date, final_date, grade_weight_midterm, grade_weight_final")
+    .or(`midterm_date.eq.${dateIso},final_date.eq.${dateIso}`);
 
-  if (examCoursesResult.error) {
-    throw new Error(examCoursesResult.error.message);
-  }
-  if (substitutesResult.error) {
-    throw new Error(substitutesResult.error.message);
+  if (error) {
+    throw new Error(error.message);
   }
 
   const exams: DueExam[] = [];
-  for (const course of examCoursesResult.data ?? []) {
+  for (const course of data ?? []) {
     if (course.midterm_date === dateIso) {
       exams.push({
         courseId: course.id,
@@ -219,7 +199,6 @@ export async function loadExamsDueOn(supabase: TypedClient, dateIso: string): Pr
         kind: "midterm",
         examLabel: "중간고사",
         gradeWeightPercent: course.grade_weight_midterm,
-        assignmentId: null,
       });
     }
     if (course.final_date === dateIso) {
@@ -229,22 +208,8 @@ export async function loadExamsDueOn(supabase: TypedClient, dateIso: string): Pr
         kind: "final",
         examLabel: "기말고사",
         gradeWeightPercent: course.grade_weight_final,
-        assignmentId: null,
       });
     }
-  }
-
-  for (const row of substitutesResult.data ?? []) {
-    const isMidterm = row.title === MIDTERM_SUBSTITUTE_TITLE;
-    const course = row.courses as { name: string; grade_weight_midterm: number; grade_weight_final: number } | null;
-    exams.push({
-      courseId: row.course_id,
-      courseName: course?.name ?? "",
-      kind: isMidterm ? "midterm" : "final",
-      examLabel: isMidterm ? "중간고사" : "기말고사",
-      gradeWeightPercent: (isMidterm ? course?.grade_weight_midterm : course?.grade_weight_final) ?? 0,
-      assignmentId: row.id,
-    });
   }
 
   return exams;

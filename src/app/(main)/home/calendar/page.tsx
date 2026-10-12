@@ -390,13 +390,7 @@ export default function CalendarPage({
                       <button
                         key={`${exam.courseId}-${exam.kind}`}
                         type="button"
-                        onClick={() =>
-                          router.push(
-                            exam.assignmentId
-                              ? `/assignments/${exam.assignmentId}`
-                              : `/exams/${exam.courseId}/${exam.kind}`
-                          )
-                        }
+                        onClick={() => router.push(`/exams/${exam.courseId}/${exam.kind}`)}
                         className="rounded-xl bg-rose-50 dark:bg-rose-500/10 p-4 text-left"
                       >
                         <p className="text-xs font-bold text-rose-500 dark:text-rose-400">시험</p>
