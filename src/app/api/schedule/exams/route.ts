@@ -38,7 +38,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "일정이나 입력이 변경됐어요. 계획을 다시 계산해주세요." }, { status: 409 });
     }
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-    const feedback = body.text ? await extractStudyFeedback(body.text, data.courses, today) : body.feedback;
+    // 과목 이름/ID만 있으면 되는데 data.courses에는 user_id 등 민감한 컬럼까지 다 들어있어서,
+    // 외부 AI(Gemini)로 보내기 전에 필요한 필드만 추려낸다.
+    const courseNamesOnly = data.courses.map((course) => ({ id: course.id, name: course.name }));
+    const feedback = body.text ? await extractStudyFeedback(body.text, courseNamesOnly, today) : body.feedback;
     const previewTime = body.confirm ? body.previewTime! : new Date().toISOString();
     if (Date.parse(previewTime) > Date.now() || Date.now() - Date.parse(previewTime) > 15 * 60000) throw new Error("미리보기가 만료됐어요. 다시 계산해주세요.");
     const plan = computeExamPlan(data, body.inputs, feedback, previewTime);

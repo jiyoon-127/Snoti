@@ -104,10 +104,6 @@ function kstDateOf(iso: string): string {
   return `${lookup.year}-${lookup.month}-${lookup.day}`;
 }
 
-function todayIsoInKst(): string {
-  return kstDateOf(new Date().toISOString());
-}
-
 function addDaysIso(dateIso: string, days: number): string {
   const date = new Date(`${dateIso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -304,14 +300,20 @@ function findAvailableSlot(
 }
 
 export function placeStudyBlocks(input: PlacementInput): PlacementResult {
-  const today = input.today ?? todayIsoInKst();
-  const earliest = Date.parse(input.now ?? (input.today ? `${today}T00:00:00+09:00` : new Date().toISOString()));
+  // today를 now와 따로 계산하면(예: now만 넘기고 today는 안 넘긴 호출) 실제 오늘 날짜와 다른
+  // now 기준 날짜가 섞여서 날짜 경계가 어긋날 수 있다 — now가 있으면 항상 그걸로 today를 구한다.
+  const now = input.now ?? (input.today ? `${input.today}T00:00:00+09:00` : new Date().toISOString());
+  const today = input.today ?? kstDateOf(now);
+  const earliest = Date.parse(now);
   const busy: BusyInterval[] = input.fixedBlocks.map((block) =>
     toBusyInterval(block.startsAt, block.endsAt)
   );
   const dailyUsedMinutes = new Map<string, number>();
   const placed: PlacedBlock[] = [];
-  const unplaced: UnplacedTask[] = [];
+  // interleaveTasks가 true면 같은 작업(task)이 세션별로 큐에 여러 번 나뉘어 들어가서, 작업당
+  // 한 번씩만 기록해야 할 "못 배치한 시간"이 taskId별로 쪼개져 중복 기록될 수 있다 — taskId로
+  // 합산해뒀다가 마지막에 한 번씩만 내보낸다.
+  const unplacedByTaskId = new Map<string, UnplacedTask>();
   let candidateSlots = 0;
   let conflictsAvoided = 0;
 
@@ -428,18 +430,19 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
     }
 
     if (unplacedMinutesForTask > 0) {
-      unplaced.push({
+      const existing = unplacedByTaskId.get(task.id);
+      unplacedByTaskId.set(task.id, {
         taskId: task.id,
         courseId: task.courseId,
         title: task.title,
-        remainingMinutes: unplacedMinutesForTask,
+        remainingMinutes: (existing?.remainingMinutes ?? 0) + unplacedMinutesForTask,
       });
     }
   }
 
   return {
     placed,
-    unplaced,
+    unplaced: Array.from(unplacedByTaskId.values()),
     stats: {
       consideredTasks: sortedTasks.length,
       candidateSlots,
@@ -474,8 +477,10 @@ export function calculateExamPriority(task: ExamStudyTask, today: string): numbe
 
 // 절대 시각으로 구간을 합쳐 차감한다. 자정을 넘는 일정/중복 일정도 한 번만 제외한다.
 export function calculateAvailableStudyTime(input: PlacementInput): Record<string, number> {
-  const today = input.today ?? todayIsoInKst();
-  const now = Date.parse(input.now ?? (input.today ? `${today}T00:00:00+09:00` : new Date().toISOString()));
+  // placeStudyBlocks와 같은 이유로, now가 있으면 항상 그걸로 today를 구한다(따로 계산하지 않는다).
+  const nowIso = input.now ?? (input.today ? `${input.today}T00:00:00+09:00` : new Date().toISOString());
+  const today = input.today ?? kstDateOf(nowIso);
+  const now = Date.parse(nowIso);
   const result: Record<string, number> = {};
   for (let day = today > input.semester.startDate ? today : input.semester.startDate;
     day <= input.semester.endDate; day = addDaysIso(day, 1)) {
