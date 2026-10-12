@@ -13,6 +13,7 @@ import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
+import { loadSemester } from "@/lib/supabase/semesters";
 import {
   PreferredWindowsField,
 } from "@/components/features/settings/PreferredWindowsField";
@@ -53,15 +54,31 @@ export default function SemesterSetupPage() {
   // 수업 시간 추가 시 끝 시각을 자동으로 채워줄 기본 길이 — 사용자가 전에 설정해둔 값(없으면 75분).
   const [classDurationMinutes, setClassDurationMinutes] = useState(75);
 
+  // 학기 기간/선호 학습 시간대/하루 최대 학습 시간은 전에 한 번 입력해둔 값이 있으면 그대로
+  // 불러와서 채워준다 — 매 학기 새로 입력하지 않아도 되게.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const supabase = createClient();
-        const profile = await loadProfile(supabase);
-        if (!cancelled && profile) setClassDurationMinutes(profile.preferredClassDurationMinutes);
+        const [profile, semester] = await Promise.all([
+          loadProfile(supabase),
+          loadSemester(supabase),
+        ]);
+        if (cancelled) return;
+        if (profile) {
+          setClassDurationMinutes(profile.preferredClassDurationMinutes);
+          setPreferredWindows(profile.preferredWindows);
+          if (profile.preferredDailyMaxMinutes !== null) {
+            setDailyMaxMinutesInput(String(profile.preferredDailyMaxMinutes));
+          }
+        }
+        if (semester) {
+          setSemesterStart(semester.startDate);
+          setSemesterEnd(semester.endDate);
+        }
       } catch {
-        // 못 불러와도 기본값(75분)으로 그냥 진행한다.
+        // 못 불러와도 빈 값/기본값으로 그냥 진행한다.
       }
     })();
     return () => {

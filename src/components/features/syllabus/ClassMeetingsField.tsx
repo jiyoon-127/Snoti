@@ -73,6 +73,26 @@ export function ClassMeetingsField({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClassMeeting[]>(meetings);
 
+  // 새 수업 시간을 추가할 때 요일을 여러 개 동시에 고를 수 있게 하는 입력칸 — 같은 시간대를
+  // 여러 요일에 한 번에 넣을 수 있어서(예: 월/수/금 13:00-14:15), 요일마다 따로 "+ 추가"를
+  // 누를 필요가 없다. 시간은 전에 입력해둔 마지막 시간을 기본값으로 이어서 쓴다.
+  const [pendingWeekdays, setPendingWeekdays] = useState<Set<number>>(() => new Set());
+  const [pendingMeeting, setPendingMeeting] = useState<ClassMeeting>(() =>
+    nextMeetingTemplate(meetings, defaultDurationMinutes)
+  );
+
+  function togglePendingWeekday(weekday: number) {
+    setPendingWeekdays((current) => {
+      const next = new Set(current);
+      if (next.has(weekday)) {
+        next.delete(weekday);
+      } else {
+        next.add(weekday);
+      }
+      return next;
+    });
+  }
+
   function commit() {
     onChange(draft);
     setEditing(false);
@@ -101,12 +121,19 @@ export function ClassMeetingsField({
     setDraft((current) => current.filter((_, i) => i !== index));
   }
 
-  function addMeeting() {
+  // 선택해둔 요일들 각각에, 지금 입력한 시간으로 수업 시간을 한 번에 추가한다.
+  function addPendingMeetings() {
+    if (pendingWeekdays.size === 0) return;
+    const newMeetings = Array.from(pendingWeekdays)
+      .sort((a, b) => a - b)
+      .map((weekday) => ({ ...pendingMeeting, weekday }));
+
     if (alwaysEditing) {
-      onChange([...meetings, nextMeetingTemplate(meetings, defaultDurationMinutes)]);
-      return;
+      onChange([...meetings, ...newMeetings]);
+    } else {
+      setDraft((current) => [...current, ...newMeetings]);
     }
-    setDraft((current) => [...current, nextMeetingTemplate(current, defaultDurationMinutes)]);
+    setPendingWeekdays(new Set());
   }
 
   const isEditingView = alwaysEditing || editing;
@@ -204,13 +231,52 @@ export function ClassMeetingsField({
       </div>
 
       {isEditingView && (
-        <button
-          type="button"
-          onClick={addMeeting}
-          className="mt-2 w-full rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-2 text-sm text-slate-400 dark:text-slate-500"
-        >
-          + {label} 추가
-        </button>
+        <div className="mt-2 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-3">
+          <p className="text-xs text-slate-400 dark:text-slate-500">
+            요일을 여러 개 고르면 같은 시간으로 한 번에 추가돼요
+          </p>
+          <div className="mt-2 flex gap-1">
+            {WEEKDAY_LABELS.map((weekdayLabel, weekday) => (
+              <button
+                key={weekdayLabel}
+                type="button"
+                onClick={() => togglePendingWeekday(weekday)}
+                className={
+                  pendingWeekdays.has(weekday)
+                    ? "flex-1 rounded-lg bg-sky-500 py-1.5 text-xs font-bold text-white"
+                    : "flex-1 rounded-lg bg-slate-100 dark:bg-slate-800 py-1.5 text-xs text-slate-500 dark:text-slate-400"
+                }
+              >
+                {weekdayLabel}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <TimeSelect
+              value={pendingMeeting.startTime}
+              onChange={(next) =>
+                setPendingMeeting((current) => ({
+                  ...current,
+                  startTime: next,
+                  endTime: addMinutesToTime(next, defaultDurationMinutes),
+                }))
+              }
+            />
+            <span className="text-slate-400 dark:text-slate-500">—</span>
+            <TimeSelect
+              value={pendingMeeting.endTime}
+              onChange={(next) => setPendingMeeting((current) => ({ ...current, endTime: next }))}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={addPendingMeetings}
+            disabled={pendingWeekdays.size === 0}
+            className="mt-2 w-full rounded-lg bg-sky-500 py-2 text-sm font-semibold text-white disabled:opacity-40"
+          >
+            + {label} 추가{pendingWeekdays.size > 0 ? ` (${pendingWeekdays.size}개 요일)` : ""}
+          </button>
+        </div>
       )}
     </div>
   );
