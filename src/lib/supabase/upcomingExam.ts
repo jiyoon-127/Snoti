@@ -6,11 +6,16 @@ import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduli
 type TypedClient = SupabaseClient<Database>;
 
 export type UpcomingExam = {
+  courseId: string;
   courseName: string;
+  kind: "midterm" | "final";
   examLabel: "중간고사" | "기말고사";
   examDateIso: string;
   daysUntil: number;
   gradeWeightPercent: number;
+  // 과제로 대체된 시험이면 그 과제 id — 홈 화면에서 눌렀을 때 시험 플랜 대신 과제 수정 화면으로
+  // 보내기 위함(examHub.ts의 ExamHubEntry와 같은 이유).
+  assignmentId: string | null;
 };
 
 // 시험 며칠 전부터 홈 "시험 준비" 탭을 보여줄지 — 명세 목업(ui_designs/19_exam_plan.png)의
@@ -34,7 +39,7 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
   const { data: courses, error } = await supabase
     .from("courses")
     .select(
-      "name, midterm_date, final_date, grade_weight_midterm, grade_weight_final, assignments(title, due_date)"
+      "id, name, midterm_date, final_date, grade_weight_midterm, grade_weight_final, assignments(id, title, due_date)"
     );
 
   if (error) {
@@ -46,14 +51,30 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
   for (const course of courses ?? []) {
     // 시험 대신 과제로 대체한 경우 courses.midterm_date/final_date는 null이라, 그 대체 과제의
     // 마감일을 대신 시험 날짜로 쳐준다 — 안 그러면 대체한 시험은 "시험 준비" 카드에서 영영 빠진다.
-    const midtermSubDate =
-      course.assignments?.find((a) => a.title === MIDTERM_SUBSTITUTE_TITLE)?.due_date ?? null;
-    const finalSubDate =
-      course.assignments?.find((a) => a.title === FINAL_SUBSTITUTE_TITLE)?.due_date ?? null;
+    const midtermSub = course.assignments?.find((a) => a.title === MIDTERM_SUBSTITUTE_TITLE) ?? null;
+    const finalSub = course.assignments?.find((a) => a.title === FINAL_SUBSTITUTE_TITLE) ?? null;
 
-    const candidates: { label: "중간고사" | "기말고사"; date: string | null; weight: number }[] = [
-      { label: "중간고사", date: course.midterm_date ?? midtermSubDate, weight: course.grade_weight_midterm },
-      { label: "기말고사", date: course.final_date ?? finalSubDate, weight: course.grade_weight_final },
+    const candidates: {
+      kind: "midterm" | "final";
+      label: "중간고사" | "기말고사";
+      date: string | null;
+      weight: number;
+      assignmentId: string | null;
+    }[] = [
+      {
+        kind: "midterm",
+        label: "중간고사",
+        date: course.midterm_date ?? midtermSub?.due_date ?? null,
+        weight: course.grade_weight_midterm,
+        assignmentId: midtermSub?.id ?? null,
+      },
+      {
+        kind: "final",
+        label: "기말고사",
+        date: course.final_date ?? finalSub?.due_date ?? null,
+        weight: course.grade_weight_final,
+        assignmentId: finalSub?.id ?? null,
+      },
     ];
 
     for (const candidate of candidates) {
@@ -61,11 +82,14 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
       const daysUntil = daysBetween(todayIso, candidate.date);
       if (daysUntil > EXAM_PERIOD_WINDOW_DAYS) continue;
       exams.push({
+        courseId: course.id,
         courseName: course.name,
+        kind: candidate.kind,
         examLabel: candidate.label,
         examDateIso: candidate.date,
         daysUntil,
         gradeWeightPercent: Math.round(candidate.weight),
+        assignmentId: candidate.assignmentId,
       });
     }
   }

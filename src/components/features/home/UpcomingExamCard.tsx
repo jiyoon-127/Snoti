@@ -32,9 +32,15 @@ export function UpcomingExamCard({ exams }: { exams: UpcomingExam[] }) {
       </div>
       <div className="flex flex-col gap-2">
         {exams.map((exam) => (
-          <div
-            key={`${exam.courseName}-${exam.examLabel}`}
-            className="flex items-center gap-3 rounded-xl border border-rose-100 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 p-4"
+          <button
+            key={`${exam.courseId}-${exam.kind}`}
+            type="button"
+            onClick={() =>
+              router.push(
+                exam.assignmentId ? `/assignments/${exam.assignmentId}` : `/exams/${exam.courseId}/${exam.kind}`
+              )
+            }
+            className="flex items-center gap-3 rounded-xl border border-rose-100 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 p-4 text-left"
           >
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -47,7 +53,7 @@ export function UpcomingExamCard({ exams }: { exams: UpcomingExam[] }) {
             <span className="shrink-0 text-sm font-bold text-rose-600 dark:text-rose-400">
               {exam.daysUntil === 0 ? "오늘 시험" : `D-${exam.daysUntil}`}
             </span>
-          </div>
+          </button>
         ))}
       </div>
     </div>

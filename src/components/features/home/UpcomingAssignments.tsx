@@ -43,6 +43,29 @@ function AssignmentsHeader() {
   );
 }
 
+function AssignmentRow({ assignment }: { assignment: UpcomingAssignment }) {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => router.push(`/assignments/${assignment.id}`)}
+      className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4 text-left"
+    >
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+          {assignment.title}
+        </span>
+        <span className="text-sm text-slate-500 dark:text-slate-400">
+          {assignment.courseName} · {formatDueDateLabel(assignment.dueDate)}
+        </span>
+      </div>
+      <span className="shrink-0 text-sm font-bold text-violet-600 dark:text-violet-400">
+        {formatDDay(assignment.dueDate)}
+      </span>
+    </button>
+  );
+}
+
 export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssignment[] }) {
   if (assignments.length === 0) {
     return (
@@ -59,22 +82,7 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
     <div className="flex flex-col gap-2">
       <AssignmentsHeader />
       {assignments.map((assignment) => (
-        <div
-          key={assignment.id}
-          className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4"
-        >
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
-              {assignment.title}
-            </span>
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              {assignment.courseName} · {formatDueDateLabel(assignment.dueDate)}
-            </span>
-          </div>
-          <span className="shrink-0 text-sm font-bold text-violet-600 dark:text-violet-400">
-            {formatDDay(assignment.dueDate)}
-          </span>
-        </div>
+        <AssignmentRow key={assignment.id} assignment={assignment} />
       ))}
     </div>
   );
