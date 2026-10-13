@@ -472,7 +472,14 @@ export function isMutableExamBlock(block: ExistingExamBlock, now: string): boole
 export function calculateExamPriority(task: ExamStudyTask, today: string): number {
   const days = daysBetweenIso(today, task.dueDate);
   const urgency = days <= 1 ? 1.45 : days === 2 ? 1.25 : days === 3 ? 1.1 : 1;
-  return IMPORTANCE_WEIGHTS[task.settings.importance - 1] * task.settings.adjustment * urgency;
+  // 중요도(성적 비중 관점)와 난이도(범위가 체감상 얼마나 힘든지)를 각각 가중치로 곱해서 둘 다
+  // 반영한다 — 기본값(3)이면 가중치가 1이라, 난이도를 안 건드린 기존 계획들은 그대로 동작한다.
+  return (
+    IMPORTANCE_WEIGHTS[task.settings.importance - 1] *
+    IMPORTANCE_WEIGHTS[task.settings.difficulty - 1] *
+    task.settings.adjustment *
+    urgency
+  );
 }
 
 // 절대 시각으로 구간을 합쳐 차감한다. 자정을 넘는 일정/중복 일정도 한 번만 제외한다.

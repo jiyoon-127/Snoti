@@ -12,6 +12,7 @@ import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduli
 
 const settingsSchema = z.object({
   importance: z.number().int().min(1).max(5).default(3),
+  difficulty: z.number().int().min(1).max(5).default(3),
   progress: z.number().min(0).max(100).default(0),
   examTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
   sessionMinutes: z.union([z.literal(40), z.literal(50), z.literal(90)]).default(50),

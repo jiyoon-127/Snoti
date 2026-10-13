@@ -9,6 +9,10 @@ export const DEFAULT_EXAM_SESSION_MINUTES = 50;
 
 export type ExamSettings = {
   importance: number;
+  // 성적 비중 관점의 "중요도"와는 별개로, 범위 자체가 체감상 얼마나 어렵고 분량이 많은지(1~5) —
+  // "단원별로 난이도가 다른데 시험 범위 입력할 때 반영할 수 있었으면" 하는 피드백으로 추가했다.
+  // 단원별로 쪼개 입력하게 하면 너무 번거로워서, 시험 하나당 체감 난이도 하나로 단순화했다.
+  difficulty: number;
   progress: number;
   examTime: string | null;
   sessionMinutes: number;
@@ -18,7 +22,7 @@ export type ExamSettings = {
 };
 
 export const DEFAULT_EXAM_SETTINGS: ExamSettings = {
-  importance: 3, progress: 0, examTime: null,
+  importance: 3, difficulty: 3, progress: 0, examTime: null,
   sessionMinutes: DEFAULT_EXAM_SESSION_MINUTES,
   adjustment: 1, initialMinutes: null, dateAdjustments: {},
 };

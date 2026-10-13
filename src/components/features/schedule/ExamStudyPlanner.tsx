@@ -58,7 +58,7 @@ export function ExamStudyPlanner({ focusCourseId, focusKind }: { focusCourseId?:
 
   const inputs = exams.filter((e) => e.estimatedHours !== null).map((e) => ({
     courseId: e.courseId, kind: e.kind, estimatedHours: e.estimatedHours, scope: e.scope,
-    importance: e.importance, progress: e.progress, examTime: e.examTime, sessionMinutes: e.sessionMinutes,
+    importance: e.importance, difficulty: e.difficulty, progress: e.progress, examTime: e.examTime, sessionMinutes: e.sessionMinutes,
   }));
   const serializedInputs = JSON.stringify(inputs);
   const selectedIndex = exams.findIndex((e) => e.courseId === focusCourseId && e.kind === focusKind);
@@ -169,6 +169,9 @@ function ExamStudyPreferences({ exam, index, edit }: { exam: Exam; index: number
     <label>현재 진도 (%)<input className={field} type="number" min="0" max="100" value={exam.progress} onChange={(e) => edit(index, { progress: Number(e.target.value) })} /></label>
     <label>과목 중요도<select className={field} value={exam.importance} onChange={(e) => edit(index, { importance: Number(e.target.value) })}>
       {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}{n === 3 ? " (보통)" : ""}</option>)}
+    </select></label>
+    <label>체감 난이도<select className={field} value={exam.difficulty} onChange={(e) => edit(index, { difficulty: Number(e.target.value) })}>
+      {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}{n === 1 ? " (쉬움)" : n === 3 ? " (보통)" : n === 5 ? " (어려움)" : ""}</option>)}
     </select></label>
     <label>시험 시각 (선택)<input className={field} type="time" value={exam.examTime ?? ""} onChange={(e) => edit(index, { examTime: e.target.value || null })} /></label>
     <label>학습 블록 길이<select className={field} value={exam.sessionMinutes} onChange={(e) => edit(index, { sessionMinutes: Number(e.target.value) })}>
