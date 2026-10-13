@@ -49,7 +49,10 @@ export async function proxy(request: NextRequest) {
   // 되려면 로그인 전 상태에서도 열려 있어야 한다(안 그러면 튜토리얼이 뜨기도 전에 /login으로
   // 튕겨서 아무도 못 본다).
   const PUBLIC_PATHS = ["/login", "/", "/walkthrough"];
-  const isPublicPath = PUBLIC_PATHS.includes(request.nextUrl.pathname);
+  // 구글 로그인(OAuth) 콜백은 아직 세션이 생기기 전에 먼저 도착하는 요청이라, 이 경로만
+  // 로그인 없이도 통과시켜줘야 그 안에서 code를 세션으로 교환할 수 있다.
+  const isPublicPath =
+    PUBLIC_PATHS.includes(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/auth/callback");
 
   if (!user && !isPublicPath) {
     return NextResponse.redirect(new URL("/login", request.url));
