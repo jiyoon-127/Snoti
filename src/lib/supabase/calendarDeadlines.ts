@@ -21,8 +21,8 @@ function buildMonthWeeks(
   year: number,
   month: number, // 1~12
   todayIso: string,
-  examDates: Set<string>,
-  assignmentDates: Set<string>
+  examCounts: Map<string, number>,
+  assignmentCounts: Map<string, number>
 ): CalendarDay[][] {
   const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0=일 ... 6=토
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -30,12 +30,17 @@ function buildMonthWeeks(
   const cells: CalendarDay[] = Array.from({ length: firstWeekday }, () => null);
   for (let day = 1; day <= daysInMonth; day++) {
     const dateIso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    const dotColorClass = examDates.has(dateIso)
-      ? EXAM_DOT
-      : assignmentDates.has(dateIso)
-        ? ASSIGNMENT_DOT
-        : undefined;
-    cells.push({ date: day, isToday: dateIso === todayIso, dotColorClass });
+    // 시험이 2개면 점도 2개, 시험 1개+과제 1개면 장미색 1개+보라색 1개 — 같은 날 겹친 개수를
+    // 한눈에 구별할 수 있게 겹쳐서 하나로 안 합치고 개수만큼 나란히 찍는다.
+    const dotColorClasses = [
+      ...Array(examCounts.get(dateIso) ?? 0).fill(EXAM_DOT),
+      ...Array(assignmentCounts.get(dateIso) ?? 0).fill(ASSIGNMENT_DOT),
+    ];
+    cells.push({
+      date: day,
+      isToday: dateIso === todayIso,
+      dotColorClasses: dotColorClasses.length > 0 ? dotColorClasses : undefined,
+    });
   }
   while (cells.length % 7 !== 0) cells.push(null);
 
@@ -65,21 +70,23 @@ export async function loadMonthDeadlines(
     throw new Error(error.message);
   }
 
-  const examDates = new Set<string>();
-  const assignmentDates = new Set<string>();
+  const examCounts = new Map<string, number>();
+  const assignmentCounts = new Map<string, number>();
+  const bump = (counts: Map<string, number>, dateIso: string) =>
+    counts.set(dateIso, (counts.get(dateIso) ?? 0) + 1);
 
   for (const course of courses ?? []) {
-    if (course.midterm_date) examDates.add(course.midterm_date);
-    if (course.final_date) examDates.add(course.final_date);
+    if (course.midterm_date) bump(examCounts, course.midterm_date);
+    if (course.final_date) bump(examCounts, course.final_date);
     for (const assignment of course.assignments ?? []) {
       if (!assignment.due_date) continue;
-      assignmentDates.add(assignment.due_date);
+      bump(assignmentCounts, assignment.due_date);
     }
   }
 
   return {
     label: `${month}월`,
-    weeks: buildMonthWeeks(year, month, todayIso, examDates, assignmentDates),
+    weeks: buildMonthWeeks(year, month, todayIso, examCounts, assignmentCounts),
   };
 }
 

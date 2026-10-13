@@ -2,9 +2,14 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 
 export type CalendarDay = {
   date: number;
-  dotColorClass?: string;
+  // 같은 날에 시험/과제가 여러 개 겹치면 점도 그만큼 나란히 찍는다 — 하나만 찍으면 "오늘 1개"인지
+  // "2개 이상"인지 구분이 안 된다는 피드백으로 바꿨다. 칸이 좁아서 너무 많으면 겹쳐 보이니
+  // MAX_VISIBLE_DOTS로 자른다.
+  dotColorClasses?: string[];
   isToday?: boolean;
 } | null;
+
+const MAX_VISIBLE_DOTS = 4;
 
 export function MonthCalendar({
   monthLabel,
@@ -100,13 +105,11 @@ export function MonthCalendar({
                         {day.date}
                       </span>
                     )}
-                    <span
-                      className={
-                        day.dotColorClass
-                          ? `h-1.5 w-1.5 rounded-full ${day.dotColorClass}`
-                          : "h-1.5 w-1.5"
-                      }
-                    />
+                    <span className="flex h-1.5 items-center gap-0.5">
+                      {day.dotColorClasses?.slice(0, MAX_VISIBLE_DOTS).map((colorClass, dotIndex) => (
+                        <span key={dotIndex} className={`h-1.5 w-1.5 rounded-full ${colorClass}`} />
+                      ))}
+                    </span>
                   </>
                 )}
               </div>

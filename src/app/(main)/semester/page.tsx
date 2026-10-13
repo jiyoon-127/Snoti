@@ -256,7 +256,11 @@ export default function SemesterOverviewPage() {
         </button>
       </div>
 
-      <div className="px-4 pb-8 pt-4">
+      {/* 전역 레이아웃(MainLayout)이 이미 바깥에서 스크롤을 처리해서, 여기서 flex-1로 "맨 아래
+          고정"을 시도해도 실제로는 안 먹히고 그냥 콘텐츠 맨 끝에 놓여 스크롤해야만 보였다 —
+          "일정 추가" 플로팅 버튼(GlobalFab)은 fixed라 항상 보이는데 이 버튼만 안 그래서 헷갈린다는
+          피드백으로, sticky로 바꿔서 화면 아래에 항상 붙어있게 했다. */}
+      <div className="sticky bottom-0 bg-white dark:bg-slate-950 px-4 pb-8 pt-4">
         {showAddPanel && (
           <div className="mb-3 flex items-center gap-2">
             <button

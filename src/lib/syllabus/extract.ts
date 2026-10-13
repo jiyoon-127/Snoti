@@ -1,5 +1,6 @@
 import { Type, type Schema, type Part } from "@google/genai";
 import mammoth from "mammoth";
+import JSZip from "jszip";
 import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
@@ -111,17 +112,59 @@ export function isAllowedImageMediaType(value: string): value is AllowedImageMed
   return (ALLOWED_IMAGE_MEDIA_TYPES as readonly string[]).includes(value);
 }
 
-// .docx — Gemini가 오피스 문서를 파일 그대로 읽는 기능은 없어서, 서버에서 먼저 텍스트를
-// 추출해(mammoth) 프롬프트에 텍스트로 넣는다. .hwp는 신뢰할 만한 무료 파서가 마땅치 않아
-// 이번 라운드에서는 지원하지 않는다 (업로드 화면에서 PDF 변환 안내로 대신함).
+// .docx, .pptx — Gemini가 오피스 문서를 파일 그대로 읽는 기능은 없어서, 서버에서 먼저 텍스트를
+// 추출해(docx는 mammoth, pptx는 슬라이드 XML에서 직접) 프롬프트에 텍스트로 넣는다. 실라버스가
+// 슬라이드 1~2장짜리 PPT로만 있는 과목(워드/PDF본이 없는 경우)도 올릴 수 있게 추가했다. .hwp는
+// 신뢰할 만한 무료 파서가 마땅치 않아 이번 라운드에서는 지원하지 않는다 (업로드 화면에서 PDF
+// 변환 안내로 대신함).
 export const ALLOWED_DOCUMENT_MEDIA_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation", // .pptx
 ] as const;
 
 type AllowedDocumentMediaType = (typeof ALLOWED_DOCUMENT_MEDIA_TYPES)[number];
 
 export function isAllowedDocumentMediaType(value: string): value is AllowedDocumentMediaType {
   return (ALLOWED_DOCUMENT_MEDIA_TYPES as readonly string[]).includes(value);
+}
+
+const XML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&apos;": "'",
+};
+
+function decodeXmlEntities(value: string): string {
+  return value.replace(/&amp;|&lt;|&gt;|&quot;|&apos;/g, (match) => XML_ENTITIES[match]);
+}
+
+// .pptx는 사실 슬라이드별 XML 파일을 담은 zip 압축일 뿐이라(ppt/slides/slideN.xml), Gemini에
+// 통째로 넘기는 대신 jszip으로 열어서 각 슬라이드의 텍스트(<a:t> 텍스트 런)만 뽑아낸다. 슬라이드는
+// 보통 "중간고사: 10/20" 처럼 짧은 줄글이라, [슬라이드 N] 구분을 붙여줘야 어느 슬라이드 내용인지
+// AI가 맥락을 잃지 않는다.
+async function extractPptxText(buffer: Buffer): Promise<string> {
+  const zip = await JSZip.loadAsync(buffer);
+  const slideFiles = Object.keys(zip.files)
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => {
+      const numA = Number(a.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      const numB = Number(b.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      return numA - numB;
+    });
+
+  const slideTexts = await Promise.all(
+    slideFiles.map(async (name, index) => {
+      const xml = await zip.files[name].async("text");
+      const textRuns = [...xml.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map((match) =>
+        decodeXmlEntities(match[1])
+      );
+      return `[슬라이드 ${index + 1}]\n${textRuns.join("\n")}`;
+    })
+  );
+
+  return slideTexts.join("\n\n");
 }
 
 // files가 여러 장이면(예: 종이 강의계획서를 페이지별로 나눠 찍은 사진들) 전부 같은 강의계획서의
@@ -145,7 +188,10 @@ export async function extractSyllabusCourse({
       throw new Error(`지원하지 않는 파일 형식이에요: ${mediaType}`);
     }
 
-    if (isAllowedDocumentMediaType(mediaType)) {
+    if (mediaType === "application/vnd.openxmlformats-officedocument.presentationml.presentation") {
+      const extractedText = await extractPptxText(Buffer.from(base64, "base64"));
+      contentParts.push({ text: `[강의계획서 PPT 슬라이드 내용]\n${extractedText}` });
+    } else if (isAllowedDocumentMediaType(mediaType)) {
       const { value: extractedText } = await mammoth.extractRawText({
         buffer: Buffer.from(base64, "base64"),
       });

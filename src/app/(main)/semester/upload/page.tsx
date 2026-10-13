@@ -128,7 +128,7 @@ export default function SyllabusUploadPage() {
         <div className="flex flex-col gap-3">
           <UploadMethodCard
             icon={<DocumentIcon className="h-5 w-5" />}
-            title="PDF/워드 업로드"
+            title="PDF/워드/PPT 업로드"
             subtitle="파일에서 바로"
             onClick={() => pdfInputRef.current?.click()}
           />
@@ -200,7 +200,7 @@ export default function SyllabusUploadPage() {
       <input
         ref={pdfInputRef}
         type="file"
-        accept="application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        accept="application/pdf,.docx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
         multiple
         hidden
         onChange={(event) => handleFilesPicked(event.target.files)}
