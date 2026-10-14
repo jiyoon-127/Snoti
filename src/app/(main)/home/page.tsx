@@ -76,12 +76,16 @@ export default function HomePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [todayFatigueScore, setTodayFatigueScore] = useState<number | null>(null);
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
+  // 이름/스트릭은 따로 더 빨리 끝나는 요청이라, 이것만 보고 로딩을 끝내면 "오늘 컨디션 체크
+  // 했는지" 아직 모르는 채로 화면이 한 번 그려진다 — 기본값 null이라 일단 체크인 카드가
+  // 떴다가, 뒤늦게 진짜 값이 도착하면 사라지는 깜빡임이 생겼다. 필요한 데이터가 전부 도착한
+  // 뒤 한 번에 그리도록, 로딩 종료 시점을 이 값 하나로 통일한다.
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      let headerRequested = false;
       try {
         const supabase = createClient();
         const today = todayDateOnly();
@@ -91,7 +95,6 @@ export default function HomePage() {
           setUserName(profile.status === "fulfilled" ? profile.value?.displayName ?? DEFAULT_USER_NAME : DEFAULT_USER_NAME);
           if (streak.status === "fulfilled") setStreak(streak.value);
         });
-        headerRequested = true;
         const [
           scheduleResult,
           todayDeadlinesResult,
@@ -127,13 +130,18 @@ export default function HomePage() {
           setUpcomingExams(upcomingExamsResult);
           setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
+          setIsReady(true);
         }
       } catch (error) {
         if (!cancelled) {
-          if (!headerRequested) setUserName(DEFAULT_USER_NAME);
+          // headerPromise가 아직 안 끝났을 수도 있어서(실패한 건 다른 요청일 수 있음)
+          // userName이 비어 있으면 일단 기본값으로 채워서, 로딩이 끝나자마자 "null님"처럼
+          // 보이지 않게 한다 — 나중에 headerPromise가 늦게 끝나면 실제 이름으로 덮어써진다.
+          setUserName((current) => current ?? DEFAULT_USER_NAME);
           setLoadError(
             error instanceof Error ? error.message : "오늘 일정을 불러오지 못했어요."
           );
+          setIsReady(true);
         }
       }
     }
@@ -144,8 +152,8 @@ export default function HomePage() {
     };
   }, []);
 
-  // 이름을 불러오는 동안에는 로딩 화면을 표시한다.
-  if (userName === null) {
+  // 필요한 데이터가 전부 도착할 때까지는 로딩 화면을 표시한다 (아래 isReady 주석 참고).
+  if (!isReady) {
     return (
       <div className="flex h-full items-center justify-center">
         <Spinner />

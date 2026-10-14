@@ -293,15 +293,15 @@ export default function FriendsPage() {
         )}
 
         {friendData && friendData.cheeredByToday.length > 0 && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-orange-50 dark:bg-orange-500/10 px-4 py-3 text-sm text-orange-600 dark:text-orange-400">
-            <FlameIcon filled className="h-4 w-4 shrink-0" />
-            오늘{" "}
-            <span className="font-bold">
-              {friendData.cheeredByToday
-                .map((item) => `${item.name}님(${CHEER_EMOJI[item.reaction]})`)
-                .join(", ")}
-            </span>
-            이 응원을 보냈어요
+          <div className="mt-4 flex flex-col gap-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/10 px-4 py-3 text-sm text-orange-600 dark:text-orange-400">
+            {friendData.cheeredByToday.map((item, index) => (
+              // 이름이 길거나 응원 보낸 사람이 많으면 콤마로 한 줄에 다 이어 붙였을 때 줄바꿈이
+              // 어색하게 끊겨 보인다는 피드백 — 한 사람당 한 줄씩 세로로 보여준다.
+              <div key={index} className="flex items-center gap-2">
+                <FlameIcon filled className="h-4 w-4 shrink-0" />
+                오늘 <span className="font-bold">{item.name}님</span>({CHEER_EMOJI[item.reaction]})이 응원을 보냈어요
+              </div>
+            ))}
           </div>
         )}
 
