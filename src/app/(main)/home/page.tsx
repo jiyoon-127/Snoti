@@ -216,16 +216,6 @@ export default function HomePage() {
             }}
           />
 
-          <div className="flex justify-end">
-            <Link
-              href="/exams"
-              className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-sm font-semibold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-            >
-              <ClipboardIcon className="h-4 w-4" />
-              시험 계획
-            </Link>
-          </div>
-
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {loadError}
@@ -235,7 +225,19 @@ export default function HomePage() {
             <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
           {!loadError && todayItems !== null && (
-            <TodaySchedule items={todayItems} deadlines={todayDeadlines ?? []} />
+            <TodaySchedule
+              items={todayItems}
+              deadlines={todayDeadlines ?? []}
+              rightAction={
+                <Link
+                  href="/exams"
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                >
+                  <ClipboardIcon className="h-4 w-4" />
+                  시험 계획
+                </Link>
+              }
+            />
           )}
           {!loadError && upcomingAssignments !== null && (
             <div className="mt-4">
