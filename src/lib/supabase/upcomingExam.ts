@@ -20,7 +20,7 @@ export type UpcomingExam = {
 
 // 시험 며칠 전부터 홈 "시험 준비" 탭을 보여줄지 — 명세 목업(ui_designs/19_exam_plan.png)의
 // D-14 기준과 맞췄다. 이 범위 밖이면(=시험 기간이 아니면) 탭 자체가 안 보인다.
-const EXAM_PERIOD_WINDOW_DAYS = 14;
+export const EXAM_PERIOD_WINDOW_DAYS = 14;
 
 function daysBetween(fromIso: string, toIso: string): number {
   return Math.round(
