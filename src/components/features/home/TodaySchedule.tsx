@@ -103,7 +103,14 @@ function buildTimeline(
     });
   }
 
-  entries.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  entries.sort((a, b) => {
+    const startCompare = a.sortKey.localeCompare(b.sortKey);
+    if (startCompare !== 0) return startCompare;
+    // 시작 시각이 같으면(예: 18시 수업 3시간짜리 vs 18시 마감인 순간적인 개인 일정) 더 일찍
+    // 끝나는 쪽을 먼저 보여준다 — 안 그러면 원래 불러온 순서가 그대로 남아서, 금방 끝나는
+    // 일정이 긴 일정보다 아래에 있는 것처럼 보이는 문제가 있었다.
+    return a.endTimeLabel.localeCompare(b.endTimeLabel);
+  });
   return entries;
 }
 
