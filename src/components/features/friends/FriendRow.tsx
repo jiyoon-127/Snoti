@@ -9,7 +9,7 @@ const REACTIONS: { key: CheerReaction; emoji: string; label: string }[] = [
   { key: "fire", emoji: "🔥", label: "불" },
   { key: "heart", emoji: "❤️", label: "하트" },
   { key: "like", emoji: "👍", label: "좋아요" },
-  { key: "sad", emoji: "😔💧", label: "슬퍼요" },
+  { key: "sad", emoji: "😔", label: "슬퍼요" },
   { key: "tongue", emoji: "😝", label: "메롱" },
 ];
 
