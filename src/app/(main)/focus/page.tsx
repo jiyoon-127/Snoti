@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
@@ -20,6 +20,21 @@ const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
 const INCOMPLETE_ROUTE = "/focus/incomplete";
 const HOME_ROUTE = "/home";
+// 다른 앱/탭으로 못 가게 막는 건 웹앱 특성상 불가능해서(OS 권한이 필요한 영역), 대신 "자리를
+// 비웠다가 돌아온 것"만 감지해서 눈치를 준다 — 강제가 아니라 자각시키는 용도. 아주 잠깐
+// 화면이 가려지는 것(예: 알림 당겨보기)까지 매번 걸리면 짜증나니 최소 시간 이상 비운 경우만 본다.
+const AWAY_THRESHOLD_SECONDS = 3;
+const AWAY_MESSAGE_DURATION_MS = 4000;
+const AWAY_MESSAGES = [
+  "다른 데 다녀오신 거 다 봤어요!",
+  "잠깐 눈 돌리셨네요~ 다시 가볼까요?",
+  "어디 다녀오셨어요? 티 나요~",
+  "딴 데 보고 오신 거 알아요. 다시 집중해볼까요?",
+  "자리 비우신 거 확인했어요. 이어서 가봐요~",
+  "잠깐 한눈파셨죠? 다시 돌아와요!",
+  "다녀오셨네요. 남은 시간 마저 채워볼까요?",
+  "딴짓 좀 하셨죠? 그래도 다시 시작해봐요!",
+];
 
 export default function FocusPage({
   searchParams,
@@ -40,6 +55,8 @@ export default function FocusPage({
   const [doNotDisturb, setDoNotDisturb] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [awayMessage, setAwayMessage] = useState<string | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
 
   // remainingSeconds가 0이 되는 순간 자연스럽게 시간 초과 상태가 된다 (별도 상태로 동기화하지 않음)
   const phase: "active" | "overtime" = remainingSeconds > 0 ? "active" : "overtime";
@@ -55,6 +72,31 @@ export default function FocusPage({
     }, 1000);
     return () => clearInterval(id);
   }, [isPaused]);
+
+  // 다른 앱/탭으로 갔다가 돌아오면(화면이 숨겨졌다 다시 보이면) 눈치 문구를 하나 랜덤으로 띄운다.
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      if (document.visibilityState === "visible" && hiddenAtRef.current !== null) {
+        const awaySeconds = (Date.now() - hiddenAtRef.current) / 1000;
+        hiddenAtRef.current = null;
+        if (awaySeconds >= AWAY_THRESHOLD_SECONDS) {
+          setAwayMessage(AWAY_MESSAGES[Math.floor(Math.random() * AWAY_MESSAGES.length)]);
+        }
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (!awayMessage) return;
+    const timeout = setTimeout(() => setAwayMessage(null), AWAY_MESSAGE_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, [awayMessage]);
 
   async function handleComplete() {
     const elapsedMinutes = Math.round(
@@ -170,6 +212,12 @@ export default function FocusPage({
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-8">
+        {awayMessage && (
+          <div className="mb-4 rounded-xl bg-slate-100 dark:bg-slate-800 px-4 py-3 text-center text-sm font-semibold text-slate-600 dark:text-slate-300">
+            {awayMessage}
+          </div>
+        )}
+
         <div className="flex justify-center">
           <ProgressRing
             percent={ringPercent}
