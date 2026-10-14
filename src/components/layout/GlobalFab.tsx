@@ -6,16 +6,17 @@ import { PlusIcon } from "@/components/ui/icons";
 
 const QUICK_ADD_ROUTE = "/ai";
 
-// 집중 모드(몰입 화면)와 빠른 입력·시험 단계 화면에서는 "+"가 방해만 되니 숨긴다.
-// 친구 탭에서는 이 자리에 "빠른 추가"가 아니라 "친구 추가" 버튼이 들어가므로(FriendsPage 참고) 숨긴다.
-const HIDDEN_PATH_PREFIXES = ["/focus", "/ai", "/exam", "/friends"];
-
+// "홈" 탭(대시보드)에서만 보여준다 — 다른 탭(학기/리포트 등)에서까지 떠 있으면 그 탭 고유의
+// 할 일(과목 추가 등)과 헷갈린다는 피드백. 집중 모드(/focus)는 bottomNav 기준으로는 "홈" 탭에
+// 속하지만, 몰입 중엔 "+"가 방해만 되니 따로 빼서 숨긴다. 친구 탭에는 이 자리에 "빠른 추가"가
+// 아니라 "친구 추가" 버튼이 따로 있다(FriendsPage 참고).
 export function GlobalFab() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const isHidden = HIDDEN_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  if (isHidden) return null;
+  const isHomeTab = pathname.startsWith("/home");
+  const isFocusMode = pathname.startsWith("/focus");
+  if (!isHomeTab || isFocusMode) return null;
 
   return (
     <FloatingActionButton onClick={() => router.push(QUICK_ADD_ROUTE)} label="빠른 추가">
