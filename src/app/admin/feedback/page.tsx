@@ -12,17 +12,27 @@ type FeedbackItem = {
   pagePath: string | null;
   createdAt: string;
   authorName: string;
+  isChecked: boolean;
 };
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 }
 
+type Tab = "all" | "unchecked" | "checked";
+const TABS: { key: Tab; label: string }[] = [
+  { key: "all", label: "전체" },
+  { key: "unchecked", label: "미완료" },
+  { key: "checked", label: "완료" },
+];
+
 export default function AdminFeedbackPage() {
   const [password, setPassword] = useState("");
   const [items, setItems] = useState<FeedbackItem[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("all");
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,6 +53,31 @@ export default function AdminFeedbackPage() {
       setError(err instanceof Error ? err.message : "불러오지 못했어요.");
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  // 낙관적으로 먼저 체크 상태를 바꾸고, 실패하면 되돌린다 — 매번 전체 목록을 다시 안 불러와도 되게.
+  async function toggleChecked(item: FeedbackItem) {
+    const nextChecked = !item.isChecked;
+    setTogglingId(item.id);
+    setItems((current) =>
+      (current ?? []).map((row) => (row.id === item.id ? { ...row, isChecked: nextChecked } : row))
+    );
+    try {
+      const response = await fetch("/api/admin/feedback", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, id: item.id, isChecked: nextChecked }),
+      });
+      if (!response.ok) {
+        throw new Error();
+      }
+    } catch {
+      setItems((current) =>
+        (current ?? []).map((row) => (row.id === item.id ? { ...row, isChecked: item.isChecked } : row))
+      );
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -73,26 +108,87 @@ export default function AdminFeedbackPage() {
     );
   }
 
+  const uncheckedCount = items.filter((item) => !item.isChecked).length;
+  const checkedCount = items.length - uncheckedCount;
+  const tabCount = (key: Tab) => (key === "all" ? items.length : key === "unchecked" ? uncheckedCount : checkedCount);
+  const filteredItems = items.filter((item) =>
+    tab === "all" ? true : tab === "unchecked" ? !item.isChecked : item.isChecked
+  );
+
   return (
     <div className="flex flex-1 flex-col px-4 py-6">
       <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
         피드백 백오피스 <span className="text-sm font-normal text-slate-400">({items.length}건)</span>
       </h1>
 
+      {/* 아래 탭바(친구/홈/학기/리포트)처럼 화면 자체가 바뀌는 느낌이 아니라, 같은 화면 안에서
+          목록만 바로 바뀌는 "위쪽 탭" 느낌을 원한다는 피드백으로, 페이지 이동 없이 클라이언트에서
+          items를 그대로 필터링만 한다(서버에 다시 요청하지 않음). */}
+      <div className="mt-4 flex gap-2">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={
+              tab === t.key
+                ? "flex-1 rounded-full bg-sky-100 dark:bg-sky-500/15 py-2 text-sm font-bold text-sky-700 dark:text-sky-300"
+                : "flex-1 rounded-full border border-slate-200 dark:border-slate-700 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400"
+            }
+          >
+            {t.label} ({tabCount(t.key)})
+          </button>
+        ))}
+      </div>
+
       <div className="mt-4 flex flex-col gap-3">
-        {items.length === 0 && (
-          <p className="text-sm text-slate-400 dark:text-slate-500">아직 들어온 피드백이 없어요.</p>
+        {filteredItems.length === 0 && (
+          <p className="text-sm text-slate-400 dark:text-slate-500">
+            {tab === "all" ? "아직 들어온 피드백이 없어요." : tab === "unchecked" ? "미완료 피드백이 없어요." : "완료한 피드백이 없어요."}
+          </p>
         )}
-        {items.map((item) => (
+        {filteredItems.map((item) => (
           <div
             key={item.id}
-            className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+            className={
+              item.isChecked
+                ? "flex gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 opacity-60"
+                : "flex gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+            }
           >
-            <p className="whitespace-pre-wrap text-sm text-slate-900 dark:text-slate-50">{item.message}</p>
-            <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-              {item.authorName} · {formatDate(item.createdAt)}
-              {item.pagePath ? ` · ${item.pagePath}` : ""}
-            </p>
+            <button
+              type="button"
+              onClick={() => toggleChecked(item)}
+              disabled={togglingId === item.id}
+              aria-label={item.isChecked ? "확인 안 함으로 표시" : "확인함으로 표시"}
+              aria-pressed={item.isChecked}
+              className={
+                item.isChecked
+                  ? "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-sky-500 text-white disabled:opacity-60"
+                  : "mt-0.5 h-5 w-5 shrink-0 rounded-md border-2 border-slate-300 dark:border-slate-600 disabled:opacity-60"
+              }
+            >
+              {item.isChecked && (
+                <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none">
+                  <path d="M3 8l3.5 3.5L13 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+            <div className="min-w-0 flex-1">
+              <p
+                className={
+                  item.isChecked
+                    ? "whitespace-pre-wrap text-sm text-slate-500 dark:text-slate-400 line-through"
+                    : "whitespace-pre-wrap text-sm text-slate-900 dark:text-slate-50"
+                }
+              >
+                {item.message}
+              </p>
+              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+                {item.authorName} · {formatDate(item.createdAt)}
+                {item.pagePath ? ` · ${item.pagePath}` : ""}
+              </p>
+            </div>
           </div>
         ))}
       </div>

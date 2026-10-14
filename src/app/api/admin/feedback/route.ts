@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("feedback")
-    .select("id, user_id, message, page_path, created_at")
+    .select("id, user_id, message, page_path, created_at, is_checked")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -49,7 +49,40 @@ export async function POST(request: Request) {
     pagePath: row.page_path,
     createdAt: row.created_at,
     authorName: nameById.get(row.user_id) ?? "알 수 없음",
+    isChecked: row.is_checked,
   }));
 
   return NextResponse.json({ items });
+}
+
+// 피드백 하나를 "확인함"으로 표시/해제한다 — 매번 전체 목록을 다시 훑지 않고 안 본 것만
+// 구분할 수 있게 한다. GET과 같은 비밀번호 방식으로 보호한다(별도 세션/권한 체계 없음).
+export async function PATCH(request: Request) {
+  const adminPassword = process.env.ADMIN_FEEDBACK_PASSWORD;
+  if (!adminPassword) {
+    return NextResponse.json(
+      { error: "ADMIN_FEEDBACK_PASSWORD가 설정되지 않았어요. 환경변수를 추가해주세요." },
+      { status: 500 }
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  if (body?.password !== adminPassword) {
+    return NextResponse.json({ error: "비밀번호가 맞지 않아요." }, { status: 401 });
+  }
+  if (typeof body?.id !== "string" || typeof body?.isChecked !== "boolean") {
+    return NextResponse.json({ error: "잘못된 요청이에요." }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("feedback")
+    .update({ is_checked: body.isChecked })
+    .eq("id", body.id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
 }

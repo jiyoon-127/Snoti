@@ -765,6 +765,7 @@ export type Database = {
           message: string;
           page_path: string | null;
           created_at: string;
+          is_checked: boolean;
         };
         Insert: {
           id?: string;
@@ -772,6 +773,7 @@ export type Database = {
           message: string;
           page_path?: string | null;
           created_at?: string;
+          is_checked?: boolean;
         };
         Update: {
           id?: string;
@@ -779,6 +781,7 @@ export type Database = {
           message?: string;
           page_path?: string | null;
           created_at?: string;
+          is_checked?: boolean;
         };
         Relationships: [];
       };
