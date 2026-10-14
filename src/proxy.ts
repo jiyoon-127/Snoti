@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // 2) 세션이 아예 없으면(첫 방문) /login으로 보낸다 — 예전엔 여기서 Supabase Anonymous Auth로
 //    자동 로그인시켜서 누구나 링크만 열면 바로 들어왔는데, 배포 링크를 외부에 공유하면서
 //    "Vercel 로그인 말고 우리 앱 자체 이메일 로그인으로 막아달라"는 요청에 따라 바꿨다 —
-//    이제 이메일 계정이 있어야만(로그인 또는 /login의 "회원가입"으로 새로 만들어야만) 들어온다.
+//    이제 이메일 계정이 있어야만(로그인 또는 /signup에서 새로 만들어야만) 들어온다.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -48,7 +48,7 @@ export async function proxy(request: NextRequest) {
   // 워크스루(`/walkthrough`)도 "처음 온 사람이 튜토리얼을 보고 나서 로그인 화면으로" 흐름이
   // 되려면 로그인 전 상태에서도 열려 있어야 한다(안 그러면 튜토리얼이 뜨기도 전에 /login으로
   // 튕겨서 아무도 못 본다).
-  const PUBLIC_PATHS = ["/login", "/", "/walkthrough"];
+  const PUBLIC_PATHS = ["/login", "/signup", "/", "/walkthrough"];
   // Vercel Cron이 호출하는 경로들 — 크론은 로그인 세션 없이 서버-서버로 직접 호출하는데, 여기서
   // 걸러지면 /login HTML로 리다이렉트되어 라우트 본문이 아예 실행되지 못한다(그 안의
   // CRON_SECRET 검사까지 가지도 못함). 이 경로들은 각자 CRON_SECRET으로 스스로를 보호하므로

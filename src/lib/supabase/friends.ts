@@ -6,27 +6,21 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 type TypedClient = SupabaseClient<Database>;
 
 const STREAK_LOOKBACK_DAYS = 60;
-const AVATAR_COLORS = [
+// 회원가입 화면·설정 화면에서 고를 수 있는 "프로필 색" 선택지.
+export const AVATAR_COLORS = [
   "bg-violet-400",
   "bg-emerald-400",
   "bg-rose-400",
   "bg-sky-400",
   "bg-amber-400",
 ];
+// 한 번도 색을 고른 적 없으면(profiles.avatar_color가 null) 이 회색을 기본값으로 쓴다.
+export const DEFAULT_AVATAR_COLOR = "bg-slate-400";
 
 function addDaysIso(dateIso: string, days: number): string {
   const date = new Date(`${dateIso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
-}
-
-// 이름 대신 색을 저장하는 컬럼이 없어서, 사용자 id를 기준으로 항상 같은 색이 나오게 결정한다.
-function avatarColorFor(userId: string): string {
-  let hash = 0;
-  for (const char of userId) {
-    hash = (hash * 31 + char.charCodeAt(0)) % AVATAR_COLORS.length;
-  }
-  return AVATAR_COLORS[hash];
 }
 
 export type IncomingRequest = {
@@ -228,7 +222,7 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
   const sinceDate = addDaysIso(today, -STREAK_LOOKBACK_DAYS);
 
   const [profilesResult, streakResult, focusResult, cheerResult, receivedCheerResult] = await Promise.all([
-    supabase.from("profiles").select("id, display_name").in("id", friendIds),
+    supabase.from("profiles").select("id, display_name, avatar_color").in("id", friendIds),
     supabase.rpc("get_friend_streak_activity", { friend_ids: friendIds, since_date: sinceDate }),
     supabase.rpc("get_friend_focus_status", { friend_ids: friendIds }),
     supabase
@@ -253,6 +247,9 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
 
   const nameById = new Map(
     (profilesResult.data ?? []).map((profile) => [profile.id, profile.display_name])
+  );
+  const avatarColorById = new Map(
+    (profilesResult.data ?? []).map((profile) => [profile.id, profile.avatar_color])
   );
 
   const cheeredByToday = (receivedCheerResult.data ?? []).map((row) => ({
@@ -288,7 +285,7 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
     const friend: Friend = {
       id: friendId,
       name,
-      avatarColor: avatarColorFor(friendId),
+      avatarColor: avatarColorById.get(friendId) ?? DEFAULT_AVATAR_COLOR,
       streakDays: currentStreakDays,
       status: isFocusingNow ? "지금 집중 중" : todayActive ? "오늘 완료" : "아직 시작 전",
       cheeredReaction: reactionByFriendId.get(friendId) ?? null,

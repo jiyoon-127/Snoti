@@ -10,6 +10,8 @@ export type Profile = {
   preferredWindows: PreferredWindow[];
   preferredDailyMaxMinutes: number | null;
   preferredClassDurationMinutes: number;
+  // 한 번도 고른 적 없으면 null — 화면에서는 DEFAULT_AVATAR_COLOR(회색)로 보여준다.
+  avatarColor: string | null;
 };
 
 // 신규 사용자 생성 시 handle_new_user 트리거가 profiles 행을 자동으로 만들어주므로
@@ -24,7 +26,7 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes, preferred_class_duration_minutes"
+      "display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes, preferred_class_duration_minutes, avatar_color"
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -43,7 +45,27 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
       : [],
     preferredDailyMaxMinutes: data.preferred_daily_max_minutes,
     preferredClassDurationMinutes: data.preferred_class_duration_minutes,
+    avatarColor: data.avatar_color,
   };
+}
+
+export async function updateAvatarColor(supabase: TypedClient, avatarColor: string): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ avatar_color: avatarColor })
+    .eq("id", user.id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 // 수업 시간을 저장할 때마다(ClassMeetingsField 사용처들) 호출해서, "다음에 새 수업 시간을

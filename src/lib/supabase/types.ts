@@ -16,6 +16,7 @@ export type Database = {
           preferred_daily_max_minutes: number | null;
           preferred_class_duration_minutes: number;
           created_at: string;
+          avatar_color: string | null;
         };
         Insert: {
           id: string;
@@ -25,6 +26,7 @@ export type Database = {
           preferred_daily_max_minutes?: number | null;
           preferred_class_duration_minutes?: number;
           created_at?: string;
+          avatar_color?: string | null;
         };
         Update: {
           id?: string;
@@ -34,6 +36,7 @@ export type Database = {
           preferred_daily_max_minutes?: number | null;
           preferred_class_duration_minutes?: number;
           created_at?: string;
+          avatar_color?: string | null;
         };
         Relationships: [];
       };

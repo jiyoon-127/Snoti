@@ -8,11 +8,13 @@ import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
+import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
+import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
-import { loadProfile, updateDisplayName, updatePreferences } from "@/lib/supabase/profile";
+import { loadProfile, updateDisplayName, updateAvatarColor, updatePreferences } from "@/lib/supabase/profile";
 import {
   isPushSupported,
   getExistingPushSubscription,
@@ -34,6 +36,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [account, setAccount] = useState<AccountState | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [avatarColor, setAvatarColor] = useState<string | null>(null);
   const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
@@ -71,6 +74,7 @@ export default function SettingsPage() {
             email: userResult.user?.email ?? null,
           });
           setDisplayName(profile?.displayName ?? "");
+          setAvatarColor(profile?.avatarColor ?? DEFAULT_AVATAR_COLOR);
           if (profile) {
             setPreferredWindows(profile.preferredWindows);
             setDailyMaxMinutesInput(
@@ -124,6 +128,20 @@ export default function SettingsPage() {
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : "표시 이름을 저장하지 못했어요."
+      );
+    }
+  }
+
+  async function handleSaveAvatarColor(next: string) {
+    const previous = avatarColor;
+    setAvatarColor(next);
+    try {
+      const supabase = createClient();
+      await updateAvatarColor(supabase, next);
+    } catch (error) {
+      setAvatarColor(previous);
+      setLoadError(
+        error instanceof Error ? error.message : "프로필 색을 저장하지 못했어요."
       );
     }
   }
@@ -271,6 +289,29 @@ export default function SettingsPage() {
               value={displayName}
               onChange={handleSaveDisplayName}
             />
+
+            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">프로필 색</p>
+              <div className="mt-3 flex items-center gap-3">
+                <FriendAvatar colorClass={avatarColor ?? DEFAULT_AVATAR_COLOR} />
+                <div className="flex flex-wrap gap-2">
+                  {AVATAR_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      aria-label={`프로필 색 ${color}`}
+                      onClick={() => handleSaveAvatarColor(color)}
+                      className={`h-8 w-8 rounded-full ${color} ${
+                        avatarColor === color
+                          ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-offset-slate-900 dark:ring-slate-50"
+                          : ""
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <PreferredWindowsField
               windows={preferredWindows}
               onChange={handleChangeWindows}
