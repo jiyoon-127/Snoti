@@ -118,6 +118,32 @@ export async function loadUnreadFriendNotificationCount(supabase: TypedClient): 
   return count ?? 0;
 }
 
+// "홈" 탭 배지 전용 — 친구 관련 알림(FRIEND_NOTIFICATION_TYPES)이 아닌 나머지(daily_reminder,
+// today_summary 등 "메인 알림")만 센다. 친구 알림은 친구 탭 배지가 따로 세고 있어서, 여기서
+// 또 세면 같은 알림이 두 탭에 중복으로 표시된다.
+export async function loadUnreadGeneralNotificationCount(supabase: TypedClient): Promise<number> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false)
+    .not("type", "in", `(${FRIEND_NOTIFICATION_TYPES.join(",")})`);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return count ?? 0;
+}
+
 export async function markAllRead(supabase: TypedClient): Promise<void> {
   const {
     data: { user },

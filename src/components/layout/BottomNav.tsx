@@ -10,7 +10,10 @@ import {
   UsersIcon,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadUnreadFriendNotificationCount } from "@/lib/supabase/notifications";
+import {
+  loadUnreadFriendNotificationCount,
+  loadUnreadGeneralNotificationCount,
+} from "@/lib/supabase/notifications";
 import type { ComponentType, SVGProps } from "react";
 
 type Tab = {
@@ -21,9 +24,8 @@ type Tab = {
   isActive: (pathname: string) => boolean;
 };
 
-// "친구" 탭 배지는 친구 요청/수락/응원 알림만 센다(daily_reminder 같은 친구와 무관한 알림은
-// 빼고) — loadUnreadFriendNotificationCount 참고.
-const BADGE_TAB_KEY = "friends";
+// "친구" 탭 배지는 친구 요청/수락/응원 알림만, "홈" 탭 배지는 그 외 나머지(daily_reminder,
+// today_summary 같은 "메인 알림")만 센다 — 같은 알림이 두 탭에 같이 뜨지 않도록 서로 배타적이다.
 const UNREAD_POLL_INTERVAL_MS = 30_000;
 
 const TABS: Tab[] = [
@@ -67,7 +69,12 @@ const TABS: Tab[] = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [friendUnreadCount, setFriendUnreadCount] = useState(0);
+  const [generalUnreadCount, setGeneralUnreadCount] = useState(0);
+  const badgeCountByTabKey: Record<string, number> = {
+    friends: friendUnreadCount,
+    home: generalUnreadCount,
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -75,8 +82,14 @@ export function BottomNav() {
     async function refresh() {
       try {
         const supabase = createClient();
-        const count = await loadUnreadFriendNotificationCount(supabase);
-        if (!cancelled) setUnreadCount(count);
+        const [friendCount, generalCount] = await Promise.all([
+          loadUnreadFriendNotificationCount(supabase),
+          loadUnreadGeneralNotificationCount(supabase),
+        ]);
+        if (!cancelled) {
+          setFriendUnreadCount(friendCount);
+          setGeneralUnreadCount(generalCount);
+        }
       } catch {
         // 배지는 부가 정보라 실패해도 조용히 무시 (다음 폴링에서 다시 시도)
       }
@@ -98,6 +111,7 @@ export function BottomNav() {
       {TABS.map((tab) => {
         const active = tab.isActive(pathname);
         const Icon = tab.icon;
+        const badgeCount = badgeCountByTabKey[tab.key] ?? 0;
         return (
           <Link
             key={tab.key}
@@ -114,12 +128,12 @@ export function BottomNav() {
           >
             <span className="relative">
               <Icon className="h-6 w-6" />
-              {tab.key === BADGE_TAB_KEY && unreadCount > 0 && (
+              {badgeCount > 0 && (
                 <span
                   className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white"
-                  aria-label={`읽지 않은 알림 ${unreadCount}개`}
+                  aria-label={`읽지 않은 알림 ${badgeCount}개`}
                 >
-                  {unreadCount > 9 ? "9+" : unreadCount}
+                  {badgeCount > 9 ? "9+" : badgeCount}
                 </span>
               )}
             </span>
