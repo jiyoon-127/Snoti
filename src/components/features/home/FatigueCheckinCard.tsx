@@ -28,21 +28,28 @@ export function FatigueCheckinCard({
 }: {
   // 오늘 이미 체크인했으면(홈 화면을 나갔다 다시 들어온 경우 등) "완료" 요약을 또 보여줄 필요는
   // 없다는 피드백 — 그 기분을 "선택하는 순간"에만 한 번 잠깐 보여주면 충분하다. 그래서
-  // initialScore로 이미 완료된 채 마운트되면 아예 아무것도 안 그리고(isDismissed=true로 시작),
+  // initialScore가 있으면(= 서버에 이미 오늘 기록이 있으면) 아예 아무것도 안 그리고,
   // 이번 방문에서 직접 골랐을 때만(justSubmitted) 잠깐 보여줬다가 사라지게 한다.
   initialScore?: number | null;
   onSubmit: (score: number) => Promise<void>;
 }) {
-  const [selectedScore, setSelectedScore] = useState<number | null>(initialScore);
+  const [selectedScore, setSelectedScore] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isDone, setIsDone] = useState(initialScore !== null);
+  const [isDone, setIsDone] = useState(false);
   // "완료" 요약으로 전환되는 순간 바로 뿅 바뀌지 않고 살짝 페이드되도록, 마운트 한 틱 뒤에
   // 투명도를 올린다(라이브러리 없이 CSS 트랜지션만으로 "전환 모션"을 만드는 가장 가벼운 방법).
   const [isDoneVisible, setIsDoneVisible] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
-  // 이미 완료된 상태로 들어왔으면(initialScore 있음) 요약조차 안 보여주고 바로 숨긴다.
-  const [isDismissed, setIsDismissed] = useState(initialScore !== null);
+  const [isDismissed, setIsDismissed] = useState(false);
+
+  // "오늘 이미 체크인했다"는 state로 한 번 옮겨 담아두지 않고(useEffect로 동기화하지 않고)
+  // 매 렌더마다 prop에서 직접 계산한다 — Next.js 라우터가 탭을 오갈 때 이 컴포넌트를 완전히
+  // 새로 마운트하는 대신 재사용하는 경우가 있어서(다른 탭에 있는 동안 홈 화면이 백그라운드에서
+  // 다시 그려짐), state로 한 번 복사해두면 그 이후 initialScore가 바뀌어도 안 바뀐 채 남는
+  // 버그가 있었다. 방금 직접 고른 경우(justSubmitted)에는 이 조건과 무관하게 애니메이션을
+  // 끝까지 보여준다.
+  const alreadyDoneFromServer = initialScore !== null && !justSubmitted;
 
   useEffect(() => {
     if (!justSubmitted) return;
@@ -75,7 +82,7 @@ export function FatigueCheckinCard({
     }
   }
 
-  if (isDismissed) return null;
+  if (isDismissed || alreadyDoneFromServer) return null;
 
   if (isDone && selectedScore !== null) {
     return (

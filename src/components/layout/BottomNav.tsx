@@ -102,6 +102,12 @@ export function BottomNav() {
           <Link
             key={tab.key}
             href={tab.href}
+            // 미리 불러오기(prefetch)를 켜두면 다른 탭에 있는 동안 홈 화면을 미리 한 번 그려두는데,
+            // 그 시점엔 아직 체크인·일정 같은 데이터를 못 가져온 상태라 그 "빈 상태"가 그대로
+            // 캐시됐다가 실제로 탭을 누르면 다시 보여지는 문제가 있었다(오늘 컨디션 체크를 이미
+            // 했는데도 다시 묻는 화면이 뜸). 탭 이동은 어차피 즉시 눌러서 가는 거라 미리 불러올
+            // 필요가 없어서, 끄는 게 더 안전하다.
+            prefetch={false}
             className={`flex flex-col items-center gap-1 px-4 py-1.5 ${
               active ? "text-sky-500 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"
             }`}
