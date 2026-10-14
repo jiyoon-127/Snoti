@@ -385,6 +385,7 @@ export type Database = {
           start_date: string;
           end_date: string;
           is_current: boolean;
+          custom_label: string | null;
           created_at: string;
         };
         Insert: {
@@ -393,6 +394,7 @@ export type Database = {
           start_date: string;
           end_date: string;
           is_current?: boolean;
+          custom_label?: string | null;
           created_at?: string;
         };
         Update: {
@@ -401,6 +403,7 @@ export type Database = {
           start_date?: string;
           end_date?: string;
           is_current?: boolean;
+          custom_label?: string | null;
           created_at?: string;
         };
         Relationships: [];

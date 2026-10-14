@@ -8,13 +8,12 @@ import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { loadRoutineSummaries, type SavedRoutineSummary } from "@/lib/supabase/routines";
 import { loadMonthDeadlines, CALENDAR_LEGEND } from "@/lib/supabase/calendarDeadlines";
-import { loadSemester } from "@/lib/supabase/semesters";
+import { loadSemester, effectiveSemesterLabel, semesterLabelFor } from "@/lib/supabase/semesters";
 import { todayDateOnly } from "@/lib/scheduling/format";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
-const SEMESTER_LABEL = "2026년 1학기";
 const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
@@ -55,6 +54,7 @@ export default function SemesterOverviewPage() {
     endYear: number;
     endMonth: number;
   } | null>(null);
+  const [semesterLabel, setSemesterLabel] = useState(() => semesterLabelFor(todayDateOnly()));
   const [displayedYear, setDisplayedYear] = useState(() => currentYearMonth().year);
   const [displayedMonth, setDisplayedMonth] = useState(() => currentYearMonth().month);
   const [monthLabel, setMonthLabel] = useState("");
@@ -83,6 +83,7 @@ export default function SemesterOverviewPage() {
           const [startYear, startMonth] = semester.startDate.split("-").map(Number);
           const [endYear, endMonth] = semester.endDate.split("-").map(Number);
           setSemesterBounds({ startYear, startMonth, endYear, endMonth });
+          setSemesterLabel(effectiveSemesterLabel(semester));
 
           const today = currentYearMonth();
           const todayKey = monthKey(today.year, today.month);
@@ -170,7 +171,7 @@ export default function SemesterOverviewPage() {
       <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-10 w-auto" />
         <div className="text-right">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{SEMESTER_LABEL}</h1>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{semesterLabel}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : ""}
           </p>

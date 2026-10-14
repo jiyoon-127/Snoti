@@ -10,7 +10,7 @@ import { AssignmentsField } from "@/components/features/syllabus/AssignmentsFiel
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
-import { saveSemester } from "@/lib/supabase/semesters";
+import { saveSemester, semesterLabelFor } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
 import { loadSemester } from "@/lib/supabase/semesters";
@@ -46,6 +46,7 @@ export default function SemesterSetupPage() {
   const router = useRouter();
   const [semesterStart, setSemesterStart] = useState("");
   const [semesterEnd, setSemesterEnd] = useState("");
+  const [customLabel, setCustomLabel] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
   const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
@@ -76,6 +77,7 @@ export default function SemesterSetupPage() {
         if (semester) {
           setSemesterStart(semester.startDate);
           setSemesterEnd(semester.endDate);
+          setCustomLabel(semester.customLabel ?? "");
         }
       } catch {
         // 못 불러와도 빈 값/기본값으로 그냥 진행한다.
@@ -114,8 +116,13 @@ export default function SemesterSetupPage() {
       // 1) 과목·과제·수업 시간 저장 (과목이 0개면 그냥 빈 배열로 넘어간다)
       const savedCourses = await saveCourses(supabase, courses);
 
-      // 2) 학기 시작/종료일 저장
-      await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+      // 2) 학기 시작/종료일 저장 — 이름 칸을 비워두면 null로 저장해서, 화면에선 자동 계산한
+      // "N학기" 이름으로 보이게 한다(effectiveSemesterLabel).
+      await saveSemester(supabase, {
+        startDate: semesterStart,
+        endDate: semesterEnd,
+        customLabel: customLabel.trim() === "" ? null : customLabel.trim(),
+      });
 
       // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
       const {
@@ -186,6 +193,19 @@ export default function SemesterSetupPage() {
               className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-2 text-sm"
             />
           </div>
+
+          <p className="mt-3 text-sm text-slate-400 dark:text-slate-500">
+            학기 이름 (선택)
+          </p>
+          <input
+            type="text"
+            value={customLabel}
+            onChange={(event) => setCustomLabel(event.target.value)}
+            placeholder={
+              semesterStart ? `비워두면 "${semesterLabelFor(semesterStart)}"로 자동 표시돼요` : "비워두면 자동으로 계산해서 표시돼요"
+            }
+            className="mt-2 w-full rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm"
+          />
         </div>
 
         <div className="mt-4">

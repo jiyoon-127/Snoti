@@ -6,16 +6,16 @@ import { StreakHeatmap } from "@/components/features/streak/StreakHeatmap";
 import { ChevronLeftIcon, FlameIcon, SparkleIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
-import { loadSemester } from "@/lib/supabase/semesters";
+import { loadSemester, effectiveSemesterLabel } from "@/lib/supabase/semesters";
 import { loadStreakRecord, type StreakRecordData } from "@/lib/supabase/streak";
 
 // `/semester/streak-record` — 스트릭 기록 (ui_designs/32_streak_record.png)
-const SEMESTER_LABEL = "2026년 1학기";
 const BACK_ROUTE = "/home/streak";
 
 export default function StreakRecordPage() {
   const router = useRouter();
   const [record, setRecord] = useState<StreakRecordData | null>(null);
+  const [semesterLabel, setSemesterLabel] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,6 +29,7 @@ export default function StreakRecordPage() {
           if (!cancelled) setLoadError("먼저 학기 시작일/종료일을 등록해주세요.");
           return;
         }
+        if (!cancelled) setSemesterLabel(effectiveSemesterLabel(semester));
         const result = await loadStreakRecord(supabase, semester);
         if (!cancelled) setRecord(result);
       } catch (error) {
@@ -67,7 +68,7 @@ export default function StreakRecordPage() {
         </button>
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">스트릭 기록</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{SEMESTER_LABEL}</p>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{semesterLabel}</p>
         </div>
       </div>
 

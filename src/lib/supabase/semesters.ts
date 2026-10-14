@@ -3,7 +3,24 @@ import type { Database } from "@/lib/supabase/types";
 
 type TypedClient = SupabaseClient<Database>;
 
-export type SemesterInput = { startDate: string; endDate: string };
+// customLabel: undefined면 "이 값은 안 건드린다"(기존 저장된 값 유지), null/빈 문자열이면
+// "직접 정한 이름을 지운다"(자동 계산으로 되돌림) — 구분이 필요한 이유는 아래 saveSemester 주석 참고.
+export type SemesterInput = { startDate: string; endDate: string; customLabel?: string | null };
+
+// 학기 시작월로 "N학기"를 가른다 — 1~7월 시작이면 1학기(봄), 8~12월 시작이면 2학기(가을).
+// 예전엔 화면마다 "2026년 1학기"로 아예 고정돼 있어서, 2학기에 등록한 과목도 전부 1학기라고
+// 떴었다.
+export function semesterLabelFor(startDateIso: string): string {
+  const [year, month] = startDateIso.split("-").map(Number);
+  return `${year}년 ${month <= 7 ? 1 : 2}학기`;
+}
+
+// 화면에 보여줄 "진짜" 학기 이름 — 사용자가 직접 정한 이름(custom_label)이 있으면 그걸, 없으면
+// 자동 계산한 이름을 쓴다.
+export function effectiveSemesterLabel(semester: { startDate: string; customLabel?: string | null }): string {
+  const trimmed = semester.customLabel?.trim();
+  return trimmed ? trimmed : semesterLabelFor(semester.startDate);
+}
 
 // 학기 시작일/종료일을 저장한다. "현재 학기"가 이미 있으면 그 학기 내용을 수정하는 것으로 보고
 // 덮어쓰고, 없으면(첫 등록) 새로 만든다. 지난 학기 기록은 건드리지 않는다.
@@ -31,9 +48,20 @@ export async function saveSemester(
   }
 
   if (current) {
+    // customLabel이 undefined면(이 입력칸이 아예 없는 화면에서 호출한 경우) 기존에 저장된 이름을
+    // 그대로 둔다 — 안 그러면 "학기 직접 입력" 화면이 아닌 다른 경로(강의계획서 업로드 검토 화면)
+    // 에서 저장할 때마다 애써 지어둔 이름이 매번 지워진다.
+    const updatePayload: { start_date: string; end_date: string; custom_label?: string | null } = {
+      start_date: input.startDate,
+      end_date: input.endDate,
+    };
+    if (input.customLabel !== undefined) {
+      updatePayload.custom_label = input.customLabel;
+    }
+
     const { data, error } = await supabase
       .from("semesters")
-      .update({ start_date: input.startDate, end_date: input.endDate })
+      .update(updatePayload)
       .eq("id", current.id)
       .select("id")
       .single();
@@ -47,7 +75,12 @@ export async function saveSemester(
 
   const { data, error } = await supabase
     .from("semesters")
-    .insert({ user_id: user.id, start_date: input.startDate, end_date: input.endDate })
+    .insert({
+      user_id: user.id,
+      start_date: input.startDate,
+      end_date: input.endDate,
+      custom_label: input.customLabel ?? null,
+    })
     .select("id")
     .single();
 
@@ -84,7 +117,13 @@ export async function startNewSemester(
 
   const { data, error } = await supabase
     .from("semesters")
-    .insert({ user_id: user.id, start_date: input.startDate, end_date: input.endDate, is_current: true })
+    .insert({
+      user_id: user.id,
+      start_date: input.startDate,
+      end_date: input.endDate,
+      custom_label: input.customLabel ?? null,
+      is_current: true,
+    })
     .select("id")
     .single();
 
@@ -99,7 +138,7 @@ export async function startNewSemester(
 export async function loadSemester(supabase: TypedClient): Promise<SemesterInput | null> {
   const { data, error } = await supabase
     .from("semesters")
-    .select("start_date, end_date")
+    .select("start_date, end_date, custom_label")
     .eq("is_current", true)
     .maybeSingle();
 
@@ -107,7 +146,9 @@ export async function loadSemester(supabase: TypedClient): Promise<SemesterInput
     throw new Error(error.message);
   }
 
-  return data ? { startDate: data.start_date, endDate: data.end_date } : null;
+  return data
+    ? { startDate: data.start_date, endDate: data.end_date, customLabel: data.custom_label }
+    : null;
 }
 
 // 리포트의 "지난 학기 대비" 비교용 — 가장 최근에 끝난(is_current=false) 학기. 없으면 null(비교 불가).
