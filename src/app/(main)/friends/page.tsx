@@ -20,9 +20,18 @@ import {
   sendCheer,
   type IncomingRequest,
   type FriendListResult,
+  type CheerReaction,
 } from "@/lib/supabase/friends";
 
 // `/friends` — 친구 (ui_designs/15_friends.png)
+
+const CHEER_EMOJI: Record<CheerReaction, string> = {
+  fire: "🔥",
+  heart: "❤️",
+  like: "👍",
+  sad: "😔💧",
+  tongue: "😝",
+};
 
 function focusingMinutes(startedAt: string): number {
   return Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000));
@@ -142,18 +151,18 @@ export default function FriendsPage() {
     }
   }
 
-  async function handleCheer(friendId: string) {
+  async function handleCheer(friendId: string, reaction: CheerReaction) {
     try {
       const supabase = createClient();
-      await sendCheer(supabase, friendId);
+      await sendCheer(supabase, friendId, reaction);
       setFriendData((current) => {
         if (!current) return current;
         const friends = current.friends.map((friend) =>
-          friend.id === friendId ? { ...friend, hasCheered: true } : friend
+          friend.id === friendId ? { ...friend, cheeredReaction: reaction } : friend
         );
         const liveFocus =
           current.liveFocus && current.liveFocus.friend.id === friendId
-            ? { ...current.liveFocus, friend: { ...current.liveFocus.friend, hasCheered: true } }
+            ? { ...current.liveFocus, friend: { ...current.liveFocus.friend, cheeredReaction: reaction } }
             : current.liveFocus;
         return { ...current, friends, liveFocus };
       });
@@ -283,7 +292,9 @@ export default function FriendsPage() {
             <FlameIcon filled className="h-4 w-4 shrink-0" />
             오늘{" "}
             <span className="font-bold">
-              {friendData.cheeredByToday.map((name) => `${name}님`).join(", ")}
+              {friendData.cheeredByToday
+                .map((item) => `${item.name}님(${CHEER_EMOJI[item.reaction]})`)
+                .join(", ")}
             </span>
             이 응원을 보냈어요
           </div>

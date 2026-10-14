@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { notificationMessage, type NotificationType, type TodaySummaryPayload } from "@/lib/notifications/messageFor";
+import {
+  notificationMessage,
+  type NotificationType,
+  type TodaySummaryPayload,
+  type CheerPayload,
+} from "@/lib/notifications/messageFor";
 
 export const runtime = "nodejs";
 
@@ -23,7 +28,7 @@ type NotificationWebhookPayload = {
     user_id?: string;
     actor_user_id?: string | null;
     type?: NotificationType;
-    payload?: TodaySummaryPayload | null;
+    payload?: TodaySummaryPayload | CheerPayload | null;
   };
 };
 

@@ -488,18 +488,21 @@ export type Database = {
           from_user_id: string;
           to_user_id: string;
           created_at: string;
+          reaction: "fire" | "heart" | "tongue" | "like" | "sad";
         };
         Insert: {
           id?: string;
           from_user_id: string;
           to_user_id: string;
           created_at?: string;
+          reaction?: "fire" | "heart" | "tongue" | "like" | "sad";
         };
         Update: {
           id?: string;
           from_user_id?: string;
           to_user_id?: string;
           created_at?: string;
+          reaction?: "fire" | "heart" | "tongue" | "like" | "sad";
         };
         Relationships: [];
       };

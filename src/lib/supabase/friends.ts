@@ -35,19 +35,22 @@ export type IncomingRequest = {
   requesterName: string;
 };
 
+export type CheerReaction = "fire" | "heart" | "tongue" | "like" | "sad";
+
 export type Friend = {
   id: string;
   name: string;
   avatarColor: string;
   streakDays: number;
   status: string;
-  hasCheered: boolean;
+  // 오늘 이 친구에게 내가 보낸 반응 — 안 보냈으면 null("응원" 버튼), 보냈으면 그 반응 아이콘만 보여준다.
+  cheeredReaction: CheerReaction | null;
 };
 
 export type FriendListResult = {
   friends: Friend[];
   liveFocus: { friend: Friend; startedAt: string } | null;
-  cheeredByToday: string[]; // 오늘 나를 응원한 친구들의 이름 (배너 표시용)
+  cheeredByToday: { name: string; reaction: CheerReaction }[]; // 오늘 나를 응원한 친구들 (배너 표시용)
 };
 
 async function requireUser(supabase: TypedClient) {
@@ -230,13 +233,13 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
     supabase.rpc("get_friend_focus_status", { friend_ids: friendIds }),
     supabase
       .from("cheers")
-      .select("to_user_id")
+      .select("to_user_id, reaction")
       .eq("from_user_id", user.id)
       .in("to_user_id", friendIds)
       .gte("created_at", `${today}T00:00:00+09:00`),
     supabase
       .from("cheers")
-      .select("from_user_id")
+      .select("from_user_id, reaction")
       .eq("to_user_id", user.id)
       .in("from_user_id", friendIds)
       .gte("created_at", `${today}T00:00:00+09:00`),
@@ -252,9 +255,10 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
     (profilesResult.data ?? []).map((profile) => [profile.id, profile.display_name])
   );
 
-  const cheeredByToday = (receivedCheerResult.data ?? []).map(
-    (row) => nameById.get(row.from_user_id) ?? "알 수 없음"
-  );
+  const cheeredByToday = (receivedCheerResult.data ?? []).map((row) => ({
+    name: nameById.get(row.from_user_id) ?? "알 수 없음",
+    reaction: row.reaction,
+  }));
 
   const activityByFriend = new Map<string, Set<string>>();
   for (const row of streakResult.data ?? []) {
@@ -266,7 +270,9 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
   const focusStartedAtByFriend = new Map(
     (focusResult.data ?? []).map((row) => [row.user_id, row.started_at])
   );
-  const cheeredIds = new Set((cheerResult.data ?? []).map((row) => row.to_user_id));
+  const reactionByFriendId = new Map(
+    (cheerResult.data ?? []).map((row) => [row.to_user_id, row.reaction])
+  );
 
   let liveFocus: FriendListResult["liveFocus"] = null;
 
@@ -285,7 +291,7 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
       avatarColor: avatarColorFor(friendId),
       streakDays: currentStreakDays,
       status: isFocusingNow ? "지금 집중 중" : todayActive ? "오늘 완료" : "아직 시작 전",
-      hasCheered: cheeredIds.has(friendId),
+      cheeredReaction: reactionByFriendId.get(friendId) ?? null,
     };
 
     if (isFocusingNow && !liveFocus) {
@@ -301,12 +307,16 @@ export async function loadFriends(supabase: TypedClient): Promise<FriendListResu
   return { friends, liveFocus, cheeredByToday };
 }
 
-export async function sendCheer(supabase: TypedClient, toUserId: string): Promise<void> {
+export async function sendCheer(
+  supabase: TypedClient,
+  toUserId: string,
+  reaction: CheerReaction
+): Promise<void> {
   const user = await requireUser(supabase);
 
   const { error } = await supabase
     .from("cheers")
-    .insert({ from_user_id: user.id, to_user_id: toUserId });
+    .insert({ from_user_id: user.id, to_user_id: toUserId, reaction });
 
   if (error) {
     throw new Error(error.message);
