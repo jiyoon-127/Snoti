@@ -49,10 +49,17 @@ export async function proxy(request: NextRequest) {
   // 되려면 로그인 전 상태에서도 열려 있어야 한다(안 그러면 튜토리얼이 뜨기도 전에 /login으로
   // 튕겨서 아무도 못 본다).
   const PUBLIC_PATHS = ["/login", "/", "/walkthrough"];
+  // Vercel Cron이 호출하는 경로들 — 크론은 로그인 세션 없이 서버-서버로 직접 호출하는데, 여기서
+  // 걸러지면 /login HTML로 리다이렉트되어 라우트 본문이 아예 실행되지 못한다(그 안의
+  // CRON_SECRET 검사까지 가지도 못함). 이 경로들은 각자 CRON_SECRET으로 스스로를 보호하므로
+  // 세션 검사에서 제외한다.
+  const CRON_PATHS = ["/api/calendar/auto-sync", "/api/reminders/daily-focus", "/api/reminders/daily-summary"];
   // 구글 로그인(OAuth) 콜백은 아직 세션이 생기기 전에 먼저 도착하는 요청이라, 이 경로만
   // 로그인 없이도 통과시켜줘야 그 안에서 code를 세션으로 교환할 수 있다.
   const isPublicPath =
-    PUBLIC_PATHS.includes(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/auth/callback");
+    PUBLIC_PATHS.includes(request.nextUrl.pathname) ||
+    request.nextUrl.pathname.startsWith("/auth/callback") ||
+    CRON_PATHS.includes(request.nextUrl.pathname);
 
   if (!user && !isPublicPath) {
     return NextResponse.redirect(new URL("/login", request.url));

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeftIcon, UserPlusIcon, HeartIcon, FlameIcon, BellIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, UserPlusIcon, HeartIcon, FlameIcon, BellIcon, CalendarIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -22,10 +22,11 @@ const TYPE_ICON: Record<AppNotification["type"], typeof UserPlusIcon> = {
   friend_accepted: UserPlusIcon,
   cheer: HeartIcon,
   daily_reminder: FlameIcon,
+  today_summary: CalendarIcon,
 };
 
 function routeFor(type: AppNotification["type"]): string {
-  if (type === "daily_reminder") return HOME_ROUTE;
+  if (type === "daily_reminder" || type === "today_summary") return HOME_ROUTE;
   return "/friends";
 }
 
@@ -153,7 +154,7 @@ export default function NotificationsPage() {
                   </span>
                   <span className="flex-1">
                     <span className="block text-base font-semibold text-slate-900 dark:text-slate-50">
-                      {notificationMessage(notification.type, notification.actorName)}
+                      {notificationMessage(notification.type, notification.actorName, notification.payload)}
                     </span>
                     <span className="block text-sm text-slate-400 dark:text-slate-500">
                       {formatRelativeTimeKorean(notification.createdAt)}

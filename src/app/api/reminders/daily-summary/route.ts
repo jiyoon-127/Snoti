@@ -1,0 +1,98 @@
+import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { TodaySummaryPayload } from "@/lib/notifications/messageFor";
+
+export const runtime = "nodejs";
+
+// Vercel Cron이 매일 아침 한 번 호출해서, "오늘 과제 2개, 시험 1개, 수업 3개 있어요"처럼
+// 당일 일정을 요약해 보내는 전용 라우트 — 홈 화면 위젯을 만들 수 없는 대신(PWA는 위젯 미지원)
+// 아침에 오늘 할 일을 한눈에 보여주는 알림으로 비슷한 역할을 하게 한다.
+const CRON_SECRET = process.env.CRON_SECRET;
+
+function todayKstRange(): { todayIso: string; startIso: string; endIso: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const todayIso = `${lookup.year}-${lookup.month}-${lookup.day}`;
+  return {
+    todayIso,
+    startIso: `${todayIso}T00:00:00+09:00`,
+    endIso: `${todayIso}T23:59:59+09:00`,
+  };
+}
+
+export async function POST(request: Request) {
+  if (CRON_SECRET) {
+    const authHeader = request.headers.get("authorization");
+    if (authHeader !== `Bearer ${CRON_SECRET}`) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+  }
+
+  const supabase = createAdminClient();
+  const { todayIso, startIso, endIso } = todayKstRange();
+
+  const [examCourses, dueAssignments, classBlocks, alreadyNotified] = await Promise.all([
+    supabase.from("courses").select("user_id, midterm_date, final_date"),
+    supabase
+      .from("assignments")
+      .select("due_date, is_completed, courses(user_id)")
+      .eq("due_date", todayIso)
+      .eq("is_completed", false),
+    supabase
+      .from("schedule_blocks")
+      .select("user_id")
+      .eq("tone", "class")
+      .gte("starts_at", startIso)
+      .lte("starts_at", endIso),
+    supabase
+      .from("notifications")
+      .select("user_id")
+      .eq("type", "today_summary")
+      .gte("created_at", startIso),
+  ]);
+
+  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified]) {
+    if (result.error) {
+      return NextResponse.json({ error: result.error.message }, { status: 500 });
+    }
+  }
+
+  const counts = new Map<string, TodaySummaryPayload>();
+  const bump = (userId: string, key: keyof TodaySummaryPayload) => {
+    const current = counts.get(userId) ?? { assignmentCount: 0, examCount: 0, classCount: 0 };
+    current[key] += 1;
+    counts.set(userId, current);
+  };
+
+  for (const course of examCourses.data ?? []) {
+    if (course.midterm_date === todayIso) bump(course.user_id, "examCount");
+    if (course.final_date === todayIso) bump(course.user_id, "examCount");
+  }
+  for (const assignment of dueAssignments.data ?? []) {
+    const userId = (assignment.courses as { user_id: string } | null)?.user_id;
+    if (userId) bump(userId, "assignmentCount");
+  }
+  for (const block of classBlocks.data ?? []) {
+    bump(block.user_id, "classCount");
+  }
+
+  const alreadyNotifiedIds = new Set((alreadyNotified.data ?? []).map((row) => row.user_id));
+
+  let sentCount = 0;
+  for (const [userId, payload] of counts) {
+    if (alreadyNotifiedIds.has(userId)) continue;
+    const { error: insertError } = await supabase
+      .from("notifications")
+      .insert({ user_id: userId, type: "today_summary", payload });
+    if (!insertError) sentCount += 1;
+  }
+
+  return NextResponse.json({ sentCount, usersWithTodayItems: counts.size });
+}
+
+export const GET = POST;
