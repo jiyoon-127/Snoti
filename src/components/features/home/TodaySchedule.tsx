@@ -7,9 +7,6 @@ import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import type { TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 
 const CALENDAR_ROUTE = "/home/calendar";
-// 과제 마감을 타임라인에 보여줄 때, "마감 시각 1시간 전 ~ 마감 시각"을 하나의 줄로 표시한다
-// (실제 schedule_blocks가 아니라 화면 표시용으로 만든 가짜 구간).
-const DEADLINE_DISPLAY_SPAN_MINUTES = 60;
 
 const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
   class: "전공",
@@ -51,13 +48,6 @@ function focusHref(item: UiScheduleBlock): string {
   return `/focus?${params.toString()}`;
 }
 
-function minutesToTimeLabel(totalMinutes: number): string {
-  const clamped = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60);
-  const hh = Math.floor(clamped / 60);
-  const mm = clamped % 60;
-  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-}
-
 function timeLabelToMinutes(time: string): number {
   const [hh, mm] = time.split(":").map(Number);
   return hh * 60 + mm;
@@ -70,7 +60,9 @@ function buildTimeline(
 ): TimelineEntry[] {
   const entries: TimelineEntry[] = items.map((item) => ({
     id: item.id,
-    sortKey: item.startsAt,
+    // "HH:MM" 형식으로 통일한다 — 아래 과제 마감 항목도 같은 형식을 써야 정렬 비교가 맞는다
+    // (예전엔 실제 일정은 전체 ISO 문자열, 마감 항목은 "HH:MM"만 써서 서로 비교가 안 맞았다).
+    sortKey: formatTimeKst(item.startsAt),
     timeLabel: formatTimeKst(item.startsAt),
     endTimeLabel: formatTimeKst(item.endsAt),
     title: scheduleBlockDisplayTitle(item),
@@ -90,11 +82,12 @@ function buildTimeline(
   for (const deadline of deadlines) {
     if (assignmentIdsAlreadyShown.has(deadline.id)) continue;
     const dueMinutes = timeLabelToMinutes(deadline.dueTime);
-    const startMinutes = dueMinutes - DEADLINE_DISPLAY_SPAN_MINUTES;
+    // 마감 시각 그 자체를 보여준다 — 예전엔 "1시간 전 ~ 마감"으로 꾸며서 보여줬는데, 큰 글씨로
+    // 뜨는 시각이 실제 마감 시각(마감 몇 시까지)과 달라서 헷갈린다는 피드백으로 뺐다.
     entries.push({
       id: `deadline-${deadline.id}`,
-      sortKey: minutesToTimeLabel(startMinutes),
-      timeLabel: minutesToTimeLabel(startMinutes),
+      sortKey: deadline.dueTime,
+      timeLabel: deadline.dueTime,
       endTimeLabel: deadline.dueTime,
       title: `과제 마감 — ${withCourseBracket(deadline.courseName, deadline.title)}`,
       categoryLabel: "과제",

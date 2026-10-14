@@ -50,47 +50,74 @@ export default function FocusPage({
 
   const [isPaused, setIsPaused] = useState(false);
   const [estimatedMinutes, setEstimatedMinutes] = useState(initialEstimatedMinutes);
-  const [remainingSeconds, setRemainingSeconds] = useState(initialEstimatedMinutes * 60);
-  const [overtimeSeconds, setOvertimeSeconds] = useState(0);
+  // remainingSeconds/overtimeSeconds를 하나로 묶어서 같이 갱신한다 — 아래 advanceTimer가 "남은
+  // 시간을 다 쓰고 넘친 만큼"을 한 번에 계산해야 하는데, 따로따로면 갱신 함수 안에서 서로의
+  // 최신값을 바로 못 읽어서 계산이 어긋난다.
+  const [timer, setTimer] = useState({
+    remainingSeconds: initialEstimatedMinutes * 60,
+    overtimeSeconds: 0,
+  });
   const [doNotDisturb, setDoNotDisturb] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [awayMessage, setAwayMessage] = useState<string | null>(null);
   const hiddenAtRef = useRef<number | null>(null);
+  // 마지막으로 시간을 계산했던 실제 시각 — setInterval의 "1초마다 1씩 깎기"는 창을 오래
+  // 최소화해두면(브라우저가 백그라운드 탭의 타이머를 늦추거나 아예 멈춰서) 실제로 지난 시간과
+  // 어긋난다. 그 대신 매번 "진짜 몇 초가 지났는지"를 시계로 계산해서 따라잡는다.
+  // 0으로만 시작해두고(렌더 중에는 Date.now()를 부르면 안 돼서), 실제 시각은 아래 interval
+  // 이펙트가 마운트되자마자 채워준다 — advanceTimer는 그 이후에만 호출된다.
+  const lastTickAtRef = useRef<number>(0);
 
   // remainingSeconds가 0이 되는 순간 자연스럽게 시간 초과 상태가 된다 (별도 상태로 동기화하지 않음)
-  const phase: "active" | "overtime" = remainingSeconds > 0 ? "active" : "overtime";
+  const phase: "active" | "overtime" = timer.remainingSeconds > 0 ? "active" : "overtime";
+
+  function advanceTimer() {
+    const now = Date.now();
+    const elapsedSeconds = Math.max(0, Math.round((now - lastTickAtRef.current) / 1000));
+    lastTickAtRef.current = now;
+    if (elapsedSeconds <= 0) return;
+    setTimer((prev) => {
+      if (elapsedSeconds <= prev.remainingSeconds) {
+        return { remainingSeconds: prev.remainingSeconds - elapsedSeconds, overtimeSeconds: prev.overtimeSeconds };
+      }
+      return {
+        remainingSeconds: 0,
+        overtimeSeconds: prev.overtimeSeconds + (elapsedSeconds - prev.remainingSeconds),
+      };
+    });
+  }
 
   useEffect(() => {
     if (isPaused) return;
-    const id = setInterval(() => {
-      setRemainingSeconds((seconds) => {
-        if (seconds > 0) return seconds - 1;
-        setOvertimeSeconds((overtime) => overtime + 1);
-        return 0;
-      });
-    }, 1000);
+    lastTickAtRef.current = Date.now();
+    const id = setInterval(advanceTimer, 1000);
     return () => clearInterval(id);
   }, [isPaused]);
 
-  // 다른 앱/탭으로 갔다가 돌아오면(화면이 숨겨졌다 다시 보이면) 눈치 문구를 하나 랜덤으로 띄운다.
+  // 다른 앱/탭으로 갔다가 돌아오면(화면이 숨겨졌다 다시 보이면) 눈치 문구를 하나 랜덤으로 띄우고,
+  // 다음 1초 틱을 기다리지 않고 바로 시간을 따라잡는다 — 안 그러면 돌아온 직후 잠깐 화면이
+  // 멈춰 보인다.
   useEffect(() => {
     function handleVisibilityChange() {
       if (document.visibilityState === "hidden") {
         hiddenAtRef.current = Date.now();
         return;
       }
-      if (document.visibilityState === "visible" && hiddenAtRef.current !== null) {
+      if (document.visibilityState !== "visible") return;
+
+      if (hiddenAtRef.current !== null) {
         const awaySeconds = (Date.now() - hiddenAtRef.current) / 1000;
         hiddenAtRef.current = null;
         if (awaySeconds >= AWAY_THRESHOLD_SECONDS) {
           setAwayMessage(AWAY_MESSAGES[Math.floor(Math.random() * AWAY_MESSAGES.length)]);
         }
       }
+      if (!isPaused) advanceTimer();
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, []);
+  }, [isPaused]);
 
   useEffect(() => {
     if (!awayMessage) return;
@@ -100,7 +127,7 @@ export default function FocusPage({
 
   async function handleComplete() {
     const elapsedMinutes = Math.round(
-      (estimatedMinutes * 60 - remainingSeconds) / 60
+      (estimatedMinutes * 60 - timer.remainingSeconds) / 60
     );
 
     if (!blockId) {
@@ -171,16 +198,16 @@ export default function FocusPage({
 
   function handleExtend() {
     setEstimatedMinutes((minutes) => minutes + EXTEND_MINUTES);
-    setRemainingSeconds(EXTEND_MINUTES * 60);
-    setOvertimeSeconds(0);
+    lastTickAtRef.current = Date.now();
+    setTimer({ remainingSeconds: EXTEND_MINUTES * 60, overtimeSeconds: 0 });
     setIsPaused(false);
   }
 
-  const overtimeMinutes = Math.floor(overtimeSeconds / 60);
+  const overtimeMinutes = Math.floor(timer.overtimeSeconds / 60);
   const totalElapsedMinutes = estimatedMinutes + overtimeMinutes;
   const ringPercent =
     phase === "active"
-      ? (remainingSeconds / (estimatedMinutes * 60)) * 100
+      ? (timer.remainingSeconds / (estimatedMinutes * 60)) * 100
       : 100;
 
   return (
@@ -230,7 +257,7 @@ export default function FocusPage({
             {phase === "active" ? (
               <div className="text-center">
                 <p className="text-4xl font-bold text-slate-900 dark:text-slate-50">
-                  {formatMMSS(remainingSeconds)}
+                  {formatMMSS(timer.remainingSeconds)}
                 </p>
                 <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">남은 집중 시간</p>
               </div>
