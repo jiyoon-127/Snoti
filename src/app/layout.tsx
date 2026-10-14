@@ -30,6 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="h-full flex flex-col" suppressHydrationWarning>
+        {/* iOS Safari는 터치(손가락)로 눌렀을 때 CSS :active가 안 먹는 오래된 특이한 동작 방식이
+            있는데, document에 touchstart 리스너가 하나라도 있으면 그때부턴 제대로 작동한다 —
+            아무 동작도 안 하는 리스너라 기능상 영향은 없고, 이 트릭만으로 :active가 켜진다. */}
+        <script dangerouslySetInnerHTML={{ __html: "document.addEventListener('touchstart', function(){}, {passive:true});" }} />
         {children}
       </body>
     </html>

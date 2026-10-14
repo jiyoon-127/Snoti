@@ -50,6 +50,17 @@ body {
   overflow-wrap: break-word;
 }
 
+/* 버튼 위에서 마우스 커서가 손가락 모양(클릭 가능 표시)으로 바뀌게 하고, 누르는 순간 살짝
+   어두워지게 해서 "눌렀다"는 느낌을 준다 — 브라우저 기본 스타일은 버튼에 cursor: pointer를
+   안 주고(링크와 다르게), 눌러도 색이 안 바뀌어서 클릭이 된 건지 알기 어려웠다. 앱 전체
+   버튼마다 일일이 손대지 않아도 되게 여기 한 번에 넣는다. */
+button:not(:disabled) {
+  cursor: pointer;
+}
+button:not(:disabled):active {
+  filter: brightness(0.92);
+}
+
 /* HomeCarousel처럼 스와이프로만 넘기는 가로 스크롤 영역에서 스크롤바를 숨긴다 */
 .no-scrollbar {
   scrollbar-width: none;
