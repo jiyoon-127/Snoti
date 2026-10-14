@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import type { NotificationType, TodaySummaryPayload, CheerPayload } from "@/lib/notifications/messageFor";
+import type { NotificationType, TodaySummaryPayload } from "@/lib/notifications/messageFor";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -12,8 +12,8 @@ export type AppNotification = {
   actorName: string | null;
   isRead: boolean;
   createdAt: string;
-  // today_summary·cheer일 때만 값이 있다 — 다른 타입은 고정 문구라 필요 없다.
-  payload: TodaySummaryPayload | CheerPayload | null;
+  // today_summary일 때만 값이 있다 — 다른 타입은 고정 문구라 필요 없다.
+  payload: TodaySummaryPayload | null;
 };
 
 // notifications.actor_user_id는 auth.users를 참조하고 profiles는 아니라서, PostgREST가
@@ -65,12 +65,7 @@ export async function loadNotifications(supabase: TypedClient): Promise<AppNotif
     actorName: row.actor_user_id ? (namesByActorId.get(row.actor_user_id) ?? null) : null,
     isRead: row.is_read,
     createdAt: row.created_at,
-    payload:
-      row.type === "today_summary"
-        ? (row.payload as unknown as TodaySummaryPayload)
-        : row.type === "cheer"
-          ? (row.payload as unknown as CheerPayload)
-          : null,
+    payload: row.type === "today_summary" ? (row.payload as unknown as TodaySummaryPayload) : null,
   }));
 }
 
@@ -97,8 +92,10 @@ export async function loadUnreadCount(supabase: TypedClient): Promise<number> {
 }
 
 // "친구" 탭 배지 전용 — daily_reminder(오늘 집중 안 했어요 등 친구와 무관한 알림)는 빼고,
-// 친구 요청/수락/응원만 센다. 홈 화면 종 아이콘(전체 안 읽은 알림)과는 의도적으로 다른 숫자다.
-const FRIEND_NOTIFICATION_TYPES: NotificationType[] = ["friend_request", "friend_accepted", "cheer"];
+// 친구 요청/수락만 센다. 응원(cheer)은 알림이 아니라 친구 탭 화면에서만 보여주기로 해서
+// (0036 마이그레이션) 여기엔 없다 — 배지도 안 올라가고 알림함에도 안 쌓인다.
+// 홈 화면 종 아이콘(전체 안 읽은 알림)과는 의도적으로 다른 숫자다.
+const FRIEND_NOTIFICATION_TYPES: NotificationType[] = ["friend_request", "friend_accepted"];
 
 export async function loadUnreadFriendNotificationCount(supabase: TypedClient): Promise<number> {
   const {
@@ -179,10 +176,10 @@ export async function markRead(supabase: TypedClient, id: string): Promise<void>
 
 // "친구" 탭(/friends)을 열면 그 탭 배지가 세는 알림(FRIEND_NOTIFICATION_TYPES)을 전부 읽음
 // 처리한다. 예전엔 friend_request만, 그것도 수락/거절 버튼을 눌러야만 읽음 처리됐는데,
-// friend_accepted("내 요청을 수락했어요")·cheer("응원을 보냈어요") 알림은 그 경로로는 전혀
-// 지워지지 않아서 친구 탭만 들어가서는 배지가 영영 안 사라지는 문제가 있었다 — 알림함(/notifications)
-// 에 따로 들어가서 눌러야만 지워졌다. 받은 친구 요청 자체는 이 함수와 무관하게 friendships 테이블을
-// 직접 보고 계속 표시된다(loadIncomingRequests) — "읽음"은 "봤다"는 뜻이지 "처리했다"는 뜻이 아니다.
+// friend_accepted("내 요청을 수락했어요") 알림은 그 경로로는 전혀 지워지지 않아서 친구 탭만
+// 들어가서는 배지가 영영 안 사라지는 문제가 있었다 — 알림함(/notifications)에 따로 들어가서
+// 눌러야만 지워졌다. 받은 친구 요청 자체는 이 함수와 무관하게 friendships 테이블을 직접 보고
+// 계속 표시된다(loadIncomingRequests) — "읽음"은 "봤다"는 뜻이지 "처리했다"는 뜻이 아니다.
 export async function markFriendNotificationsRead(supabase: TypedClient): Promise<void> {
   const {
     data: { user },

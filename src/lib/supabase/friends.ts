@@ -8,11 +8,11 @@ type TypedClient = SupabaseClient<Database>;
 const STREAK_LOOKBACK_DAYS = 60;
 // 회원가입 화면·설정 화면에서 고를 수 있는 "프로필 색" 선택지.
 export const AVATAR_COLORS = [
-  "bg-violet-400",
-  "bg-emerald-400",
-  "bg-rose-400",
-  "bg-sky-400",
-  "bg-amber-400",
+  "bg-violet-300",
+  "bg-emerald-300",
+  "bg-rose-300",
+  "bg-sky-300",
+  "bg-amber-300",
 ];
 // 한 번도 색을 고른 적 없으면(profiles.avatar_color가 null) 이 회색을 기본값으로 쓴다.
 export const DEFAULT_AVATAR_COLOR = "bg-slate-400";

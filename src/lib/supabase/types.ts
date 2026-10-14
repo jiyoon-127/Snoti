@@ -618,7 +618,7 @@ export type Database = {
           id: string;
           user_id: string;
           actor_user_id: string | null;
-          type: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder" | "today_summary";
+          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
           payload: Json | null;
           is_read: boolean;
           created_at: string;
@@ -627,7 +627,7 @@ export type Database = {
           id?: string;
           user_id: string;
           actor_user_id?: string | null;
-          type: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder" | "today_summary";
+          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
           payload?: Json | null;
           is_read?: boolean;
           created_at?: string;
@@ -636,7 +636,7 @@ export type Database = {
           id?: string;
           user_id?: string;
           actor_user_id?: string | null;
-          type?: "friend_request" | "friend_accepted" | "cheer" | "daily_reminder" | "today_summary";
+          type?: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
           payload?: Json | null;
           is_read?: boolean;
           created_at?: string;

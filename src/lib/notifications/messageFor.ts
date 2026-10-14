@@ -1,8 +1,8 @@
 // 알림 타입별 문구 — 인앱 알림함(클라이언트)과 웹 푸시 발송(서버 라우트) 양쪽에서 똑같이 쓴다.
+// 응원(cheer)은 알림이 아니라 친구 탭 화면에서만 보여주기로 해서(0036 마이그레이션) 여기 없다.
 export type NotificationType =
   | "friend_request"
   | "friend_accepted"
-  | "cheer"
   | "daily_reminder"
   | "today_summary";
 
@@ -25,24 +25,10 @@ function todaySummaryMessage(payload: TodaySummaryPayload | null): string {
   return `오늘 ${parts.join(", ")} 있어요`;
 }
 
-// cheer 전용 — 반응(불/하트/메롱/좋아요/슬퍼요)을 notifications.payload에 실어 보낸다. 이전
-// 버전(반응을 고르기 전)의 cheer 알림엔 payload가 없을 수 있어서, 그 경우엔 예전처럼 반응
-// 표시 없이 뭉뚱그려 보여준다.
-export type CheerReaction = "fire" | "heart" | "tongue" | "like" | "sad";
-export type CheerPayload = { reaction: CheerReaction };
-
-const CHEER_EMOJI: Record<CheerReaction, string> = {
-  fire: "🔥",
-  heart: "❤️",
-  like: "👍",
-  sad: "😔💧",
-  tongue: "😝",
-};
-
 export function notificationMessage(
   type: NotificationType,
   actorName: string | null,
-  payload?: TodaySummaryPayload | CheerPayload | null
+  payload?: TodaySummaryPayload | null
 ): string {
   const name = actorName ?? "누군가";
   switch (type) {
@@ -50,13 +36,9 @@ export function notificationMessage(
       return `${name}님이 친구 요청을 보냈어요`;
     case "friend_accepted":
       return `${name}님이 친구가 되었어요`;
-    case "cheer": {
-      const reaction = (payload as CheerPayload | null)?.reaction;
-      return reaction ? `${name}님이 ${CHEER_EMOJI[reaction]} 응원을 보냈어요` : `${name}님이 응원을 보냈어요`;
-    }
     case "daily_reminder":
       return "오늘 아직 집중을 시작하지 않았어요";
     case "today_summary":
-      return todaySummaryMessage((payload as TodaySummaryPayload | null) ?? null);
+      return todaySummaryMessage(payload ?? null);
   }
 }

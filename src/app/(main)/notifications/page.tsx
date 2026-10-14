@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeftIcon, UserPlusIcon, HeartIcon, FlameIcon, BellIcon, CalendarIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, UserPlusIcon, FlameIcon, BellIcon, CalendarIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -21,7 +21,6 @@ const HOME_ROUTE = "/home";
 const TYPE_ICON: Record<AppNotification["type"], typeof UserPlusIcon> = {
   friend_request: UserPlusIcon,
   friend_accepted: UserPlusIcon,
-  cheer: HeartIcon,
   daily_reminder: FlameIcon,
   today_summary: CalendarIcon,
 };
