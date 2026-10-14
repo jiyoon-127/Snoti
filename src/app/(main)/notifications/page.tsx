@@ -9,6 +9,7 @@ import {
   loadNotifications,
   markRead,
   markAllRead,
+  notifyNotificationsChanged,
   type AppNotification,
 } from "@/lib/supabase/notifications";
 import { notificationMessage } from "@/lib/notifications/messageFor";
@@ -62,6 +63,7 @@ export default function NotificationsPage() {
     try {
       const supabase = createClient();
       await markAllRead(supabase);
+      notifyNotificationsChanged();
     } catch {
       // 화면은 이미 읽음으로 바뀐 상태 유지 — 다음 새로고침 때 서버 값으로 다시 맞춰진다
     }
@@ -78,6 +80,7 @@ export default function NotificationsPage() {
       try {
         const supabase = createClient();
         await markRead(supabase, notification.id);
+        notifyNotificationsChanged();
       } catch {
         // 무시 — 읽음 표시 실패해도 이동은 계속 진행
       }

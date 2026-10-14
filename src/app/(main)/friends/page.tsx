@@ -8,6 +8,7 @@ import { UserPlusIcon, FlameIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { markFriendNotificationsRead, notifyNotificationsChanged } from "@/lib/supabase/notifications";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import {
@@ -82,6 +83,10 @@ export default function FriendsPage() {
         setFriendCode(profile?.friendCode ?? null);
         setFriendData(friendResult);
         setIncomingRequests(requestsResult);
+
+        // 이 탭에 들어온 것 자체가 "친구 관련 알림을 봤다"는 뜻이라, 배지를 바로 지운다.
+        await markFriendNotificationsRead(supabase);
+        notifyNotificationsChanged();
       } catch (error) {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : "불러오지 못했어요.");

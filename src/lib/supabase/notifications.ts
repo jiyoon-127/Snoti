@@ -176,3 +176,34 @@ export async function markRead(supabase: TypedClient, id: string): Promise<void>
     throw new Error(error.message);
   }
 }
+
+// "친구" 탭(/friends)을 열면 그 탭 배지가 세는 알림(FRIEND_NOTIFICATION_TYPES)을 전부 읽음
+// 처리한다. 예전엔 friend_request만, 그것도 수락/거절 버튼을 눌러야만 읽음 처리됐는데,
+// friend_accepted("내 요청을 수락했어요")·cheer("응원을 보냈어요") 알림은 그 경로로는 전혀
+// 지워지지 않아서 친구 탭만 들어가서는 배지가 영영 안 사라지는 문제가 있었다 — 알림함(/notifications)
+// 에 따로 들어가서 눌러야만 지워졌다. 받은 친구 요청 자체는 이 함수와 무관하게 friendships 테이블을
+// 직접 보고 계속 표시된다(loadIncomingRequests) — "읽음"은 "봤다"는 뜻이지 "처리했다"는 뜻이 아니다.
+export async function markFriendNotificationsRead(supabase: TypedClient): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return;
+
+  await supabase
+    .from("notifications")
+    .update({ is_read: true })
+    .eq("user_id", user.id)
+    .eq("is_read", false)
+    .in("type", FRIEND_NOTIFICATION_TYPES);
+}
+
+// 알림을 읽음 처리한 쪽(여기, 또는 /notifications)과 배지를 보여주는 쪽(BottomNav)이 서로 다른
+// 컴포넌트라서, 그냥 state만 바꿔서는 BottomNav가 바로 안 바뀐다(최대 30초 폴링 주기까지 기다려야
+// 했음 — "분명 읽었는데 배지가 안 사라진다"는 피드백의 또 다른 원인). 커스텀 이벤트로 "지금 막
+// 바뀌었으니 다시 세어봐"라고 즉시 알려준다.
+export const NOTIFICATIONS_CHANGED_EVENT = "snoti:notifications-changed";
+
+export function notifyNotificationsChanged(): void {
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+}

@@ -139,38 +139,13 @@ export async function loadIncomingRequests(
   }));
 }
 
-// friendships.user_id(요청 보낸 사람)가 notifications.actor_user_id, friendships.friend_user_id
-// (요청 받은 사람=나)가 notifications.user_id로 들어가 있다(notify_friend_request 트리거 참고) —
-// 수락/거절하면 그 알림도 "읽음" 처리해서, 이미 처리한 요청인데 친구 탭 배지가 계속 남아있지
-// 않게 한다. 알림을 못 찾거나 못 지워도(드문 경우) 수락/거절 자체는 이미 끝난 일이라 조용히 넘어간다.
-async function markRelatedFriendRequestNotificationRead(
-  supabase: TypedClient,
-  friendshipId: string
-): Promise<void> {
-  const { data: friendship } = await supabase
-    .from("friendships")
-    .select("user_id, friend_user_id")
-    .eq("id", friendshipId)
-    .maybeSingle();
-  if (!friendship) return;
-
-  await supabase
-    .from("notifications")
-    .update({ is_read: true })
-    .eq("user_id", friendship.friend_user_id)
-    .eq("actor_user_id", friendship.user_id)
-    .eq("type", "friend_request")
-    .eq("is_read", false);
-}
-
+// 친구 탭에 들어오면 friend_request/friend_accepted/cheer 알림을 전부 읽음 처리하므로
+// (markFriendNotificationsRead), 수락/거절 시점엔 친구 요청 알림이 이미 읽음 상태다 —
+// 여기서 따로 알림을 또 읽음 처리할 필요가 없다.
 export async function acceptFriendRequest(
   supabase: TypedClient,
   friendshipId: string
 ): Promise<void> {
-  // 알림 읽음 처리는 friendships 행이 삭제되지 않는 수락 쪽에서는 순서가 상관없지만, 거절(삭제)
-  // 전에 먼저 조회해둬야 하므로 두 함수 모두 "먼저 조회 → 처리 → 알림 읽음" 순서로 통일한다.
-  await markRelatedFriendRequestNotificationRead(supabase, friendshipId);
-
   const { error } = await supabase
     .from("friendships")
     .update({ status: "accepted" })
@@ -185,8 +160,6 @@ export async function rejectFriendRequest(
   supabase: TypedClient,
   friendshipId: string
 ): Promise<void> {
-  await markRelatedFriendRequestNotificationRead(supabase, friendshipId);
-
   const { error } = await supabase.from("friendships").delete().eq("id", friendshipId);
 
   if (error) {

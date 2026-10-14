@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   loadUnreadFriendNotificationCount,
   loadUnreadGeneralNotificationCount,
+  NOTIFICATIONS_CHANGED_EVENT,
 } from "@/lib/supabase/notifications";
 import type { ComponentType, SVGProps } from "react";
 
@@ -98,11 +99,15 @@ export function BottomNav() {
     refresh();
     const intervalId = setInterval(refresh, UNREAD_POLL_INTERVAL_MS);
     window.addEventListener("focus", refresh);
+    // 알림을 읽음 처리한 바로 그 화면에서(같은 탭, 새로고침 없이) 배지가 최대 30초까지
+    // 묵은 숫자로 남아있던 문제 — 읽음 처리하는 쪽에서 이 이벤트를 쏘면 바로 다시 센다.
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
 
     return () => {
       cancelled = true;
       clearInterval(intervalId);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
     };
   }, []);
 
