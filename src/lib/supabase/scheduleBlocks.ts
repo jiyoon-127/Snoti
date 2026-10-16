@@ -337,6 +337,28 @@ export async function loadScheduleBlockById(
   return data ? toUiScheduleBlock(data) : null;
 }
 
+// 오늘 스트릭 기록을 남기고(이미 남아있으면 조용히 건너뜀), 완료 기록 기반 개인화 보정 계수를
+// 재계산한다 — completeScheduleBlock(기존 일정 완료)과 logAdHocStudyBlock(즉석 집중 기록) 둘 다
+// "공부를 완료 처리"하는 거라 이 뒷정리를 공유한다.
+async function markTodayActiveAndRecomputeStats(supabase: TypedClient, userId: string): Promise<void> {
+  const { error: streakError } = await supabase.from("streak_activity").upsert(
+    { user_id: userId, activity_date: todayDateOnly() },
+    { onConflict: "user_id,activity_date", ignoreDuplicates: true }
+  );
+
+  if (streakError) {
+    throw new Error(streakError.message);
+  }
+
+  // 완료 기록 기반 개인화 보정 계수 재계산 (명세서 #12) — 부가 기능이라, 여기서 실패해도
+  // "완료 처리" 자체(위의 스트릭 저장까지)는 이미 끝난 상태이므로 사용자에게 에러를 보여주지 않고 조용히 넘어간다.
+  try {
+    await recomputeUserSchedulingStats(supabase, userId);
+  } catch {
+    // 통계 재계산 실패는 무시 — 다음 완료 시점에 다시 시도하면 된다.
+  }
+}
+
 // 집중 모드에서 "완료하기"를 눌렀을 때: 블록을 완료 처리하고, 오늘 스트릭 기록을 남긴다.
 // streak_activity는 (user_id, activity_date)가 unique라서, 오늘 이미 기록돼 있으면
 // upsert + ignoreDuplicates로 조용히 건너뛴다 (같은 날 여러 블록을 완료해도 중복 저장 안 됨).
@@ -362,22 +384,55 @@ export async function completeScheduleBlock(
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  const { error: streakError } = await supabase.from("streak_activity").upsert(
-    { user_id: user.id, activity_date: todayDateOnly() },
-    { onConflict: "user_id,activity_date", ignoreDuplicates: true }
-  );
+  await markTodayActiveAndRecomputeStats(supabase, user.id);
+}
 
-  if (streakError) {
-    throw new Error(streakError.message);
+// "그냥 집중하기"(스톱워치)로 미리 짜여있던 일정 없이 즉흥적으로 집중한 뒤, 끝나고 나서 과목·
+// 과제를 골라 기록할 때 쓴다 — 기존 일정을 "완료 처리"하는 게 아니라 새 schedule_blocks 행을
+// 처음부터 만든다(is_ai_placed: false — AI가 짠 게 아니라 사용자가 알아서 한 거라서).
+export async function logAdHocStudyBlock(
+  supabase: TypedClient,
+  input: {
+    title: string;
+    courseId: string;
+    assignmentId: string | null;
+    startsAt: string;
+    endsAt: string;
+    actualMinutes: number;
+  }
+): Promise<{ id: string }> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  // 완료 기록 기반 개인화 보정 계수 재계산 (명세서 #12) — 부가 기능이라, 여기서 실패해도
-  // "완료 처리" 자체(위의 스트릭 저장까지)는 이미 끝난 상태이므로 사용자에게 에러를 보여주지 않고 조용히 넘어간다.
-  try {
-    await recomputeUserSchedulingStats(supabase, user.id);
-  } catch {
-    // 통계 재계산 실패는 무시 — 다음 완료 시점에 다시 시도하면 된다.
+  const { data, error } = await supabase
+    .from("schedule_blocks")
+    .insert({
+      user_id: user.id,
+      course_id: input.courseId,
+      assignment_id: input.assignmentId,
+      title: input.title,
+      tone: "study",
+      starts_at: input.startsAt,
+      ends_at: input.endsAt,
+      is_ai_placed: false,
+      status: "completed",
+      actual_minutes: input.actualMinutes,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "집중 기록을 저장하지 못했어요.");
   }
+
+  await markTodayActiveAndRecomputeStats(supabase, user.id);
+
+  return data;
 }
 
 async function recomputeUserSchedulingStats(supabase: TypedClient, userId: string): Promise<void> {

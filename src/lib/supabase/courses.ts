@@ -156,6 +156,28 @@ export async function loadCourseSummaries(
   }));
 }
 
+export type CourseAssignmentOption = { id: string; title: string };
+
+// "그냥 집중하기"(즉석 집중 기록) 완료 화면에서 "이 과목의 무슨 과제 하셨어요?" 고를 때 쓴다 —
+// 이미 끝낸(is_completed) 과제는 골라봐야 의미가 없으니 아직 안 끝난 과제만 보여준다.
+export async function loadCourseAssignmentOptions(
+  supabase: TypedClient,
+  courseId: string
+): Promise<CourseAssignmentOption[]> {
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id, title")
+    .eq("course_id", courseId)
+    .eq("is_completed", false)
+    .order("due_date", { ascending: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ?? [];
+}
+
 // 과목 상세/수정 화면에서 쓰는 전체 정보 — 과목 본체 + 수업 시간 + 과제 목록을 한 번에 불러온다.
 export async function loadCourseDetail(
   supabase: TypedClient,

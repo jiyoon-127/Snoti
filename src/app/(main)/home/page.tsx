@@ -11,7 +11,7 @@ import { TodaySchedule } from "@/components/features/home/TodaySchedule";
 import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignments";
 import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
 import { HomeCarousel } from "@/components/features/home/HomeCarousel";
-import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon } from "@/components/ui/icons";
+import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -223,6 +223,16 @@ export default function HomePage() {
               setTodayFatigueScore(score);
             }}
           />
+
+          {/* 미리 짜둔 일정 없이, 지금 당장 집중하고 싶을 때 바로 시작하는 입구 — 끝나면
+              /focus/log에서 무슨 과목·과제였는지 나중에 고르게 한다. */}
+          <Link
+            href="/focus?mode=stopwatch"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
+          >
+            <PlayIcon className="h-4 w-4" />
+            바로 집중하기
+          </Link>
 
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">

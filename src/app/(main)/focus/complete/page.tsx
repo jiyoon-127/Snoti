@@ -31,11 +31,15 @@ export default function FocusCompletePage({
     actual?: string;
     streakBefore?: string;
     blockId?: string;
+    adHoc?: string;
   }>;
 }) {
   const router = useRouter();
-  const { title, estimated, actual, streakBefore, blockId } = use(searchParams);
+  const { title, estimated, actual, streakBefore, blockId, adHoc } = use(searchParams);
   const taskTitle = title || DEFAULT_TASK_TITLE;
+  // 계획에 없던 "그냥 집중하기"는 애초에 "예상 시간"이란 게 없어서, 예상 vs 실제 비교 대신
+  // 집중한 시간만 보여준다 (/focus/log에서 넘어올 때만 이 플래그가 붙는다).
+  const isAdHoc = adHoc === "1";
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTY_OPTIONS)[number]>(
     "적당함"
   );
@@ -152,31 +156,40 @@ export default function FocusCompletePage({
           )}
 
           <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">
-            자동 배치 일정 1개 완료
+            {isAdHoc ? "즉석 집중 기록 완료" : "자동 배치 일정 1개 완료"}
           </p>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-            <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
+        {isAdHoc ? (
+          <div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+            <p className="text-sm text-slate-400 dark:text-slate-500">집중한 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
-              {formatMinutesKorean(estimatedMinutes)}
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-            <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
-            <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
               {formatMinutesKorean(actualMinutes)}
-              {diffMinutes !== 0 && (
-                <span
-                  className={diffMinutes > 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"}
-                >
-                  {diffMinutes > 0 ? "↓" : "↑"}
-                </span>
-              )}
             </p>
           </div>
-        </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+              <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
+              <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
+                {formatMinutesKorean(estimatedMinutes)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+              <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
+              <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
+                {formatMinutesKorean(actualMinutes)}
+                {diffMinutes !== 0 && (
+                  <span
+                    className={diffMinutes > 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"}
+                  >
+                    {diffMinutes > 0 ? "↓" : "↑"}
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
 
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
           오늘 집중 난이도

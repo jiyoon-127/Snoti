@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
@@ -19,6 +19,7 @@ const DEFAULT_ESTIMATED_MINUTES = 60;
 const EXTEND_MINUTES = 15;
 const COMPLETE_ROUTE = "/focus/complete";
 const INCOMPLETE_ROUTE = "/focus/incomplete";
+const LOG_ROUTE = "/focus/log";
 const HOME_ROUTE = "/home";
 // 다른 앱/탭으로 못 가게 막는 건 웹앱 특성상 불가능해서(OS 권한이 필요한 영역), 대신 "자리를
 // 비웠다가 돌아온 것"만 감지해서 눈치를 준다 — 강제가 아니라 자각시키는 용도. 아주 잠깐
@@ -39,7 +40,7 @@ const AWAY_MESSAGES = [
 export default function FocusPage({
   searchParams,
 }: {
-  searchParams: Promise<{ title?: string; block?: string; minutes?: string; blockId?: string }>;
+  searchParams: Promise<{ title?: string; block?: string; minutes?: string; blockId?: string; mode?: string }>;
 }) {
   const router = useRouter();
   const params = use(searchParams);
@@ -47,6 +48,9 @@ export default function FocusPage({
   const blockId = params.blockId;
   const initialEstimatedMinutes =
     Number(params.minutes) > 0 ? Number(params.minutes) : DEFAULT_ESTIMATED_MINUTES;
+  // 일정에 묶인 집중(기존)이 아니라, 계획에 없던 "그냥 집중하기" — 목표 시간 없이 스톱워치로
+  // 잰 다음, 완료하고 나서 /focus/log에서 과목·과제를 고르게 한다.
+  const isStopwatch = params.mode === "stopwatch";
 
   const [isPaused, setIsPaused] = useState(false);
   const [estimatedMinutes, setEstimatedMinutes] = useState(initialEstimatedMinutes);
@@ -57,6 +61,8 @@ export default function FocusPage({
     remainingSeconds: initialEstimatedMinutes * 60,
     overtimeSeconds: 0,
   });
+  // 스톱워치 모드 전용 — 목표 없이 그냥 흐른 시간만 센다.
+  const [stopwatchSeconds, setStopwatchSeconds] = useState(0);
   const [doNotDisturb, setDoNotDisturb] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -72,11 +78,15 @@ export default function FocusPage({
   // remainingSeconds가 0이 되는 순간 자연스럽게 시간 초과 상태가 된다 (별도 상태로 동기화하지 않음)
   const phase: "active" | "overtime" = timer.remainingSeconds > 0 ? "active" : "overtime";
 
-  function advanceTimer() {
+  const advanceTimer = useCallback(() => {
     const now = Date.now();
     const elapsedSeconds = Math.max(0, Math.round((now - lastTickAtRef.current) / 1000));
     lastTickAtRef.current = now;
     if (elapsedSeconds <= 0) return;
+    if (isStopwatch) {
+      setStopwatchSeconds((seconds) => seconds + elapsedSeconds);
+      return;
+    }
     setTimer((prev) => {
       if (elapsedSeconds <= prev.remainingSeconds) {
         return { remainingSeconds: prev.remainingSeconds - elapsedSeconds, overtimeSeconds: prev.overtimeSeconds };
@@ -86,14 +96,14 @@ export default function FocusPage({
         overtimeSeconds: prev.overtimeSeconds + (elapsedSeconds - prev.remainingSeconds),
       };
     });
-  }
+  }, [isStopwatch]);
 
   useEffect(() => {
     if (isPaused) return;
     lastTickAtRef.current = Date.now();
     const id = setInterval(advanceTimer, 1000);
     return () => clearInterval(id);
-  }, [isPaused]);
+  }, [isPaused, advanceTimer]);
 
   // 다른 앱/탭으로 갔다가 돌아오면(화면이 숨겨졌다 다시 보이면) 눈치 문구를 하나 랜덤으로 띄우고,
   // 다음 1초 틱을 기다리지 않고 바로 시간을 따라잡는다 — 안 그러면 돌아온 직후 잠깐 화면이
@@ -117,7 +127,7 @@ export default function FocusPage({
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [isPaused]);
+  }, [isPaused, advanceTimer]);
 
   useEffect(() => {
     if (!awayMessage) return;
@@ -126,6 +136,12 @@ export default function FocusPage({
   }, [awayMessage]);
 
   async function handleComplete() {
+    if (isStopwatch) {
+      const elapsedMinutes = Math.max(1, Math.round(stopwatchSeconds / 60));
+      router.push(`${LOG_ROUTE}?${new URLSearchParams({ minutes: String(elapsedMinutes) }).toString()}`);
+      return;
+    }
+
     const elapsedMinutes = Math.round(
       (estimatedMinutes * 60 - timer.remainingSeconds) / 60
     );
@@ -229,12 +245,12 @@ export default function FocusPage({
         </div>
         <span
           className={
-            phase === "overtime"
+            !isStopwatch && phase === "overtime"
               ? "shrink-0 rounded-full bg-rose-100 dark:bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-600 dark:text-rose-400"
               : "shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400"
           }
         >
-          {phase === "overtime" ? "시간 초과" : "스트릭 유지 중"}
+          {isStopwatch ? "집중 중" : phase === "overtime" ? "시간 초과" : "스트릭 유지 중"}
         </span>
       </div>
 
@@ -247,14 +263,21 @@ export default function FocusPage({
 
         <div className="flex justify-center">
           <ProgressRing
-            percent={ringPercent}
+            percent={isStopwatch ? 100 : ringPercent}
             color={
-              phase === "overtime"
+              !isStopwatch && phase === "overtime"
                 ? "var(--color-rose-400, #fb7185)"
                 : "var(--color-sky-400, #38bdf8)"
             }
           >
-            {phase === "active" ? (
+            {isStopwatch ? (
+              <div className="text-center">
+                <p className="text-4xl font-bold text-slate-900 dark:text-slate-50">
+                  {formatMMSS(stopwatchSeconds)}
+                </p>
+                <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">지금까지 집중한 시간</p>
+              </div>
+            ) : phase === "active" ? (
               <div className="text-center">
                 <p className="text-4xl font-bold text-slate-900 dark:text-slate-50">
                   {formatMMSS(timer.remainingSeconds)}
@@ -274,7 +297,16 @@ export default function FocusPage({
           </ProgressRing>
         </div>
 
-        {phase === "active" ? (
+        {isStopwatch ? (
+          <div className="mt-8 flex flex-col gap-4">
+            <div>
+              <p className="text-base font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
+              <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
+                목표 시간 없이 그냥 집중해요. 완료하면 어떤 과목·과제였는지 고를 수 있어요.
+              </p>
+            </div>
+          </div>
+        ) : phase === "active" ? (
           <div className="mt-8 flex flex-col gap-4">
             <div>
               <p className="text-base font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
@@ -319,7 +351,7 @@ export default function FocusPage({
       </div>
 
       <div className="flex items-center gap-3 px-4 pb-8 pt-4">
-        {phase === "active" ? (
+        {isStopwatch || phase === "active" ? (
           <>
             <button
               type="button"
