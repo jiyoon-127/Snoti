@@ -117,6 +117,14 @@ export default function SyllabusReviewPage() {
   }
 
   async function handleConfirm() {
+    // 구글폼 필수 입력처럼, 이 과목의 요일을 안 골랐으면 다음 과목으로도 최종 저장으로도
+    // 못 넘어가게 막는다 — AI가 분석 실패해서 비어있거나, 사용자가 실수로 다 지운 경우 둘 다 해당.
+    if (course.meetings.length === 0) {
+      setSaveError("요일을 선택해주세요.");
+      return;
+    }
+    setSaveError(null);
+
     if (!isLastCourse) {
       setCourseIndex((index) => index + 1);
       return;

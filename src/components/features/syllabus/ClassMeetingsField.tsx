@@ -173,6 +173,15 @@ export function ClassMeetingsField({
         <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">등록된 {label}이 없어요</p>
       )}
 
+      {/* 요일을 고르기만 하고 "+ 추가" 버튼을 안 눌러서 저장이 안 되는 혼동이 있었다 — 아직
+          하나도 등록 안 된 상태에서 편집 중이면, 요일을 고른 다음 꼭 저 버튼까지 눌러야
+          한다는 걸 미리 알려준다. */}
+      {isEditingView && visibleMeetings.length === 0 && (
+        <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+          요일을 고르고 아래 &quot;+ {label} 추가&quot; 버튼까지 눌러야 저장돼요
+        </p>
+      )}
+
       <div className="mt-3 flex flex-col gap-2">
         {visibleMeetings.map((meeting, index) => (
           <div key={index} className="rounded-xl bg-white dark:bg-slate-900 p-3 shadow-sm">

@@ -107,6 +107,14 @@ export default function SemesterSetupPage() {
       setSaveError("학기 시작일과 종료일을 입력해주세요.");
       return;
     }
+    // 과목 자체는 0개여도 되지만(학기 설정만 할 수도 있음), 과목을 등록했다면 수업 시간(요일)
+    // 없이 저장되는 걸 막는다 — 요일 없이 등록되면 나중에 수정 화면에서 추가하기 헷갈려한다는
+    // 피드백으로 구글폼 필수 입력처럼 여기서 막는다.
+    const courseWithoutMeetings = courses.find((course) => course.meetings.length === 0);
+    if (courseWithoutMeetings) {
+      setSaveError(`"${courseWithoutMeetings.name}"의 요일을 선택해주세요.`);
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);

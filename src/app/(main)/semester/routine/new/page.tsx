@@ -31,6 +31,10 @@ export default function NewRoutinePage() {
       setSaveError("이름을 입력해주세요.");
       return;
     }
+    if (meetings.length === 0) {
+      setSaveError("요일을 선택해주세요.");
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);
