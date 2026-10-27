@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 // `/admin/feedback` — 팀 전용 피드백 백오피스. 설정 화면 "피드백 보내기"로 들어온 글은 지금까지
 // Supabase 대시보드에서 SQL로 직접 확인해야 했는데, 매번 그렇게 보기 번거롭다는 이야기가 나와서
@@ -117,9 +118,14 @@ export default function AdminFeedbackPage() {
 
   return (
     <div className="flex flex-1 flex-col px-4 py-6">
-      <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
-        피드백 백오피스 <span className="text-sm font-normal text-slate-400">({items.length}건)</span>
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+          피드백 백오피스 <span className="text-sm font-normal text-slate-400">({items.length}건)</span>
+        </h1>
+        <Link href="/admin/metrics" className="text-sm font-semibold text-sky-600 dark:text-sky-400">
+          파일럿 지표
+        </Link>
+      </div>
 
       {/* 아래 탭바(친구/홈/학기/리포트)처럼 화면 자체가 바뀌는 느낌이 아니라, 같은 화면 안에서
           목록만 바로 바뀌는 "위쪽 탭" 느낌을 원한다는 피드백으로, 페이지 이동 없이 클라이언트에서

@@ -8,13 +8,14 @@ import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
+import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
-import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
+import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
-import { loadProfile, updateDisplayName, updateAvatarColor, updatePreferences } from "@/lib/supabase/profile";
+import { loadProfile, updateDisplayName, updateAvatarColor, updatePreferences, updateSleepSchedule } from "@/lib/supabase/profile";
 import {
   isPushSupported,
   getExistingPushSubscription,
@@ -39,6 +40,7 @@ export default function SettingsPage() {
   const [avatarColor, setAvatarColor] = useState<string | null>(null);
   const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
+  const [sleep, setSleep] = useState<SleepSchedule>({ bedtime: null, wakeTime: null });
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -77,6 +79,7 @@ export default function SettingsPage() {
           setAvatarColor(profile?.avatarColor ?? DEFAULT_AVATAR_COLOR);
           if (profile) {
             setPreferredWindows(profile.preferredWindows);
+            setSleep(profile.sleep);
             setDailyMaxMinutesInput(
               profile.preferredDailyMaxMinutes !== null
                 ? String(profile.preferredDailyMaxMinutes)
@@ -165,6 +168,17 @@ export default function SettingsPage() {
   function handleChangeWindows(next: PreferredWindow[]) {
     setPreferredWindows(next);
     persistPreferences(next, dailyMaxMinutesInput);
+  }
+
+  async function handleSleepChange(next: SleepSchedule) {
+    const previous = sleep;
+    setSleep(next);
+    try {
+      await updateSleepSchedule(createClient(), next);
+    } catch (error) {
+      setSleep(previous);
+      setPreferencesError(error instanceof Error ? error.message : "수면 시간을 저장하지 못했어요.");
+    }
   }
 
   function handleDailyMaxMinutesChange(value: string) {
@@ -318,6 +332,7 @@ export default function SettingsPage() {
               dailyMaxMinutes={dailyMaxMinutesInput}
               onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
             />
+            <SleepScheduleField sleep={sleep} onChange={handleSleepChange} />
             {preferencesError && (
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}

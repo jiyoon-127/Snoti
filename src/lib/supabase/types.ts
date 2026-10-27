@@ -17,6 +17,9 @@ export type Database = {
           preferred_class_duration_minutes: number;
           created_at: string;
           avatar_color: string | null;
+          experiment_group: "reasons_shown" | "reasons_hidden";
+          bedtime: string | null;
+          wake_time: string | null;
         };
         Insert: {
           id: string;
@@ -27,6 +30,9 @@ export type Database = {
           preferred_class_duration_minutes?: number;
           created_at?: string;
           avatar_color?: string | null;
+          experiment_group?: "reasons_shown" | "reasons_hidden";
+          bedtime?: string | null;
+          wake_time?: string | null;
         };
         Update: {
           id?: string;
@@ -37,6 +43,9 @@ export type Database = {
           preferred_class_duration_minutes?: number;
           created_at?: string;
           avatar_color?: string | null;
+          experiment_group?: "reasons_shown" | "reasons_hidden";
+          bedtime?: string | null;
+          wake_time?: string | null;
         };
         Relationships: [];
       };
@@ -791,6 +800,27 @@ export type Database = {
           page_path?: string | null;
           created_at?: string;
           is_checked?: boolean;
+        };
+        Relationships: [];
+      };
+      app_visits: {
+        Row: {
+          id: string;
+          user_id: string;
+          visit_date: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          visit_date: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          visit_date?: string;
+          created_at?: string;
         };
         Relationships: [];
       };

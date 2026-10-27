@@ -1,5 +1,6 @@
 "use client";
 
+import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -25,6 +26,8 @@ export default function ScheduleReasoningPage({
 }) {
   const { blockId } = use(params);
   const router = useRouter();
+  // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
+  const showReasons = useShowPlacementReasons();
   const [block, setBlock] = useState<UiScheduleBlock | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -108,9 +111,10 @@ export default function ScheduleReasoningPage({
           <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
             {scheduleBlockDisplayTitle(block)} · {toDurationLabel(block.startsAt, block.endsAt)}
           </p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>
+          {showReasons && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{placementNote}</p>}
         </div>
 
+        {showReasons && (<>
         <p className="mt-6 flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
           <SparkleIcon className="h-4 w-4 text-sky-400" />
           마감일과 평가비중을 따져 이렇게 배치했어요
@@ -135,6 +139,7 @@ export default function ScheduleReasoningPage({
             </div>
           ))}
         </div>
+        </>)}
       </div>
 
       <div className="flex items-center gap-3 px-4 pb-8 pt-4">

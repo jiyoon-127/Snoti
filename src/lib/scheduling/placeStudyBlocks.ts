@@ -8,6 +8,7 @@
 // 4) 긴 학습량은 하루에 몰아넣지 않고 여러 세션(약 50분 단위)으로 쪼갬
 // 5) 하루 총 학습 배치량이 dailyMaxMinutes를 넘지 않게 다음 날로 넘김
 // 6) 선호 시간대(preferredWindows)가 있으면 그 시간대를 먼저 훑고, 못 채우면 전체 범위로 확장
+//    (전체 범위 = 수면 시간을 입력했으면 "기상 1시간 후~취침 1시간 전", 아니면 08:00~23:00)
 // 7) 최근 평균 피로도(recentAvgFatigue)가 높으면 "오늘"의 배치량 상한만 낮춤 (다른 날은 그대로)
 
 import { IMPORTANCE_WEIGHTS, MIN_INITIAL_ALLOCATION_RATIO, STUDY_UTILIZATION_RATIO, type ExamSettings, type StudyFeedback } from "./examConfig";
@@ -42,7 +43,11 @@ export type PlacementInput = {
   now?: string;
   dailyLimits?: Record<string, number>; // 이미 있는 학습 시간을 제외한 추가 배치 한도
   interleaveTasks?: boolean;
+  sleep?: SleepSchedule | null; // 취침/기상 시각 — 있으면 하루 탐색 범위를 사용자별로 좁힌다
 };
+
+// 사용자가 설정한 취침/기상 시각("HH:mm"). 하나라도 없으면 기존 고정 범위(08:00~23:00)를 쓴다.
+export type SleepSchedule = { bedtime: string | null; wakeTime: string | null };
 
 export type PlacementReason = {
   tag: "마감" | "중요도" | "빈시간" | "선호시간";
@@ -80,8 +85,15 @@ export type PlacementResult = {
 
 const SESSION_SPLIT_THRESHOLD_MINUTES = 90; // 이보다 길면 여러 세션으로 쪼갠다
 const SESSION_TARGET_MINUTES = 50; // 세션 하나의 목표 길이 (40~60분 범위)
-const STUDY_WINDOW_START_MINUTES = 8 * 60; // 하루 중 08:00부터
+const STUDY_WINDOW_START_MINUTES = 8 * 60; // 수면 시간을 모를 때: 하루 중 08:00부터
 const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는다
+// 수면 시간을 알면: 기상 후 준비 시간, 취침 전 정리 시간만큼은 학습을 넣지 않는다.
+const WAKE_UP_MARGIN_MINUTES = 60;
+const BEDTIME_MARGIN_MINUTES = 60;
+// 하루 단위(그 날짜의 0~1440분)로 빈 시간을 찾는 구조라, 자정을 넘겨 자는 사람도 그날 23:30까지만 쓴다.
+const LATEST_STUDY_END_MINUTES = 23 * 60 + 30;
+// 이보다 짧은 범위가 나오면(잘못 입력했거나 낮에 자는 경우 등) 수면 시간을 무시하고 고정 범위로 돌아간다.
+const MIN_STUDY_WINDOW_MINUTES = 4 * 60;
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
 const FATIGUE_THRESHOLD = 4; // 이 값 이상이면 "많이 지쳤다"고 본다
 const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상한을 20% 낮춘다
@@ -137,6 +149,20 @@ function toKstIso(dateIso: string, totalMinutes: number): string {
   return `${dateIso}T${minutesToTime(totalMinutes)}:00+09:00`;
 }
 
+// 하루 중 학습을 넣어도 되는 범위 [시작분, 끝분]. 수면 시간을 모르면 08:00~23:00.
+// 예: 기상 07:30·취침 01:00 → 08:30~23:30, 기상 09:00·취침 23:00 → 10:00~22:00.
+export function studyWindowFromSleep(sleep: SleepSchedule | null | undefined): [number, number] {
+  const fallback: [number, number] = [STUDY_WINDOW_START_MINUTES, STUDY_WINDOW_END_MINUTES];
+  if (!sleep?.bedtime || !sleep.wakeTime) return fallback;
+  const wake = timeToMinutes(sleep.wakeTime);
+  let bed = timeToMinutes(sleep.bedtime);
+  // 정오 이전 취침(예: 01:00)은 "다음 날 새벽"으로 본다.
+  if (bed <= 12 * 60) bed += 24 * 60;
+  const start = wake + WAKE_UP_MARGIN_MINUTES;
+  const end = Math.min(bed - BEDTIME_MARGIN_MINUTES, LATEST_STUDY_END_MINUTES);
+  return end - start >= MIN_STUDY_WINDOW_MINUTES ? [start, end] : fallback;
+}
+
 // estimatedMinutes가 길면 40~60분(목표 50분) 단위 세션 여러 개로 쪼갠다.
 // 예: 150분 -> [50, 50, 50], 130분 -> [43, 43, 44]처럼 합이 정확히 원래 값과 같게 나눈다.
 function splitIntoSessions(totalMinutes: number): number[] {
@@ -163,15 +189,19 @@ function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): b
   return aStart < bEnd + BUFFER_MS && bStart - BUFFER_MS < aEnd;
 }
 
-// 그날 적용되는 선호 시간대들을 분 단위 [시작, 끝] 범위로 변환한다. 전체 탐색 범위(08:00~23:00) 밖으로
+// 그날 적용되는 선호 시간대들을 분 단위 [시작, 끝] 범위로 변환한다. 전체 탐색 범위(수면 시간 기준) 밖으로
 // 나가지 않게 잘라내고, 등록된 선호 시간대가 없는 날이면 빈 배열을 돌려준다(그 날은 그냥 건너뛰게 됨).
-function preferredRangesForDay(day: string, preferredWindows: PreferredWindow[]): [number, number][] {
+function preferredRangesForDay(
+  day: string,
+  preferredWindows: PreferredWindow[],
+  [windowStart, windowEnd]: [number, number]
+): [number, number][] {
   const weekday = weekdayOfDay(day);
   return preferredWindows
     .filter((window) => window.weekday === null || window.weekday === weekday)
     .map((window): [number, number] => [
-      Math.max(timeToMinutes(window.startTime), STUDY_WINDOW_START_MINUTES),
-      Math.min(timeToMinutes(window.endTime), STUDY_WINDOW_END_MINUTES),
+      Math.max(timeToMinutes(window.startTime), windowStart),
+      Math.min(timeToMinutes(window.endTime), windowEnd),
     ])
     .filter(([start, end]) => start < end);
 }
@@ -323,7 +353,8 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   const dailyMaxMinutesForDay = (day: string) => input.dailyLimits?.[day] ??
     (isFatiguedToday && day === today ? fatiguedDailyMax : input.dailyMaxMinutes);
 
-  const fullDayRange: [number, number][] = [[STUDY_WINDOW_START_MINUTES, STUDY_WINDOW_END_MINUTES]];
+  const studyWindow = studyWindowFromSleep(input.sleep);
+  const fullDayRange: [number, number][] = [studyWindow];
   const hasPreferredWindows = (input.preferredWindows?.length ?? 0) > 0;
 
   // 1) 마감일 오름차순 -> 같은 마감일이면 평가 비율(중요도) 내림차순
@@ -375,7 +406,7 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
           dailyUsedMinutes,
           dailyMaxMinutesForDay,
           busy,
-          (day) => task.excludedDates?.includes(day) ? [] : preferredRangesForDay(day, input.preferredWindows!),
+          (day) => task.excludedDates?.includes(day) ? [] : preferredRangesForDay(day, input.preferredWindows!, studyWindow),
           onCandidate,
           onConflict,
           earliest,
@@ -489,10 +520,11 @@ export function calculateAvailableStudyTime(input: PlacementInput): Record<strin
   const today = input.today ?? kstDateOf(nowIso);
   const now = Date.parse(nowIso);
   const result: Record<string, number> = {};
+  const [windowStart, windowEnd] = studyWindowFromSleep(input.sleep);
   for (let day = today > input.semester.startDate ? today : input.semester.startDate;
     day <= input.semester.endDate; day = addDaysIso(day, 1)) {
-    const start = Math.max(now, Date.parse(toKstIso(day, STUDY_WINDOW_START_MINUTES)));
-    const end = Date.parse(toKstIso(day, STUDY_WINDOW_END_MINUTES));
+    const start = Math.max(now, Date.parse(toKstIso(day, windowStart)));
+    const end = Date.parse(toKstIso(day, windowEnd));
     const busy = input.fixedBlocks.map((b) => [Math.max(start, Date.parse(b.startsAt) - BUFFER_MS), Math.min(end, Date.parse(b.endsAt) + BUFFER_MS)])
       .filter(([s, e]) => s < e).sort((a, b) => a[0] - b[0]);
     let cursor = start;

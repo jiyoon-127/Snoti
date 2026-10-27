@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
-import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
+import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -12,6 +12,8 @@ export type Profile = {
   preferredClassDurationMinutes: number;
   // 한 번도 고른 적 없으면 null — 화면에서는 DEFAULT_AVATAR_COLOR(회색)로 보여준다.
   avatarColor: string | null;
+  // 취침/기상 시각("HH:mm") — 입력 안 했으면 둘 다 null이고, AI 배치는 08:00~23:00 고정 범위를 쓴다.
+  sleep: SleepSchedule;
 };
 
 // 신규 사용자 생성 시 handle_new_user 트리거가 profiles 행을 자동으로 만들어주므로
@@ -26,7 +28,7 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes, preferred_class_duration_minutes, avatar_color"
+      "display_name, friend_code, preferred_study_windows, preferred_daily_max_minutes, preferred_class_duration_minutes, avatar_color, bedtime, wake_time"
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -46,6 +48,7 @@ export async function loadProfile(supabase: TypedClient): Promise<Profile | null
     preferredDailyMaxMinutes: data.preferred_daily_max_minutes,
     preferredClassDurationMinutes: data.preferred_class_duration_minutes,
     avatarColor: data.avatar_color,
+    sleep: { bedtime: data.bedtime, wakeTime: data.wake_time },
   };
 }
 
@@ -133,6 +136,26 @@ export async function updatePreferences(
       preferred_study_windows: preferences.preferredWindows as unknown as Json,
       preferred_daily_max_minutes: preferences.preferredDailyMaxMinutes,
     })
+    .eq("id", user.id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+// 수면 시간 저장 (설정 화면). 둘 다 null이면 "모름"으로 되돌려 고정 탐색 범위를 쓰게 한다.
+export async function updateSleepSchedule(supabase: TypedClient, sleep: SleepSchedule): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ bedtime: sleep.bedtime, wake_time: sleep.wakeTime })
     .eq("id", user.id);
 
   if (error) {

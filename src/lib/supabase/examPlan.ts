@@ -83,7 +83,7 @@ export function computeExamPlan(data: Awaited<ReturnType<typeof loadExamPlanning
     semester: data.semester, tasks, now, feedback,
     previousAdjustments: Object.fromEntries(data.exams.map((e) => [`${e.courseId}:${e.kind}`, feedback?.date ? e.dateAdjustments[feedback.date] ?? 1 : e.adjustment])),
     dailyMaxMinutes: data.profile?.preferredDailyMaxMinutes ?? DEFAULT_EXAM_DAILY_MAX_MINUTES,
-    preferredWindows: data.profile?.preferredWindows, recentAvgFatigue: data.fatigue,
+    preferredWindows: data.profile?.preferredWindows, recentAvgFatigue: data.fatigue, sleep: data.profile?.sleep,
     existingBlocks: data.blocks.map((b) => {
       // 이전 버전의 시험 블록은 정확한 과목/제목이 일치할 때 학습량에만 포함한다.
       // exam_kind가 없는 기록은 자동으로 교체하지 않는다.

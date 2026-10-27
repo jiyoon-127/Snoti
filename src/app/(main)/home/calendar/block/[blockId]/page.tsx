@@ -1,5 +1,6 @@
 "use client";
 
+import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeftIcon, TrashIcon, SparkleIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
@@ -72,6 +73,8 @@ export default function ScheduleBlockDetailPage({
   params: Promise<{ blockId: string }>;
 }) {
   const router = useRouter();
+  // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
+  const showReasons = useShowPlacementReasons();
   const { blockId } = use(params);
 
   const [block, setBlock] = useState<UiScheduleBlock | null>(null);
@@ -762,7 +765,7 @@ export default function ScheduleBlockDetailPage({
               이 일정 고정 · AI 재계산에서 제외
             </label>}
 
-            {block.tone === "study" && block.reasons && block.reasons.length > 0 && (
+            {showReasons && block.tone === "study" && block.reasons && block.reasons.length > 0 && (
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
                   <SparkleIcon className="h-4 w-4 text-sky-400" />

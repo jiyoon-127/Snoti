@@ -3,6 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
+import { loadProfile } from "@/lib/supabase/profile";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
@@ -49,7 +50,7 @@ export async function previewRebalance(
     throw new Error("원래 일정을 찾을 수 없어요.");
   }
 
-  const semester = await loadSemester(supabase);
+  const [semester, profile] = await Promise.all([loadSemester(supabase), loadProfile(supabase)]);
   if (!semester) {
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
@@ -83,6 +84,7 @@ export async function previewRebalance(
       },
     ],
     dailyMaxMinutes: DAILY_MAX_MINUTES,
+    sleep: profile?.sleep,
   });
 
   return { placed: result.placed, unplaced: result.unplaced.length > 0 };

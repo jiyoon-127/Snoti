@@ -1,5 +1,6 @@
 "use client";
 
+import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/components/ui/icons";
@@ -56,6 +57,8 @@ export default function CalendarRebalancePage({
   searchParams: Promise<{ blockId?: string }>;
 }) {
   const router = useRouter();
+  // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
+  const showReasons = useShowPlacementReasons();
   const { blockId } = use(searchParams);
 
   const [original, setOriginal] = useState<UiScheduleBlock | null>(null);
@@ -381,7 +384,7 @@ export default function CalendarRebalancePage({
                     </div>
                     {/* "왜 하필 여기에 다시 넣었는지" 근거 — 결과만 보여주고 바로 확정하게 하면
                         재배치가 블랙박스처럼 느껴진다는 피드백에 대응. */}
-                    {session.reasons.length > 0 && (
+                    {showReasons && session.reasons.length > 0 && (
                       <div className="mt-3 flex flex-col gap-1.5 border-t border-sky-100 dark:border-sky-500/20 pt-3">
                         {session.reasons.map((reason, reasonIndex) => (
                           <div key={`${reason.tag}-${reasonIndex}`} className="flex items-start gap-2">

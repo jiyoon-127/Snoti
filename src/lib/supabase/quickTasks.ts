@@ -3,6 +3,8 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
+import { loadProfile } from "@/lib/supabase/profile";
+import { loadDurationCorrectionFactor } from "@/lib/supabase/durationCorrection";
 import { defaultDueTime } from "@/lib/supabase/courses";
 import { todayDateOnly, addMinutesToIso } from "@/lib/scheduling/format";
 
@@ -91,6 +93,17 @@ export async function previewQuickTaskPlacement(
 
   const dueDate = draft.dueAt ? draft.dueAt.slice(0, 10) : fallbackDueDate();
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const [profile, correctionFactor] = await Promise.all([
+    loadProfile(supabase),
+    user ? loadDurationCorrectionFactor(supabase, user.id) : Promise.resolve(1),
+  ]);
+  // 사용자가 직접 고른 시간("1시간")은 그대로 지키고, 고르지 않아 기본값을 쓸 때만 개인화 보정을 곱한다
+  // — 고른 값과 다른 길이로 배치되면 오히려 헷갈린다.
+  const estimatedMinutes = draft.estimatedMinutes ?? Math.round(DEFAULT_ESTIMATED_MINUTES * correctionFactor);
+
   const result = placeStudyBlocks({
     semester,
     fixedBlocks: (existingBlocks ?? []).map((block) => ({
@@ -104,10 +117,11 @@ export async function previewQuickTaskPlacement(
         title: draft.title,
         dueDate,
         gradeWeight: DEFAULT_GRADE_WEIGHT,
-        estimatedMinutes: draft.estimatedMinutes ?? DEFAULT_ESTIMATED_MINUTES,
+        estimatedMinutes,
       },
     ],
     dailyMaxMinutes: DAILY_MAX_MINUTES,
+    sleep: profile?.sleep,
   });
 
   return { placed: result.placed, unplaced: result.unplaced.length > 0 };

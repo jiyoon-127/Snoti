@@ -1,5 +1,6 @@
 "use client";
 
+import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MethodTabs, type QuickAddMethod } from "@/components/features/quickadd/MethodTabs";
@@ -39,6 +40,8 @@ type CapturedTask = {
 
 export default function QuickAddPage() {
   const router = useRouter();
+  // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
+  const showReasons = useShowPlacementReasons();
   const [phase, setPhase] = useState<"capture" | "result" | "manual-place">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
   const [captured, setCaptured] = useState<CapturedTask | null>(null);
@@ -337,6 +340,7 @@ export default function QuickAddPage() {
             </div>
           )}
 
+          {showReasons && (<>
           <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">배치 이유</p>
           <div className="mt-3 flex flex-col gap-3">
             {parsedRequest.reasons.map((reason) => (
@@ -353,6 +357,7 @@ export default function QuickAddPage() {
               </div>
             ))}
           </div>
+          </>)}
 
           {placeError && (
             <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">

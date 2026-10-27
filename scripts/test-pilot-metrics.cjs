@@ -1,0 +1,90 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS harness compiles the existing TS modules without adding a test framework. */
+// Node 기본 테스트 러너와 이미 설치된 TypeScript만 사용한다.
+const fs = require("node:fs");
+const ts = require("typescript");
+const Module = require("node:module");
+const path = require("node:path");
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, parent, ...rest) {
+  return resolveFilename.call(this, request.startsWith("@/") ? path.join(__dirname, "../src", request.slice(2)) : request, parent, ...rest);
+};
+require.extensions[".ts"] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, filename);
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { computePilotMetrics } = require("../src/lib/pilot/metrics.ts");
+
+const now = new Date("2026-11-20T12:00:00+09:00");
+const users = [
+  { id: "a", createdAt: "2026-11-01T10:00:00+00:00", experimentGroup: "reasons_shown" },
+  { id: "b", createdAt: "2026-11-01T10:00:00+00:00", experimentGroup: "reasons_hidden" },
+  { id: "c", createdAt: "2026-11-15T10:00:00+00:00", experimentGroup: "reasons_shown" }, // 2주차 아직 안 끝남
+];
+const block = (userId, endsAt, status) => ({ userId, endsAt, status });
+
+test("배치 실행률은 끝난 블록만 세고, 그룹별로 나눈다", () => {
+  const metrics = computePilotMetrics({
+    users, visits: [], quickTasks: [], now,
+    blocks: [
+      block("a", "2026-11-10T01:00:00+00:00", "completed"),
+      block("a", "2026-11-11T01:00:00+00:00", "incomplete"),
+      block("a", "2026-12-01T01:00:00+00:00", "scheduled"), // 미래 — 제외
+      block("b", "2026-11-10T01:00:00+00:00", "scheduled"), // 지났는데 처리 안 함 = 미실행
+      block("zzz", "2026-11-10T01:00:00+00:00", "completed"), // 대상 아닌 사용자 — 제외
+    ],
+  });
+  assert.deepEqual([metrics.executionRate.numerator, metrics.executionRate.denominator], [1, 3]);
+  assert.equal(metrics.executionRate.byGroup.reasons_shown.rate, 0.5);
+  assert.equal(metrics.executionRate.byGroup.reasons_hidden.rate, 0);
+  assert.equal(metrics.reasonEffectPp, 50);
+});
+
+test("2주차 재방문율은 가입 8~14일차에 3일 이상 연 사람만 센다", () => {
+  // a: 11/1 가입(KST) → 2주차 = 11/8~11/14
+  const visits = [
+    { userId: "a", visitDate: "2026-11-08" }, { userId: "a", visitDate: "2026-11-10" }, { userId: "a", visitDate: "2026-11-14" },
+    { userId: "b", visitDate: "2026-11-07" }, { userId: "b", visitDate: "2026-11-09" }, { userId: "b", visitDate: "2026-11-15" },
+    { userId: "c", visitDate: "2026-11-16" },
+  ];
+  const metrics = computePilotMetrics({ users, blocks: [], visits, quickTasks: [], now });
+  assert.deepEqual([metrics.week2Retention.numerator, metrics.week2Retention.denominator], [1, 2]);
+});
+
+test("캘린더 통합 사용률과 측정 불가 처리", () => {
+  const metrics = computePilotMetrics({
+    users, blocks: [], visits: [], now,
+    quickTasks: [{ userId: "a", category: "course" }, { userId: "b", category: "club" }, { userId: "c", category: "other" }, { userId: "a", category: "course" }],
+  });
+  assert.equal(metrics.calendarIntegrationRate.rate, 0.5);
+  assert.equal(metrics.executionRate.rate, null);
+  assert.equal(metrics.reasonEffectPp, null);
+  assert.deepEqual(metrics.groupCounts, { reasons_shown: 2, reasons_hidden: 1 });
+});
+
+const { studyWindowFromSleep, placeStudyBlocks } = require("../src/lib/scheduling/placeStudyBlocks.ts");
+const { clampCorrectionFactor } = require("../src/lib/supabase/durationCorrection.ts");
+
+test("수면 시간으로 하루 탐색 범위를 정한다", () => {
+  assert.deepEqual(studyWindowFromSleep(null), [480, 1380]);
+  assert.deepEqual(studyWindowFromSleep({ bedtime: "23:00", wakeTime: "09:00" }), [600, 1320]);
+  assert.deepEqual(studyWindowFromSleep({ bedtime: "01:00", wakeTime: "07:30" }), [510, 1410]); // 자정 넘겨 자도 23:30까지
+  assert.deepEqual(studyWindowFromSleep({ bedtime: "10:00", wakeTime: "18:00" }), [1140, 1410]); // 낮에 자는 사람
+  assert.deepEqual(studyWindowFromSleep({ bedtime: "22:00", wakeTime: "20:00" }), [480, 1380]); // 범위가 너무 좁으면 고정 범위
+});
+
+test("배치가 기상 1시간 후보다 일찍 잡히지 않는다", () => {
+  const result = placeStudyBlocks({
+    semester: { startDate: "2026-11-02", endDate: "2026-11-30" }, now: "2026-11-02T00:00:00+09:00",
+    fixedBlocks: [], dailyMaxMinutes: 180, sleep: { bedtime: "00:00", wakeTime: "10:00" },
+    tasks: [{ id: "t", courseId: "c", title: "t", dueDate: "2026-11-05", gradeWeight: 30, estimatedMinutes: 50 }],
+  });
+  assert.equal(result.placed[0].startsAt, "2026-11-02T11:00:00+09:00");
+});
+
+test("보정 계수는 0.7~1.5배로 제한한다", () => {
+  assert.equal(clampCorrectionFactor(3), 1.5);
+  assert.equal(clampCorrectionFactor(0.2), 0.7);
+  assert.equal(clampCorrectionFactor(1.1), 1.1);
+  assert.equal(clampCorrectionFactor(NaN), 1);
+});
