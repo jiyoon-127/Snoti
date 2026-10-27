@@ -8,6 +8,8 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const MAX_BASE64_LENGTH = 20 * 1024 * 1024 * 1.4; // base64는 원본보다 약 33% 커지므로 넉넉하게 잡음(최대 20MB 원본 기준)
+// 녹음은 화면에서 최대 30초로 끊는다 — 30초 opus/aac는 수백 KB라 5MB면 넉넉하다.
+const MAX_AUDIO_BASE64_LENGTH = 5 * 1024 * 1024 * 1.4;
 const MAX_IMAGES = 5; // 한 할 일에 사진 여러 장(칠판 여러 각도, 공지 여러 페이지 등) — 너무 많아지면 토큰 낭비라 상한을 둠
 
 export type AnalyzedQuickTask = {
@@ -21,6 +23,8 @@ export type AnalyzedQuickTask = {
   // "수행 방식"에서 "배치 안 함"을 고른 경우에만 true — AI 분석(음성/사진)은 이 값을 모르니 항상
   // undefined/false이고, 사용자가 직접 입력/수정 화면(ManualInputPanel)에서만 켤 수 있다.
   skipPlacement?: boolean;
+  // 음성으로 입력했을 때만 — AI가 녹음에서 받아쓴 문장 ("이렇게 들었어요" 표시용).
+  transcript?: string;
   mockMode: boolean;
 };
 
@@ -39,12 +43,23 @@ export async function POST(request: Request) {
     ? body.images
     : [];
   const hasImages = images.length > 0;
+  // 음성은 녹음 파일(audio)을 그대로 받는다 — 브라우저 음성 인식 대신 Gemini가 과목 목록을 알고
+  // 직접 받아써서 전공 과목명을 훨씬 잘 알아듣는다 (VoiceInputPanel).
+  const audio: { base64: string; mediaType: string } | null =
+    body?.audio && typeof body.audio.base64 === "string" && typeof body.audio.mediaType === "string"
+      ? body.audio
+      : null;
+  const hasAudio = Boolean(audio && audio.base64.length > 0);
 
-  if (!body || (!hasText && !hasImages)) {
+  if (!body || (!hasText && !hasImages && !hasAudio)) {
     return NextResponse.json(
-      { error: "text 또는 images 입력이 필요해요." },
+      { error: "text, images, audio 중 하나는 입력이 필요해요." },
       { status: 400 }
     );
+  }
+
+  if (audio && audio.base64.length > MAX_AUDIO_BASE64_LENGTH) {
+    return NextResponse.json({ error: "녹음이 너무 길어요. 짧게 다시 말씀해주세요." }, { status: 400 });
   }
 
   if (images.length > MAX_IMAGES) {
@@ -67,19 +82,28 @@ export async function POST(request: Request) {
   }
 
   try {
-    const quickTask = hasText
-      ? await extractQuickTask({ text: body.text })
-      : await extractQuickTask({
-          images: images.map((image) => ({
-            base64: image.base64,
-            mediaType: typeof image.mediaType === "string" ? image.mediaType : "image/jpeg",
-          })),
-        });
-
+    // 과목 목록을 먼저 불러와서 AI에게 힌트로 같이 준다 — 받아쓰기·줄임말을 목록 속 정확한
+    // 과목명으로 맞추게 해서, 아래 matchCourseIdByName이 실제로 걸리게 하려는 것.
     const supabase = await createClient();
     const { data: courses } = await supabase.from("courses").select("id, name");
+    const courseNames = (courses ?? []).map((course) => course.name);
+
+    const quickTask = audio && hasAudio
+      ? await extractQuickTask({ audio: { base64: audio.base64, mediaType: audio.mediaType } }, courseNames)
+      : hasText
+        ? await extractQuickTask({ text: body.text }, courseNames)
+        : await extractQuickTask(
+            {
+              images: images.map((image) => ({
+                base64: image.base64,
+                mediaType: typeof image.mediaType === "string" ? image.mediaType : "image/jpeg",
+              })),
+            },
+            courseNames
+          );
 
     const result: AnalyzedQuickTask = {
+      transcript: quickTask.transcript,
       title: quickTask.title,
       category: quickTask.category,
       courseNameGuess: quickTask.courseNameGuess,
@@ -92,9 +116,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "분석 중 오류가 발생했어요." },
-      { status: 500 }
-    );
+    const message = error instanceof Error ? error.message : "";
+    // Gemini가 붐비거나(503) 무료 요금제의 분당 호출 한도를 넘으면(429) 영어 JSON 에러가 통째로
+    // 오는데, 그대로 보여주면 사용자가 알아볼 수 없어서 바꿔준다.
+    if (/RESOURCE_EXHAUSTED|"code":429|UNAVAILABLE|"code":503/.test(message)) {
+      return NextResponse.json(
+        { error: "AI가 잠깐 바빠요. 1분쯤 뒤에 다시 시도해주세요." },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({ error: message || "분석 중 오류가 발생했어요." }, { status: 500 });
   }
 }

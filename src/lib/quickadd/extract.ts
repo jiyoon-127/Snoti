@@ -1,4 +1,5 @@
 import { Type, type Schema, type Part } from "@google/genai";
+import { z } from "zod";
 import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
 import { isAllowedImageMediaType } from "@/lib/syllabus/extract";
 import { QuickTaskSchema, StudyFeedbackSchema, type QuickTask } from "@/lib/quickadd/schema";
@@ -6,15 +7,33 @@ import { pickMockQuickTask } from "@/lib/quickadd/mockData";
 import { todayDateOnly } from "@/lib/scheduling/format";
 import { normalizeForMatch } from "@/lib/scheduling/courseNameMatch";
 
+// 음성 녹음은 길어야 몇십 초라 이 정도면 충분하다 — 너무 큰 파일은 라우트에서 먼저 거른다.
+const ALLOWED_AUDIO_MEDIA_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac", "audio/x-m4a"];
+
+export function isAllowedAudioMediaType(mediaType: string): boolean {
+  return ALLOWED_AUDIO_MEDIA_TYPES.includes(mediaType);
+}
+
 // 매 요청마다 "오늘 날짜"가 달라질 수 있으니 시스템 프롬프트를 함수 안에서 동적으로 만든다.
-function buildSystemPrompt(): string {
+// 사용자가 등록한 과목 이름을 같이 알려주는 게 정확도의 핵심이다 — 예전엔 브라우저 음성 인식이
+// "신호및시스템"을 "시노 시스템"처럼 엉뚱하게 받아써서 과목 매칭이 안 됐는데, 목록을 보여주면
+// AI가 발음이 비슷한 말·줄임말("신시")을 목록 속 정확한 이름으로 맞춰준다.
+function buildSystemPrompt(courseNames: string[]): string {
+  const courseSection =
+    courseNames.length > 0
+      ? `
+이 학생이 이번 학기에 듣는 과목 목록입니다:
+${courseNames.map((name) => `- ${name}`).join("\n")}
+- 입력에 나온 과목이 이 목록 중 하나로 보이면(띄어쓰기·발음이 비슷하거나, 줄임말이거나, 받아쓰기가 틀린 것 같아도) courseNameGuess에는 목록에 적힌 이름을 글자 그대로 적으세요. title에도 올바른 과목명을 쓰세요.
+- 목록에 없는 과목이면 들은 그대로 적으세요.`
+      : "\n- 과목명이 언급되면 courseNameGuess에 그대로 적으세요. 서버에서 사용자가 등록한 과목 이름과 대조합니다.";
+
   return `당신은 한국 대학생이 음성/사진/텍스트로 빠르게 입력한 할 일을 분석해 구조화하는 도우미입니다.
 오늘 날짜는 ${todayDateOnly()}입니다. "다음 주 화요일", "이번 주 금요일까지" 같은 상대적 날짜 표현은 반드시 이 날짜를 기준으로 실제 날짜로 계산하세요.
 
 규칙:
 - dueAt은 반드시 ISO 8601 datetime(YYYY-MM-DDTHH:mm:ss) 형식으로 쓰세요. 시간이 언급되지 않았다면 23:59:00으로 설정하세요.
-- 과목명이 언급되면 courseNameGuess에 그대로 적으세요. 서버에서 사용자가 등록한 과목 이름과 대조합니다.
-- 마감일이나 시간 정보가 전혀 없으면 dueAt은 null로 남기세요. 추측해서 지어내지 마세요.`;
+- 마감일이나 시간 정보가 전혀 없으면 dueAt은 null로 남기세요. 추측해서 지어내지 마세요.${courseSection}`;
 }
 
 // Gemini의 responseSchema는 Zod가 아니라 이 OpenAPI 서브셋 형식을 따로 받는다 —
@@ -54,17 +73,48 @@ const RESPONSE_SCHEMA: Schema = {
   required: ["title", "category", "courseNameGuess", "dueAt", "estimatedMinutes", "prefersSplit"],
 };
 
+// 음성일 때만 "받아쓴 문장"을 같이 돌려받는다 — 결과 화면에 "이렇게 들었어요"로 보여주고,
+// 빠른 입력 기록(rawInput)에도 남긴다. 음성 → 글자 → 분석을 따로 하지 않고 한 번에 시킨다.
+const AUDIO_RESPONSE_SCHEMA: Schema = {
+  ...RESPONSE_SCHEMA,
+  properties: {
+    transcript: {
+      type: Type.STRING,
+      description: "녹음에서 들은 말을 한국어로 받아쓴 문장. 과목명은 목록에 있는 정확한 이름으로 적기",
+    },
+    ...RESPONSE_SCHEMA.properties,
+  },
+  required: ["transcript", ...(RESPONSE_SCHEMA.required ?? [])],
+};
+
+const AudioQuickTaskSchema = QuickTaskSchema.extend({ transcript: z.string() });
+
+type ExtractInput =
+  | { text: string }
+  | { images: { base64: string; mediaType: string }[] }
+  | { audio: { base64: string; mediaType: string } };
+
 export async function extractQuickTask(
-  input: { text: string } | { images: { base64: string; mediaType: string }[] }
-): Promise<QuickTask> {
+  input: ExtractInput,
+  courseNames: string[] = []
+): Promise<QuickTask & { transcript?: string }> {
   if (AI_MOCK_MODE) {
-    return pickMockQuickTask();
+    const mock = pickMockQuickTask();
+    return "audio" in input ? { ...mock, transcript: `(가짜 AI 모드) ${mock.title}` } : mock;
   }
 
   let parts: Part[];
 
   if ("text" in input) {
     parts = [{ text: input.text }];
+  } else if ("audio" in input) {
+    if (!isAllowedAudioMediaType(input.audio.mediaType)) {
+      throw new Error(`지원하지 않는 녹음 형식이에요: ${input.audio.mediaType}`);
+    }
+    parts = [
+      { inlineData: { mimeType: input.audio.mediaType, data: input.audio.base64 } },
+      { text: "이 녹음은 학생이 할 일을 말로 입력한 것입니다. 받아쓴 문장(transcript)과 할 일 정보를 추출해주세요." },
+    ];
   } else {
     for (const image of input.images) {
       if (!isAllowedImageMediaType(image.mediaType)) {
@@ -90,9 +140,9 @@ export async function extractQuickTask(
     model: AI_MODEL,
     contents: [{ role: "user", parts }],
     config: {
-      systemInstruction: buildSystemPrompt(),
+      systemInstruction: buildSystemPrompt(courseNames),
       responseMimeType: "application/json",
-      responseSchema: RESPONSE_SCHEMA,
+      responseSchema: "audio" in input ? AUDIO_RESPONSE_SCHEMA : RESPONSE_SCHEMA,
     },
   });
 
@@ -101,7 +151,7 @@ export async function extractQuickTask(
     throw new Error("입력 내용을 분석하지 못했어요.");
   }
 
-  const parsed = QuickTaskSchema.safeParse(JSON.parse(text));
+  const parsed = ("audio" in input ? AudioQuickTaskSchema : QuickTaskSchema).safeParse(JSON.parse(text));
   if (!parsed.success) {
     throw new Error("입력 내용을 분석하지 못했어요.");
   }

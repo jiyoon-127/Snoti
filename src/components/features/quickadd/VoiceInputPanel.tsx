@@ -4,34 +4,43 @@ import { useEffect, useRef, useState } from "react";
 import { MicIcon } from "@/components/ui/icons";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 
-// 브라우저 표준에 아직 없는 Web Speech API 최소 타입 (iOS Safari 등 미지원 브라우저 대비 폴백 포함)
-type SpeechRecognitionResultEvent = {
-  results: { [index: number]: { [index: number]: { transcript: string } } };
-};
+// 음성 입력 — 마이크로 녹음한 파일을 그대로 /api/quickadd/analyze에 보내고, Gemini가 사용자의
+// 과목 목록을 힌트로 받아서 받아쓰기+분석을 한 번에 한다.
+// 예전엔 브라우저 내장 음성 인식(Web Speech API)으로 먼저 글자로 바꿨는데, 일상 대화용이라
+// "신호및시스템" 같은 전공 과목명을 못 알아듣고 단어 힌트를 줄 방법도 없어서 바꿨다.
+// 덤으로 Web Speech가 없던 iOS Safari 등에서도 녹음(MediaRecorder)은 돼서 음성 입력이 된다.
+const MAX_RECORDING_MS = 30 * 1000;
+// 브라우저마다 녹음할 수 있는 형식이 달라서(크롬=webm, 사파리=mp4) 되는 것 중 앞에서부터 고른다.
+const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
-type SpeechRecognitionInstance = {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-};
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
-
-function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionConstructor;
-    webkitSpeechRecognition?: SpeechRecognitionConstructor;
-  };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+function canRecord(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.MediaRecorder !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
 }
 
-type Status = "idle" | "listening" | "analyzing" | "unsupported" | "error";
+function pickMimeType(): string | undefined {
+  return PREFERRED_MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
+// "data:audio/webm;base64,AAAA..."에서 앞부분을 떼고 base64 본문만 남긴다.
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("녹음 파일을 읽지 못했어요."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function formatSeconds(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  return `0:${String(seconds).padStart(2, "0")}`;
+}
+
+type Status = "idle" | "recording" | "analyzing" | "unsupported" | "error";
 
 export function VoiceInputPanel({
   onCaptured,
@@ -39,79 +48,119 @@ export function VoiceInputPanel({
   onCaptured: (task: AnalyzedQuickTask, meta: { source: "voice"; transcript: string }) => void;
 }) {
   const [status, setStatus] = useState<Status>("idle");
-  const [transcript, setTranscript] = useState("");
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [fallbackText, setFallbackText] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timersRef = useRef<{ tick?: ReturnType<typeof setInterval>; limit?: ReturnType<typeof setTimeout> }>({});
+
+  function releaseMicrophone() {
+    clearInterval(timersRef.current.tick);
+    clearTimeout(timersRef.current.limit);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }
 
   useEffect(() => {
-    // 서버는 브라우저의 음성 인식 지원 여부를 알 수 없어, 마운트 후 클라이언트에서만 판단한다
+    // 서버는 브라우저의 녹음 지원 여부를 알 수 없어, 마운트 후 클라이언트에서만 판단한다
     // (SSR과의 하이드레이션 불일치를 피하려는 의도적인 패턴 — home/page.tsx의 인사말 계산과 동일).
-    if (!getSpeechRecognitionConstructor()) {
+    if (!canRecord()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStatus("unsupported");
     }
     return () => {
-      recognitionRef.current?.stop();
+      // 녹음 도중 화면을 떠나면 결과는 버리고 마이크만 끈다.
+      if (recorderRef.current) recorderRef.current.onstop = null;
+      recorderRef.current?.stop();
+      releaseMicrophone();
     };
   }, []);
 
-  async function analyzeText(text: string) {
+  async function analyze(payload: { text: string } | { audio: { base64: string; mediaType: string } }) {
     setStatus("analyzing");
     setErrorMessage(null);
     try {
       const response = await fetch("/api/quickadd/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(payload),
       });
       const body = await response.json();
       if (!response.ok) {
         throw new Error(body.error ?? "분석에 실패했어요.");
       }
-      onCaptured(body as AnalyzedQuickTask, { source: "voice", transcript: text });
+      const task = body as AnalyzedQuickTask;
+      onCaptured(task, { source: "voice", transcript: "text" in payload ? payload.text : task.transcript ?? "" });
     } catch (error) {
       setStatus((current) => (current === "unsupported" ? current : "error"));
       setErrorMessage(error instanceof Error ? error.message : "분석 중 오류가 발생했어요.");
     }
   }
 
-  function startListening() {
-    const SpeechRecognitionCtor = getSpeechRecognitionConstructor();
-    if (!SpeechRecognitionCtor) {
+  async function startRecording() {
+    if (!canRecord()) {
       setStatus("unsupported");
       return;
     }
-
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "ko-KR";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event) => {
-      const text = event.results[0][0].transcript;
-      setTranscript(text);
-      analyzeText(text);
-    };
-    recognition.onerror = () => {
-      setStatus("error");
-      setErrorMessage("음성 인식 중 문제가 생겼어요. 다시 시도해주세요.");
-    };
-    recognition.onend = () => {
-      setStatus((current) => (current === "listening" ? "idle" : current));
-    };
-
-    recognitionRef.current = recognition;
     setErrorMessage(null);
-    setStatus("listening");
-    recognition.start();
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setStatus("error");
+      setErrorMessage("마이크를 쓸 수 없어요. 브라우저 설정에서 마이크 권한을 허용해주세요.");
+      return;
+    }
+
+    const mimeType = pickMimeType();
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      releaseMicrophone();
+      recorderRef.current = null;
+      // Gemini에는 "audio/webm;codecs=opus"의 ;codecs 앞부분만 보낸다.
+      const mediaType = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
+      const blob = new Blob(chunks, { type: mediaType });
+      if (blob.size === 0) {
+        setStatus("error");
+        setErrorMessage("녹음된 소리가 없어요. 다시 시도해주세요.");
+        return;
+      }
+      try {
+        await analyze({ audio: { base64: await blobToBase64(blob), mediaType } });
+      } catch (error) {
+        setStatus("error");
+        setErrorMessage(error instanceof Error ? error.message : "녹음을 보내지 못했어요.");
+      }
+    };
+
+    streamRef.current = stream;
+    recorderRef.current = recorder;
+    recorder.start();
+    setElapsedMs(0);
+    setStatus("recording");
+
+    const startedAt = Date.now();
+    timersRef.current.tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 250);
+    timersRef.current.limit = setTimeout(() => recorder.stop(), MAX_RECORDING_MS);
+  }
+
+  function stopRecording() {
+    if (recorderRef.current?.state === "recording") {
+      recorderRef.current.stop();
+    }
   }
 
   if (status === "unsupported") {
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-          이 브라우저에서는 음성 인식이 지원되지 않아요. 텍스트로 입력해주세요.
+          이 브라우저에서는 녹음이 지원되지 않아요. 텍스트로 입력해주세요.
         </div>
         <textarea
           value={fallbackText}
@@ -124,7 +173,7 @@ export function VoiceInputPanel({
         <button
           type="button"
           disabled={!fallbackText.trim()}
-          onClick={() => analyzeText(fallbackText.trim())}
+          onClick={() => analyze({ text: fallbackText.trim() })}
           className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
         >
           분석하기
@@ -138,14 +187,15 @@ export function VoiceInputPanel({
       <div className="flex flex-col gap-3">
         <button
           type="button"
-          onClick={startListening}
+          onClick={startRecording}
           className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10"
         >
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
             <MicIcon className="h-6 w-6" />
           </span>
-          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-            탭하여 녹음 시작
+          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">탭하여 녹음 시작</span>
+          <span className="text-xs text-slate-400 dark:text-slate-500">
+            예: &ldquo;신호및시스템 과제 다음 주 금요일까지, 3시간 정도&rdquo;
           </span>
         </button>
         {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
@@ -153,31 +203,31 @@ export function VoiceInputPanel({
     );
   }
 
+  if (status === "recording") {
+    return (
+      <button
+        type="button"
+        onClick={stopRecording}
+        className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50 py-10 dark:border-rose-500/30 dark:bg-rose-500/10"
+      >
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-500 text-white">
+          <span className="h-5 w-5 rounded-sm bg-white" />
+        </span>
+        <span className="flex items-center gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+          듣고 있어요 {formatSeconds(elapsedMs)} / {formatSeconds(MAX_RECORDING_MS)}
+        </span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">다 말했으면 눌러서 끝내기</span>
+      </button>
+    );
+  }
+
   return (
     <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-          <span
-            className={
-              status === "listening"
-                ? "h-2 w-2 animate-pulse rounded-full bg-rose-500"
-                : "h-2 w-2 rounded-full bg-emerald-500"
-            }
-          />
-          {status === "listening" ? "듣고 있어요" : "분석 중이에요"}
-        </span>
-        {status === "listening" && (
-          <span className="flex items-end gap-0.5">
-            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 dark:bg-sky-500/25 [animation-delay:0ms]" />
-            <span className="h-3 w-1 animate-pulse rounded-full bg-sky-400 [animation-delay:100ms]" />
-            <span className="h-4 w-1 animate-pulse rounded-full bg-sky-500 [animation-delay:200ms]" />
-            <span className="h-2 w-1 animate-pulse rounded-full bg-sky-300 dark:bg-sky-500/25 [animation-delay:300ms]" />
-          </span>
-        )}
-      </div>
-      <p className="mt-3 text-base leading-7 text-slate-900 dark:text-slate-50">
-        {status === "listening" ? "말씀해주세요..." : `"${transcript}"`}
-      </p>
+      <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+        듣고 정리하는 중이에요...
+      </span>
     </div>
   );
 }
