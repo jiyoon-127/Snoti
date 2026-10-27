@@ -88,3 +88,18 @@ test("보정 계수는 0.7~1.5배로 제한한다", () => {
   assert.equal(clampCorrectionFactor(1.1), 1.1);
   assert.equal(clampCorrectionFactor(NaN), 1);
 });
+
+const { isExamPlanPeriod } = require("../src/lib/supabase/upcomingExam.ts");
+
+test("시험 계획 버튼은 시험 14일 전부터 시험 주간 일요일까지만 보인다", () => {
+  // 2026-12-14(월) 시험 → 기간: 11/30 ~ 12/20(일)
+  const exams = ["2026-12-14"];
+  assert.equal(isExamPlanPeriod(exams, "2026-11-29"), false); // 15일 전
+  assert.equal(isExamPlanPeriod(exams, "2026-11-30"), true); // 14일 전
+  assert.equal(isExamPlanPeriod(exams, "2026-12-18"), true); // 시험 끝난 같은 주 금요일
+  assert.equal(isExamPlanPeriod(exams, "2026-12-20"), true); // 시험 주간 일요일
+  assert.equal(isExamPlanPeriod(exams, "2026-12-21"), false); // 다음 주 월요일
+  assert.equal(isExamPlanPeriod([], "2026-12-14"), false); // 시험 없음
+  // 일요일 시험이면 그날까지
+  assert.equal(isExamPlanPeriod(["2026-12-20"], "2026-12-21"), false);
+});

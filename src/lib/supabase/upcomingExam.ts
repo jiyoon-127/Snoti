@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { todayDateOnly } from "@/lib/scheduling/format";
+import { addDaysIso, todayDateOnly, weekdayIndexMonFirst } from "@/lib/scheduling/format";
 import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
 
 type TypedClient = SupabaseClient<Database>;
@@ -22,6 +22,23 @@ export type UpcomingExam = {
 // D-14 기준과 맞췄다. 이 범위 밖이면(=시험 기간이 아니면) 탭 자체가 안 보인다.
 export const EXAM_PERIOD_WINDOW_DAYS = 14;
 
+// 홈 "시험 계획" 버튼을 보여줄 기간 — 어떤 시험이든 그 시험 14일 전부터, 그 시험이 있는 주(월~일)의
+// 일요일까지. 지난 시험도 같은 주 안이면 포함한다 — 월·금에 시험이 있으면 금요일 시험이 끝난
+// 주말에도 아직 "시험 주간"이라 버튼이 남아 있어야 하기 때문.
+export function isExamPlanPeriod(examDates: string[], todayIso: string): boolean {
+  return examDates.some((date) => {
+    const periodStart = addDaysIso(date, -EXAM_PERIOD_WINDOW_DAYS);
+    const examWeekSunday = addDaysIso(date, 6 - weekdayIndexMonFirst(`${date}T12:00:00+09:00`));
+    return todayIso >= periodStart && todayIso <= examWeekSunday;
+  });
+}
+
+export type UpcomingExamsResult = {
+  exams: UpcomingExam[];
+  // 홈 "시험 계획" 버튼을 보여줄지 (isExamPlanPeriod)
+  showExamPlan: boolean;
+};
+
 function daysBetween(fromIso: string, toIso: string): number {
   return Math.round(
     (new Date(`${toIso}T00:00:00Z`).getTime() - new Date(`${fromIso}T00:00:00Z`).getTime()) /
@@ -33,7 +50,7 @@ function daysBetween(fromIso: string, toIso: string): number {
 // 안에 든 것들을 전부, 가까운 순으로 반환한다. 하나도 없으면 빈 배열 — 그러면 탭이 숨겨진다.
 // (예전엔 가장 가까운 시험 하나만 보여줬는데, 여러 과목 시험이 겹쳐 있으면 다른 과목 시험을
 // 놓칠 수 있다는 피드백을 받아서 전부 보여주는 걸로 바꿨다.)
-export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingExam[]> {
+export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingExamsResult> {
   const todayIso = todayDateOnly();
 
   const { data: courses, error } = await supabase
@@ -47,6 +64,8 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
   }
 
   const exams: UpcomingExam[] = [];
+  // 지난 시험까지 포함한 모든 시험 날짜 — "시험 계획" 버튼 기간 계산용
+  const allExamDates: string[] = [];
 
   for (const course of courses ?? []) {
     // 시험 대신 과제로 대체한 경우 courses.midterm_date/final_date는 null이라, 그 대체 과제의
@@ -78,6 +97,7 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
     ];
 
     for (const candidate of candidates) {
+      if (candidate.date) allExamDates.push(candidate.date);
       if (!candidate.date || candidate.date < todayIso) continue;
       const daysUntil = daysBetween(todayIso, candidate.date);
       if (daysUntil > EXAM_PERIOD_WINDOW_DAYS) continue;
@@ -95,5 +115,5 @@ export async function loadUpcomingExam(supabase: TypedClient): Promise<UpcomingE
   }
 
   exams.sort((a, b) => a.daysUntil - b.daysUntil);
-  return exams;
+  return { exams, showExamPlan: isExamPlanPeriod(allExamDates, todayIso) };
 }

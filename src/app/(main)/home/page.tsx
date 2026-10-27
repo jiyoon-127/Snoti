@@ -72,6 +72,8 @@ export default function HomePage() {
   const [todayDeadlines, setTodayDeadlines] = useState<TodayAssignmentDeadline[] | null>(null);
   const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
   const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[] | null>(null);
+  // 시험 14일 전 ~ 시험 주간(일요일)까지만 "시험 계획" 버튼을 보여준다 (isExamPlanPeriod).
+  const [showExamPlan, setShowExamPlan] = useState(false);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [todayFatigueScore, setTodayFatigueScore] = useState<number | null>(null);
@@ -127,7 +129,8 @@ export default function HomePage() {
           setCheckinSuppression(suppressionResult);
           setTodayDeadlines(todayDeadlinesResult);
           setUpcomingAssignments(upcomingResult);
-          setUpcomingExams(upcomingExamsResult);
+          setUpcomingExams(upcomingExamsResult.exams);
+          setShowExamPlan(upcomingExamsResult.showExamPlan);
           setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
           setIsReady(true);
@@ -247,13 +250,15 @@ export default function HomePage() {
               items={todayItems}
               deadlines={todayDeadlines ?? []}
               rightAction={
-                <Link
-                  href="/exams"
-                  className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-                >
-                  <ClipboardIcon className="h-4 w-4" />
-                  시험 계획
-                </Link>
+                showExamPlan && (
+                  <Link
+                    href="/exams"
+                    className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                  >
+                    <ClipboardIcon className="h-4 w-4" />
+                    시험 계획
+                  </Link>
+                )
               }
             />
           )}
