@@ -1,0 +1,54 @@
+# 파일럿 출시 전 체크리스트
+
+배포 직전·직후에 위에서부터 순서대로 확인해요. 한 칸이라도 실패하면 파일럿 모집을 시작하지 말고 먼저 고쳐요.
+
+## 1. DB 마이그레이션 (배포 **전**)
+
+Supabase 대시보드 → SQL Editor에서 실행해요.
+
+1. 먼저 아래 쿼리로 **이미 적용된 마이그레이션인지** 확인해요. 각 줄이 `true`면 이미 적용된 거예요.
+   ```sql
+   select
+     exists(select 1 from information_schema.columns where table_name='courses' and column_name='exam_plan_settings') as m0030,
+     exists(select 1 from information_schema.columns where table_name='semesters' and column_name='custom_label') as m0037,
+     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='experiment_group') as m0038,
+     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='bedtime') as m0039;
+   ```
+2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql`)
+   - 0037 이전 것 중에 `false`가 있으면, 그 번호부터 차례로 실행해요
+3. 같은 파일을 두 번 실행하면 "이미 있음" 에러가 나요 — 1번 확인을 꼭 먼저 하세요
+
+## 2. 환경변수 (Vercel → Settings → Environment Variables)
+
+`.env.local`에 있는 값이 Vercel(Production)에도 다 있는지 확인해요:
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `NOTIFICATIONS_WEBHOOK_SECRET`, `ADMIN_FEEDBACK_PASSWORD`, `CRON_SECRET`
+
+- [ ] Production에 `MOCK_AI=false`가 **정확히 들어가 있어야** 해요 — 이 값이 없거나 다른 값이면 가짜 AI 모드가 켜져서 강의계획서·빠른 입력 분석이 가짜 결과를 돌려줘요 (`src/lib/gemini.ts`)
+
+## 3. A/B 실험 배정 (배포 후)
+
+- [ ] 테스트 계정 A, B를 연달아 새로 가입
+- [ ] SQL Editor: `select display_name, experiment_group, created_at from profiles order by created_at desc limit 2;` → 두 계정의 그룹이 서로 달라야 함
+- [ ] 숨김 그룹 계정으로 빠른 입력 → 결과 화면에 "배치 이유"가 **안** 보여야 함
+- [ ] 보임 그룹 계정으로 같은 걸 하면 "배치 이유"가 보여야 함
+
+## 4. 웹 푸시 알림 (배포 후 — 공개 도메인이 있어야 동작)
+
+1. Supabase → Database → Webhooks에 `notifications` 테이블 INSERT 웹훅이 있는지 확인
+   - URL: `https://<배포 도메인>/api/notifications/webhook`
+   - HTTP 헤더: `x-webhook-secret: <NOTIFICATIONS_WEBHOOK_SECRET 값>`
+2. 휴대폰에서 앱을 홈 화면에 추가(iOS는 **홈 화면에 추가한 앱에서만** 푸시가 와요) → 설정에서 알림 켜기
+- [ ] 다른 계정에서 친구 요청 → 휴대폰에 푸시가 옴
+- [ ] 안 오면: Supabase Webhooks의 최근 호출 기록에서 응답 코드 확인 (401 = 시크릿 불일치, 500 = VAPID 환경변수 누락)
+- [ ] Vercel → Cron Jobs에서 `daily-focus`, `daily-summary`가 최근에 성공했는지 확인
+
+## 5. 수면 시간 · 지표 화면 (배포 후)
+
+- [ ] 설정에서 수면 시간 입력 → 저장되고, 새로고침해도 유지됨
+- [ ] `/admin/metrics`에 팀 비밀번호로 들어가면 4개 카드가 뜸 (데이터가 없으면 "—")
+- [ ] 아무 화면이나 열고 나서 `select * from app_visits order by created_at desc limit 5;`에 오늘 날짜 행이 생김
+
+## 6. 파일럿 시작
+
+- [ ] 시작일을 정하고 팀에 공유 → 지표를 볼 때 `/admin/metrics`의 "이날 이후 가입자만"에 그 날짜를 넣어요
+- [ ] 2주차 재방문율은 **시작일 + 14일 이후**부터 숫자가 나와요

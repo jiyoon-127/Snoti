@@ -12,12 +12,13 @@ import { createClient } from "@/lib/supabase/client";
 import { saveCourses } from "@/lib/supabase/courses";
 import { saveSemester, semesterLabelFor } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
-import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes } from "@/lib/supabase/profile";
+import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes, updateSleepSchedule } from "@/lib/supabase/profile";
 import { loadSemester } from "@/lib/supabase/semesters";
 import {
   PreferredWindowsField,
 } from "@/components/features/settings/PreferredWindowsField";
-import type { PreferredWindow } from "@/lib/scheduling/placeStudyBlocks";
+import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
+import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 import { PlusIcon, XIcon } from "@/components/ui/icons";
 
 // `/semester/setup` — 강의계획서 없이 학기·과목을 직접 입력 (스터디/온라인 강의/청강 등)
@@ -50,6 +51,7 @@ export default function SemesterSetupPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [preferredWindows, setPreferredWindows] = useState<PreferredWindow[]>([]);
   const [dailyMaxMinutesInput, setDailyMaxMinutesInput] = useState("");
+  const [sleep, setSleep] = useState<SleepSchedule>({ bedtime: null, wakeTime: null });
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // 수업 시간 추가 시 끝 시각을 자동으로 채워줄 기본 길이 — 사용자가 전에 설정해둔 값(없으면 75분).
@@ -70,6 +72,7 @@ export default function SemesterSetupPage() {
         if (profile) {
           setClassDurationMinutes(profile.preferredClassDurationMinutes);
           setPreferredWindows(profile.preferredWindows);
+          setSleep(profile.sleep);
           if (profile.preferredDailyMaxMinutes !== null) {
             setDailyMaxMinutesInput(String(profile.preferredDailyMaxMinutes));
           }
@@ -158,6 +161,8 @@ export default function SemesterSetupPage() {
         preferredDailyMaxMinutes:
           dailyMaxMinutesInput && Number.isFinite(parsedDailyMax) ? parsedDailyMax : null,
       });
+      // 수면 시간 — AI 배치가 이 시간을 피해서 공부를 넣는다(명세서 #26).
+      await updateSleepSchedule(supabase, sleep);
 
       // 5) 방금 설정한 수업 길이를 "다음 기본값"으로 기억해둔다 (부가 기능이라 실패해도 무시).
       const learnedDuration = lastMeetingDurationMinutes(courses.flatMap((c) => c.meetings));
@@ -223,6 +228,10 @@ export default function SemesterSetupPage() {
             dailyMaxMinutes={dailyMaxMinutesInput}
             onDailyMaxMinutesChange={setDailyMaxMinutesInput}
           />
+        </div>
+
+        <div className="mt-4">
+          <SleepScheduleField sleep={sleep} onChange={setSleep} />
         </div>
 
         <div className="mt-4 flex flex-col gap-4">

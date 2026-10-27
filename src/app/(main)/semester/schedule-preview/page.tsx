@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { AIWorkSummaryCard } from "@/components/features/schedule/AIWorkSummaryCard";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { loadProfile } from "@/lib/supabase/profile";
 import { loadScheduleBlocks, saveScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import type { PlacementStats, PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { buildCurrentWeek, toMonthDay } from "@/lib/scheduling/format";
@@ -47,6 +49,21 @@ export default function SchedulePreviewPage() {
   const [stats, setStats] = useState<PlacementStats | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
+  // 수면 시간을 아직 안 넣은 사람에게만 "넣으면 그 시간을 피해서 배치해요" 안내를 띄운다(명세서 #26).
+  // 강의계획서 업로드로 시작한 사람은 학기 직접 입력 화면을 안 거쳐서, 여기가 처음 묻기 좋은 자리다.
+  const [isSleepUnset, setIsSleepUnset] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadProfile(createClient())
+      .then((profile) => {
+        if (!cancelled && profile) setIsSleepUnset(profile.sleep.bedtime === null || profile.sleep.wakeTime === null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +179,14 @@ export default function SchedulePreviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        {isSleepUnset && (
+          <Link
+            href="/settings"
+            className="mb-4 block rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300"
+          >
+            지금은 08:00~23:00 사이에 배치했어요. 설정에서 수면 시간을 알려주시면 그 시간을 피해서 다시 배치해요 →
+          </Link>
+        )}
         {loadError && (
           <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}
