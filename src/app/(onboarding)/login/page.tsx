@@ -4,6 +4,7 @@ import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppMark } from "@/components/ui/AppMark";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ResendConfirmationButton } from "@/components/features/auth/ResendConfirmationButton";
 import { createClient } from "@/lib/supabase/client";
 
 // `/login` — 이메일 계정으로 로그인한다. 회원가입은 `/signup`에서 따로 한다. 예전엔 누구나
@@ -13,6 +14,13 @@ import { createClient } from "@/lib/supabase/client";
 // 여기로 오고, 로그인이 안 되면 "계정이 없으면 회원가입할까요?" 창으로 /signup에 보낸다.
 const HOME_ROUTE = "/home";
 const SIGNUP_ROUTE = "/signup";
+const FORGOT_PASSWORD_ROUTE = "/forgot-password";
+
+// 입력해둔 이메일이 있으면 다음 화면(회원가입·비밀번호 찾기)에 ?email로 넘겨 다시 안 치게 한다.
+function withEmail(route: string, email: string): string {
+  const trimmedEmail = email.trim();
+  return trimmedEmail ? `${route}?email=${encodeURIComponent(trimmedEmail)}` : route;
+}
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const router = useRouter();
@@ -22,6 +30,12 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  // 가입 확인 메일 링크를 다른 브라우저에서 열면 로그인 세션은 못 만들지만 인증 자체는 끝나 있어서,
+  // 콜백이 ?error=confirm으로 돌려보낸다 — 에러가 아니라 "이제 로그인하면 돼요" 안내로 보여준다.
+  const notice =
+    params.error === "confirm" ? "이메일 인증을 확인했어요. 가입한 이메일과 비밀번호로 로그인해주세요." : null;
+  // 이메일 인증이 안 된 계정으로 로그인하면, 그 이메일로 인증 메일을 다시 보낼 수 있게 기억해둔다.
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   // 로그인에 실패했을 때 띄우는 "회원가입할까요?" 창. 어떤 로그인이 실패했는지에 따라 문구만 다르다.
   // 구글 로그인이 실패하면 /auth/callback이 /login?error=google로 돌려보내서, 그때는 처음부터 띄운다.
   const [signupPrompt, setSignupPrompt] = useState<"password" | "google" | null>(
@@ -29,8 +43,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
   );
 
   function goToSignup() {
-    const trimmedEmail = email.trim();
-    router.push(trimmedEmail ? `${SIGNUP_ROUTE}?email=${encodeURIComponent(trimmedEmail)}` : SIGNUP_ROUTE);
+    router.push(withEmail(SIGNUP_ROUTE, email));
   }
 
   // 구글 로그인은 로그인/회원가입 구분이 따로 없다 — 처음 쓰는 사람이면 구글이 돌려준 계정
@@ -59,6 +72,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
 
     setIsSubmitting(true);
     setError(null);
+    setUnconfirmedEmail(null);
     try {
       const supabase = createClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -74,6 +88,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
           return;
         }
         if (signInError.code === "email_not_confirmed") {
+          setUnconfirmedEmail(email.trim());
           throw new Error("아직 이메일 인증이 안 됐어요. 메일함에서 인증 링크를 눌러주세요.");
         }
         throw new Error(signInError.message);
@@ -130,7 +145,17 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
           className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
 
+        <button
+          type="button"
+          onClick={() => router.push(withEmail(FORGOT_PASSWORD_ROUTE, email))}
+          className="self-end text-xs font-semibold text-slate-500 dark:text-slate-400"
+        >
+          비밀번호를 잊으셨나요?
+        </button>
+
+        {notice && !error && <p className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
         {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        {unconfirmedEmail && <ResendConfirmationButton email={unconfirmedEmail} />}
 
         <button
           type="submit"
@@ -155,7 +180,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
           message={
             signupPrompt === "google"
               ? "아직 계정이 없다면 회원가입할까요?"
-              : "이메일이나 비밀번호가 맞지 않아요.\n아직 계정이 없다면 회원가입할까요?"
+              : "이메일이나 비밀번호가 맞지 않아요.\n아직 계정이 없다면 회원가입할까요?\n(비밀번호가 기억나지 않으면 '아니요' 후 '비밀번호를 잊으셨나요?'를 눌러주세요)"
           }
           confirmLabel="예, 회원가입"
           cancelLabel="아니요"
@@ -163,7 +188,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
           onCancel={() => {
             setSignupPrompt(null);
             // 주소에 ?error=google이 남아 있으면 새로고침할 때 창이 또 뜨니 지워준다.
-            if (params.error) router.replace("/login");
+            if (params.error === "google") router.replace("/login");
           }}
         />
       )}

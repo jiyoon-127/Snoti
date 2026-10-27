@@ -48,7 +48,9 @@ export async function proxy(request: NextRequest) {
   // 워크스루(`/walkthrough`)도 "처음 온 사람이 튜토리얼을 보고 나서 로그인 화면으로" 흐름이
   // 되려면 로그인 전 상태에서도 열려 있어야 한다(안 그러면 튜토리얼이 뜨기도 전에 /login으로
   // 튕겨서 아무도 못 본다).
-  const PUBLIC_PATHS = ["/login", "/signup", "/", "/walkthrough"];
+  // /forgot-password는 비밀번호를 잊어서 로그인을 못 하는 사람이 쓰는 화면이라 당연히 열려 있어야
+  // 한다. 반대로 /reset-password는 메일 링크로 들어와 세션이 생긴 뒤에만 쓰는 화면이라 여기 안 넣는다.
+  const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/", "/walkthrough"];
   // Vercel Cron이 호출하는 경로들 — 크론은 로그인 세션 없이 서버-서버로 직접 호출하는데, 여기서
   // 걸러지면 /login HTML로 리다이렉트되어 라우트 본문이 아예 실행되지 못한다(그 안의
   // CRON_SECRET 검사까지 가지도 못함). 이 경로들은 각자 CRON_SECRET으로 스스로를 보호하므로

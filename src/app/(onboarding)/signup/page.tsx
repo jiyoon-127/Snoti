@@ -4,7 +4,9 @@ import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppMark } from "@/components/ui/AppMark";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
+import { ResendConfirmationButton } from "@/components/features/auth/ResendConfirmationButton";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
+import { authCallbackUrl } from "@/lib/supabase/authEmails";
 import { createClient } from "@/lib/supabase/client";
 
 // `/signup` — 이메일로 새 계정을 만든다. 이름은 options.data(user_metadata)로 같이 넘겨서,
@@ -44,7 +46,11 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { data: { display_name: name.trim() || undefined, avatar_color: avatarColor } },
+        // 확인 메일 링크를 누르면 /auth/callback을 거쳐 바로 로그인된 채로 홈에 들어오게 한다.
+        options: {
+          data: { display_name: name.trim() || undefined, avatar_color: avatarColor },
+          emailRedirectTo: authCallbackUrl("signup"),
+        },
       });
       if (signUpError) {
         throw new Error(signUpError.message);
@@ -56,7 +62,7 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
         router.push(HOME_ROUTE);
         return;
       }
-      setNotice("확인 이메일을 보냈어요. 메일함에서 링크를 눌러 가입을 완료해주세요.");
+      setNotice("확인 이메일을 보냈어요. 메일함에서 링크를 눌러 가입을 완료해주세요. (링크는 이 브라우저에서 열어주세요)");
       setIsSubmitting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "회원가입하지 못했어요.");
@@ -117,6 +123,7 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
 
         {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
         {notice && <p className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
+        {notice && <ResendConfirmationButton email={email.trim()} />}
 
         <button
           type="submit"

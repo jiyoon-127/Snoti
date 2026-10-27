@@ -11,6 +11,8 @@ import { TodaySchedule } from "@/components/features/home/TodaySchedule";
 import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignments";
 import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
 import { HomeCarousel } from "@/components/features/home/HomeCarousel";
+import { GettingStartedCard } from "@/components/features/home/GettingStartedCard";
+import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
 import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -78,6 +80,9 @@ export default function HomePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [todayFatigueScore, setTodayFatigueScore] = useState<number | null>(null);
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
+  // 처음 온 사람용 "시작하기" 카드 — 학기·과목이 없을 때만 보인다. 확인에 실패하면 null로 두고 카드를 안 띄운다.
+  const [gettingStarted, setGettingStarted] = useState<GettingStartedStatus | null>(null);
+  const [hasSleep, setHasSleep] = useState(false);
   // 이름/스트릭은 따로 더 빨리 끝나는 요청이라, 이것만 보고 로딩을 끝내면 "오늘 컨디션 체크
   // 했는지" 아직 모르는 채로 화면이 한 번 그려진다 — 기본값 null이라 일단 체크인 카드가
   // 떴다가, 뒤늦게 진짜 값이 도착하면 사라지는 깜빡임이 생겼다. 필요한 데이터가 전부 도착한
@@ -95,6 +100,7 @@ export default function HomePage() {
         const headerPromise = Promise.allSettled([loadProfile(supabase), loadStreakInfo(supabase)]).then(([profile, streak]) => {
           if (cancelled) return;
           setUserName(profile.status === "fulfilled" ? profile.value?.displayName ?? DEFAULT_USER_NAME : DEFAULT_USER_NAME);
+          setHasSleep(profile.status === "fulfilled" && Boolean(profile.value?.sleep.bedtime));
           if (streak.status === "fulfilled") setStreak(streak.value);
         });
         const [
@@ -104,6 +110,7 @@ export default function HomePage() {
           upcomingExamsResult,
           todayCheckin,
           unreadCount,
+          gettingStartedResult,
         ] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
           loadTodayAssignmentDeadlines(supabase),
@@ -111,6 +118,7 @@ export default function HomePage() {
           loadUpcomingExam(supabase),
           loadTodayCheckin(supabase),
           loadUnreadCount(supabase),
+          loadGettingStartedStatus(supabase).catch(() => null),
           headerPromise,
         ]);
         // 오늘 끝난 수업이 있는 과목들만 추려서, 그 과목들에 대한 체크인 "음소거" 여부를 따로
@@ -133,6 +141,7 @@ export default function HomePage() {
           setShowExamPlan(upcomingExamsResult.showExamPlan);
           setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
+          setGettingStarted(gettingStartedResult);
           setIsReady(true);
         }
       } catch (error) {
@@ -209,6 +218,13 @@ export default function HomePage() {
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="flex flex-col gap-4">
+          {gettingStarted && !(gettingStarted.hasSemester && gettingStarted.hasCourses) && (
+            <GettingStartedCard
+              hasSemester={gettingStarted.hasSemester}
+              hasCourses={gettingStarted.hasCourses}
+              hasSleep={hasSleep}
+            />
+          )}
           {recentlyEndedClass && recentlyEndedClass.courseId && (
             <QuickCheckInCard
               courseId={recentlyEndedClass.courseId}
