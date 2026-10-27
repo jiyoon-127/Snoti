@@ -1,24 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppMark } from "@/components/ui/AppMark";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
 
 // `/login` — 이메일 계정으로 로그인한다. 회원가입은 `/signup`에서 따로 한다. 예전엔 누구나
 // 링크만 열면 자동으로 익명 계정이 만들어져 바로 들어왔는데, 배포 링크를 외부에 공유하면서
 // "이메일 로그인 없이는 아무도 못 들어오게" 바꿔달라는 요청으로 proxy.ts가 로그인 안 된 모든
-// 요청을 여기로 보내도록 바뀌었다 — 그래서 이 화면이 유일한 입구다.
+// 요청을 여기로 보내도록 바뀌었다 — 그래서 이 화면이 유일한 입구다. 튜토리얼이 끝나면 먼저
+// 여기로 오고, 로그인이 안 되면 "계정이 없으면 회원가입할까요?" 창으로 /signup에 보낸다.
 const HOME_ROUTE = "/home";
 const SIGNUP_ROUTE = "/signup";
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const router = useRouter();
+  const params = use(searchParams);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  // 로그인에 실패했을 때 띄우는 "회원가입할까요?" 창. 어떤 로그인이 실패했는지에 따라 문구만 다르다.
+  // 구글 로그인이 실패하면 /auth/callback이 /login?error=google로 돌려보내서, 그때는 처음부터 띄운다.
+  const [signupPrompt, setSignupPrompt] = useState<"password" | "google" | null>(
+    params.error === "google" ? "google" : null
+  );
+
+  function goToSignup() {
+    const trimmedEmail = email.trim();
+    router.push(trimmedEmail ? `${SIGNUP_ROUTE}?email=${encodeURIComponent(trimmedEmail)}` : SIGNUP_ROUTE);
+  }
 
   // 구글 로그인은 로그인/회원가입 구분이 따로 없다 — 처음 쓰는 사람이면 구글이 돌려준 계정
   // 정보로 자동으로 새 계정을 만들고, 이미 있으면 그냥 로그인된다. 리다이렉트로 구글 로그인
@@ -53,6 +66,16 @@ export default function LoginPage() {
         password,
       });
       if (signInError) {
+        // Supabase는 보안상 "계정이 없음"과 "비밀번호 틀림"을 구분해주지 않고 둘 다
+        // invalid_credentials로 돌려준다 — 그래서 창 문구도 두 경우를 함께 안내한다.
+        if (signInError.code === "invalid_credentials") {
+          setSignupPrompt("password");
+          setIsSubmitting(false);
+          return;
+        }
+        if (signInError.code === "email_not_confirmed") {
+          throw new Error("아직 이메일 인증이 안 됐어요. 메일함에서 인증 링크를 눌러주세요.");
+        }
         throw new Error(signInError.message);
       }
       router.push(HOME_ROUTE);
@@ -125,6 +148,25 @@ export default function LoginPage() {
       >
         계정이 없으신가요? 회원가입
       </button>
+
+      {signupPrompt && (
+        <ConfirmDialog
+          title={signupPrompt === "google" ? "Google 로그인을 하지 못했어요" : "로그인하지 못했어요"}
+          message={
+            signupPrompt === "google"
+              ? "아직 계정이 없다면 회원가입할까요?"
+              : "이메일이나 비밀번호가 맞지 않아요.\n아직 계정이 없다면 회원가입할까요?"
+          }
+          confirmLabel="예, 회원가입"
+          cancelLabel="아니요"
+          onConfirm={goToSignup}
+          onCancel={() => {
+            setSignupPrompt(null);
+            // 주소에 ?error=google이 남아 있으면 새로고침할 때 창이 또 뜨니 지워준다.
+            if (params.error) router.replace("/login");
+          }}
+        />
+      )}
     </div>
   );
 }

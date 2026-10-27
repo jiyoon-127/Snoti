@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppMark } from "@/components/ui/AppMark";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
@@ -16,11 +16,13 @@ const HOME_ROUTE = "/home";
 const LOGIN_ROUTE = "/login";
 const MIN_PASSWORD_LENGTH = 6;
 
-export default function SignupPage() {
+export default function SignupPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const router = useRouter();
+  // 로그인 실패 → "회원가입할까요?"에서 넘어온 경우, 로그인 화면에 입력했던 이메일을 그대로 채워준다.
+  const { email: prefilledEmail } = use(searchParams);
   const [name, setName] = useState("");
   const [avatarColor, setAvatarColor] = useState(DEFAULT_AVATAR_COLOR);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefilledEmail ?? "");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
