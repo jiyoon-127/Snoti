@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { CalendarIcon, SparkleIcon } from "@/components/ui/icons";
 import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
-import type { TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 
 const CALENDAR_ROUTE = "/home/calendar";
 
@@ -15,14 +14,16 @@ const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
   routine: "정기 할 일",
 };
 
+// 예전엔 오늘 마감인 과제도 "과제 마감 — ..." 줄로 이 타임라인에 끼워 넣었는데, 실제로 시간을
+// 쓰는 일정이 아니라 헷갈린다는 피드백으로 뺐다 — 오늘 마감 과제는 아래 "다가오는 과제"
+// 카드에서 빨간색으로 강조해 보여준다(UpcomingAssignments).
 type TimelineEntry = {
   id: string;
-  sortKey: string; // 정렬용 ISO
+  sortKey: string; // 정렬용 "HH:MM"
   timeLabel: string; // "09:00"
   endTimeLabel: string; // "10:30"
   title: string;
   categoryLabel: string;
-  isDeadline: boolean;
   isPast: boolean;
   href?: string;
 };
@@ -48,53 +49,17 @@ function focusHref(item: UiScheduleBlock): string {
   return `/focus?${params.toString()}`;
 }
 
-function timeLabelToMinutes(time: string): number {
-  const [hh, mm] = time.split(":").map(Number);
-  return hh * 60 + mm;
-}
-
-function buildTimeline(
-  items: UiScheduleBlock[],
-  deadlines: TodayAssignmentDeadline[],
-  nowMinutes: number
-): TimelineEntry[] {
+function buildTimeline(items: UiScheduleBlock[]): TimelineEntry[] {
   const entries: TimelineEntry[] = items.map((item) => ({
     id: item.id,
-    // "HH:MM" 형식으로 통일한다 — 아래 과제 마감 항목도 같은 형식을 써야 정렬 비교가 맞는다
-    // (예전엔 실제 일정은 전체 ISO 문자열, 마감 항목은 "HH:MM"만 써서 서로 비교가 안 맞았다).
     sortKey: formatTimeKst(item.startsAt),
     timeLabel: formatTimeKst(item.startsAt),
     endTimeLabel: formatTimeKst(item.endsAt),
     title: scheduleBlockDisplayTitle(item),
     categoryLabel: CATEGORY_LABELS[item.tone],
-    isDeadline: false,
     isPast: new Date(item.endsAt).getTime() < Date.now(),
     href: item.tone === "study" ? focusHref(item) : undefined,
   }));
-
-  // 이미 그 과제를 가리키는 실제 schedule_blocks 항목이 오늘 타임라인에 있으면(예: KLMS에서
-  // 가져오자마자 자동으로 과제 등록된 경우, 그 블록 자체가 마감 시각까지를 나타낸다) 중복으로
-  // "과제 마감 —" 줄을 또 안 만든다.
-  const assignmentIdsAlreadyShown = new Set(
-    items.map((item) => item.assignmentId).filter((id): id is string => Boolean(id))
-  );
-
-  for (const deadline of deadlines) {
-    if (assignmentIdsAlreadyShown.has(deadline.id)) continue;
-    const dueMinutes = timeLabelToMinutes(deadline.dueTime);
-    // 마감 시각 그 자체를 보여준다 — 예전엔 "1시간 전 ~ 마감"으로 꾸며서 보여줬는데, 큰 글씨로
-    // 뜨는 시각이 실제 마감 시각(마감 몇 시까지)과 달라서 헷갈린다는 피드백으로 뺐다.
-    entries.push({
-      id: `deadline-${deadline.id}`,
-      sortKey: deadline.dueTime,
-      timeLabel: deadline.dueTime,
-      endTimeLabel: deadline.dueTime,
-      title: `과제 마감 — ${withCourseBracket(deadline.courseName, deadline.title)}`,
-      categoryLabel: "과제",
-      isDeadline: true,
-      isPast: dueMinutes < nowMinutes,
-    });
-  }
 
   entries.sort((a, b) => {
     const startCompare = a.sortKey.localeCompare(b.sortKey);
@@ -116,24 +81,15 @@ function EntryRow({
   isNext: boolean;
   onSelect?: () => void;
 }) {
-  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < deadline(안 지난 과제 마감) < normal(나머지 예정된 일정)
-  const state = entry.isPast ? "past" : isNext ? "next" : entry.isDeadline ? "deadline" : "normal";
-  const borderClass =
-    state === "past"
-      ? "border-slate-200 dark:border-slate-700"
-      : state === "next"
-        ? "border-sky-400"
-        : state === "deadline"
-          ? "border-amber-400"
-          : "border-slate-200 dark:border-slate-700";
+  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < normal(나머지 예정된 일정)
+  const state = entry.isPast ? "past" : isNext ? "next" : "normal";
+  const borderClass = state === "next" ? "border-sky-400" : "border-slate-200 dark:border-slate-700";
   const timeClass =
     state === "past"
       ? "text-slate-300 dark:text-slate-600"
       : state === "next"
         ? "text-sky-600 dark:text-sky-400"
-        : state === "deadline"
-          ? "text-amber-600 dark:text-amber-400"
-          : "text-slate-900 dark:text-slate-50";
+        : "text-slate-900 dark:text-slate-50";
   const titleClass =
     state === "past"
       ? "text-slate-400 dark:text-slate-500"
@@ -163,11 +119,9 @@ function EntryRow({
 
 export function TodaySchedule({
   items,
-  deadlines = [],
   rightAction,
 }: {
   items: UiScheduleBlock[];
-  deadlines?: TodayAssignmentDeadline[];
   // "시험 계획" 바로가기처럼, 이 섹션 헤더에 "캘린더" 버튼과 나란히 붙일 보조 버튼 — 혼자
   // 따로 한 줄 차지하면 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다.
   rightAction?: React.ReactNode;
@@ -175,9 +129,7 @@ export function TodaySchedule({
   const router = useRouter();
   const openCalendar = () => router.push(CALENDAR_ROUTE);
 
-  const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const timeline = buildTimeline(items, deadlines, nowMinutes);
+  const timeline = buildTimeline(items);
   const nextEntry = timeline.find((entry) => !entry.isPast) ?? null;
 
   return (
@@ -206,9 +158,7 @@ export function TodaySchedule({
           </p>
           <p className="mt-1 text-sm font-bold">{nextEntry.title}</p>
           <p className="mt-1 flex items-center gap-2 text-sm text-sky-100">
-            {nextEntry.isDeadline
-              ? `${nextEntry.endTimeLabel}까지`
-              : `${nextEntry.timeLabel} - ${nextEntry.endTimeLabel}`}
+            {nextEntry.timeLabel} - {nextEntry.endTimeLabel}
           </p>
         </div>
       )}

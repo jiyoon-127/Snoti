@@ -43,13 +43,27 @@ function AssignmentsHeader() {
   );
 }
 
+// 오늘 마감인 과제만 빨간 카드로 강조한다 — 예전엔 "오늘의 일정" 타임라인에 "과제 마감" 줄로
+// 끼워 넣었는데, 거기서 빼는 대신 여기서 눈에 띄게 보여준다.
+const CARD_STYLES = {
+  dueToday: {
+    card: "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10",
+    dDay: "text-rose-600 dark:text-rose-400",
+  },
+  later: {
+    card: "border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10",
+    dDay: "text-violet-600 dark:text-violet-400",
+  },
+};
+
 function AssignmentRow({ assignment }: { assignment: UpcomingAssignment }) {
   const router = useRouter();
+  const styles = assignment.dueDate === todayDateOnly() ? CARD_STYLES.dueToday : CARD_STYLES.later;
   return (
     <button
       type="button"
       onClick={() => router.push(`/assignments/${assignment.id}`)}
-      className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4 text-left"
+      className={`flex items-center gap-3 rounded-xl border ${styles.card} p-4 text-left`}
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -59,7 +73,7 @@ function AssignmentRow({ assignment }: { assignment: UpcomingAssignment }) {
           {assignment.courseName} · {formatDueDateLabel(assignment.dueDate)}
         </span>
       </div>
-      <span className="shrink-0 text-sm font-bold text-violet-600 dark:text-violet-400">
+      <span className={`shrink-0 text-sm font-bold ${styles.dDay}`}>
         {formatDDay(assignment.dueDate)}
       </span>
     </button>

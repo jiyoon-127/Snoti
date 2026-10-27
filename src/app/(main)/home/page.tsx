@@ -22,7 +22,6 @@ import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
 import { loadUnreadCount } from "@/lib/supabase/notifications";
 import { loadUpcomingAssignments, type UpcomingAssignment } from "@/lib/supabase/upcomingAssignments";
 import { loadUpcomingExam, type UpcomingExam } from "@/lib/supabase/upcomingExam";
-import { loadTodayAssignmentDeadlines, type TodayAssignmentDeadline } from "@/lib/supabase/todayDeadlines";
 import {
   loadClassCheckinSuppression,
   checkinDismissalKey,
@@ -71,7 +70,6 @@ export default function HomePage() {
     dismissedPairs: new Set(),
     mutedCourseIds: new Set(),
   });
-  const [todayDeadlines, setTodayDeadlines] = useState<TodayAssignmentDeadline[] | null>(null);
   const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
   const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[] | null>(null);
   // 시험 14일 전 ~ 시험 주간(일요일)까지만 "시험 계획" 버튼을 보여준다 (isExamPlanPeriod).
@@ -105,7 +103,6 @@ export default function HomePage() {
         });
         const [
           scheduleResult,
-          todayDeadlinesResult,
           upcomingResult,
           upcomingExamsResult,
           todayCheckin,
@@ -113,7 +110,6 @@ export default function HomePage() {
           gettingStartedResult,
         ] = await Promise.all([
           loadScheduleBlocks(supabase, { from: today, to: today }),
-          loadTodayAssignmentDeadlines(supabase),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
           loadTodayCheckin(supabase),
@@ -135,7 +131,6 @@ export default function HomePage() {
         if (!cancelled) {
           setTodayItems(scheduleResult);
           setCheckinSuppression(suppressionResult);
-          setTodayDeadlines(todayDeadlinesResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExams(upcomingExamsResult.exams);
           setShowExamPlan(upcomingExamsResult.showExamPlan);
@@ -243,16 +238,6 @@ export default function HomePage() {
             }}
           />
 
-          {/* 미리 짜둔 일정 없이, 지금 당장 집중하고 싶을 때 바로 시작하는 입구 — 끝나면
-              /focus/log에서 무슨 과목·과제였는지 나중에 고르게 한다. */}
-          <Link
-            href="/focus?mode=stopwatch"
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
-          >
-            <PlayIcon className="h-4 w-4" />
-            바로 집중하기
-          </Link>
-
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
               {loadError}
@@ -264,7 +249,6 @@ export default function HomePage() {
           {!loadError && todayItems !== null && (
             <TodaySchedule
               items={todayItems}
-              deadlines={todayDeadlines ?? []}
               rightAction={
                 showExamPlan && (
                   <Link
@@ -278,6 +262,18 @@ export default function HomePage() {
               }
             />
           )}
+
+          {/* 미리 짜둔 일정 없이, 지금 당장 집중하고 싶을 때 바로 시작하는 입구 — 끝나면
+              /focus/log에서 무슨 과목·과제였는지 나중에 고르게 한다. 오늘 일정을 먼저 보고
+              "지금 할 게 없네" 싶을 때 바로 누르도록 일정 아래에 둔다. */}
+          <Link
+            href="/focus?mode=stopwatch"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
+          >
+            <PlayIcon className="h-4 w-4" />
+            바로 집중하기
+          </Link>
+
           {!loadError && upcomingAssignments !== null && (
             <div className="mt-4">
               <HomeCarousel
