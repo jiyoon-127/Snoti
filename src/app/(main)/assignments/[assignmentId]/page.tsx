@@ -20,6 +20,13 @@ import {
   type SavedCourseSummary,
 } from "@/lib/supabase/courses";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
+import {
+  loadAssignmentStudyBlocks,
+  upcomingUnstartedBlocks,
+  deleteUpcomingAssignmentStudyBlocks,
+  type AssignmentStudyBlock,
+} from "@/lib/supabase/assignmentPlacement";
+import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/assignments/[assignmentId]` — "과제 모아보기" 목록에서 과제 하나를 눌렀을 때. 과목 상세
 // 화면과 같은 패턴으로, "수정하기"를 눌러야만 고칠 수 있고 "저장하기"를 눌러야만 저장된다.
@@ -45,6 +52,11 @@ export default function AssignmentDetailPage({
   const [isTogglingCompleted, setIsTogglingCompleted] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // 이 과제에 잡혀 있는 공부 일정 — "공부 시간 잡기"로 나중에 추가할 수 있다.
+  const [studyBlocks, setStudyBlocks] = useState<AssignmentStudyBlock[] | null>(null);
+  // 완료로 표시했는데 아직 안 한 앞으로의 공부가 남아 있으면 "같이 지울까요?"라고 한 번 묻는다.
+  const [leftoverCount, setLeftoverCount] = useState(0);
+  const [isDeletingLeftover, setIsDeletingLeftover] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +68,11 @@ export default function AssignmentDetailPage({
           loadAssignmentDetail(supabase, assignmentId),
           loadCourseSummaries(supabase),
         ]);
+        loadAssignmentStudyBlocks(supabase, assignmentId)
+          .then((blocks) => {
+            if (!cancelled) setStudyBlocks(blocks);
+          })
+          .catch(() => {});
         if (!cancelled) {
           if (!result) setLoadError("과제를 찾을 수 없어요.");
           else setAssignment(result);
@@ -117,10 +134,26 @@ export default function AssignmentDetailPage({
       const next = !assignment.isCompleted;
       await setAssignmentCompleted(supabase, assignmentId, next);
       setAssignment((current) => (current ? { ...current, isCompleted: next } : current));
+      setLeftoverCount(next ? upcomingUnstartedBlocks(studyBlocks ?? [], new Date().toISOString()).length : 0);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "처리하지 못했어요.");
     } finally {
       setIsTogglingCompleted(false);
+    }
+  }
+
+  async function handleDeleteLeftover() {
+    setIsDeletingLeftover(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await deleteUpcomingAssignmentStudyBlocks(supabase, assignmentId);
+      setStudyBlocks(await loadAssignmentStudyBlocks(supabase, assignmentId));
+      setLeftoverCount(0);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "공부 일정을 지우지 못했어요.");
+    } finally {
+      setIsDeletingLeftover(false);
     }
   }
 
@@ -215,6 +248,35 @@ export default function AssignmentDetailPage({
           </button>
         )}
 
+        {assignment?.isCompleted && leftoverCount > 0 && (
+          <div className="mb-3 rounded-xl bg-amber-50 p-4 dark:bg-amber-500/10">
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+              이 과제로 잡아둔 남은 공부 일정 {leftoverCount}개도 지울까요?
+            </p>
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+              이미 한 공부 기록은 그대로 남아요. 지우면 그 시간에 알림도 오지 않아요.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setLeftoverCount(0)}
+                disabled={isDeletingLeftover}
+                className="flex-1 rounded-lg bg-white py-2 text-sm font-bold text-slate-500 disabled:opacity-60 dark:bg-slate-800 dark:text-slate-300"
+              >
+                그대로 두기
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteLeftover}
+                disabled={isDeletingLeftover}
+                className="flex-1 rounded-lg bg-amber-500 py-2 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isDeletingLeftover ? "지우는 중..." : "지우기"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {assignment && (
           <div className="flex flex-col gap-3">
             <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
@@ -290,6 +352,37 @@ export default function AssignmentDetailPage({
                     </span>
                   </div>
                 )}
+
+            {!isEditing && !assignment.isCompleted && studyBlocks && (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <span className="text-sm text-slate-400 dark:text-slate-500">이 과제에 잡힌 공부</span>
+                {studyBlocks.length === 0 ? (
+                  <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">아직 없어요</p>
+                ) : (
+                  <ul className="mt-1 flex flex-col gap-1">
+                    {studyBlocks.map((block) => (
+                      <li
+                        key={block.id}
+                        className={
+                          block.status === "completed"
+                            ? "text-sm text-slate-400 line-through dark:text-slate-500"
+                            : "text-sm font-semibold text-slate-700 dark:text-slate-200"
+                        }
+                      >
+                        {toDateLabel(block.startsAt)} {toTimeRangeLabel(block.startsAt, block.endsAt)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  onClick={() => router.push(`/assignments/${assignmentId}/place`)}
+                  className="mt-3 w-full rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
+                >
+                  {studyBlocks.length === 0 ? "공부 시간 잡기" : "공부 시간 더 잡기"}
+                </button>
+              </div>
+            )}
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
               {!confirmingDelete ? (
