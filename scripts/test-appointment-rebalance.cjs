@@ -85,3 +85,58 @@ test("하루 종일 약속은 그날 0시~다음 날 0시(KST)", () => {
     endsAt: "2026-11-01T00:00:00+09:00",
   });
 });
+
+const { planStudyBlockMoves } = require("../src/lib/scheduling/appointmentRebalance.ts");
+const { blocksAfterDeadline, upcomingUnstartedBlocks, assignmentDeadlineAt } = require("../src/lib/supabase/assignmentPlacement.ts");
+const { isMissedStudyBlock } = require("../src/lib/supabase/missedStudy.ts");
+const { notificationMessage } = require("../src/lib/notifications/messageFor.ts");
+
+test("못 한 공부: 지나간 '예정' 공부만, 최근 일주일 것만", () => {
+  const missedNow = "2026-10-29T10:00:00+09:00";
+  assert.equal(isMissedStudyBlock(study("a", "2026-10-28T19:00:00+09:00", "2026-10-28T20:00:00+09:00"), missedNow), true);
+  assert.equal(isMissedStudyBlock(study("b", "2026-10-28T19:00:00+09:00", "2026-10-28T20:00:00+09:00", { status: "completed" }), missedNow), false);
+  assert.equal(isMissedStudyBlock(study("c", "2026-10-29T13:00:00+09:00", "2026-10-29T14:00:00+09:00"), missedNow), false);
+  assert.equal(isMissedStudyBlock(study("d", "2026-10-10T13:00:00+09:00", "2026-10-10T14:00:00+09:00"), missedNow), false);
+});
+
+test("못 한 공부 다시 배치: 앞으로의 빈 시간으로, 마감 지난 건 따로", () => {
+  const missedNow = "2026-10-29T10:00:00+09:00";
+  const missed = [
+    study("a", "2026-10-27T19:00:00+09:00", "2026-10-27T20:00:00+09:00"), // 마감 없음 → 오늘부터 3일 안
+    study("b", "2026-10-28T19:00:00+09:00", "2026-10-28T20:00:00+09:00", { deadlineAt: "2026-10-31T23:59:00+09:00" }),
+    study("c", "2026-10-26T19:00:00+09:00", "2026-10-26T20:00:00+09:00", { deadlineAt: "2026-10-28T23:59:00+09:00" }), // 마감 지남
+  ];
+  const plan = planStudyBlockMoves({ semester, allBlocks: missed, blocksToMove: missed, dailyMaxMinutes: 180, now: missedNow });
+  assert.deepEqual(plan.expiredBlockIds, ["c"]);
+  assert.deepEqual(plan.stuckBlockIds, []);
+  assert.deepEqual(plan.moves.map((m) => m.blockId).sort(), ["a", "b"]);
+  for (const move of plan.moves) {
+    assert.ok(Date.parse(move.placed[0].startsAt) >= Date.parse(missedNow));
+  }
+  const b = plan.moves.find((m) => m.blockId === "b").placed[0];
+  assert.ok(Date.parse(b.endsAt) <= Date.parse("2026-10-31T23:59:00+09:00"));
+});
+
+test("마감을 앞당기면 새 마감보다 늦게 끝나는, 아직 안 한 공부만 고른다", () => {
+  const blocks = [
+    { id: "a", startsAt: "2026-10-30T14:00:00+09:00", endsAt: "2026-10-30T15:00:00+09:00", status: "scheduled" },
+    { id: "b", startsAt: "2026-11-02T14:00:00+09:00", endsAt: "2026-11-02T15:00:00+09:00", status: "scheduled" },
+    { id: "c", startsAt: "2026-11-03T14:00:00+09:00", endsAt: "2026-11-03T15:00:00+09:00", status: "completed" },
+    { id: "d", startsAt: "2026-10-27T14:00:00+09:00", endsAt: "2026-10-27T15:00:00+09:00", status: "scheduled" }, // 지나감
+  ];
+  const deadline = assignmentDeadlineAt("2026-11-01", null);
+  assert.equal(deadline, "2026-11-01T23:59:00+09:00");
+  assert.deepEqual(blocksAfterDeadline(blocks, deadline, now).map((b) => b.id), ["b"]);
+  assert.deepEqual(upcomingUnstartedBlocks(blocks, now).map((b) => b.id), ["a", "b"]);
+});
+
+test("아침 요약에 공부 시간 없는 과제를 덧붙인다", () => {
+  assert.equal(
+    notificationMessage("today_summary", null, { assignmentCount: 1, examCount: 0, classCount: 2, unplannedCount: 2 }),
+    "오늘 과제 1개, 수업 2개 있어요 · 📌 공부 시간이 안 잡힌 과제 2개"
+  );
+  assert.equal(
+    notificationMessage("today_summary", null, { assignmentCount: 0, examCount: 0, classCount: 0, unplannedCount: 1 }),
+    "📌 공부 시간이 안 잡힌 과제 1개"
+  );
+});

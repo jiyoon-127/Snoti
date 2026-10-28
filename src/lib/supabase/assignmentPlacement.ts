@@ -5,6 +5,14 @@ import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile } from "@/lib/supabase/profile";
 import { addDaysIso, addMinutesToIso, todayDateOnly } from "@/lib/scheduling/format";
+import { planStudyBlockMoves } from "@/lib/scheduling/appointmentRebalance";
+import {
+  applyMovesInPlace,
+  attachAssignmentDeadlines,
+  loadMoveContext,
+  toMovePreview,
+  DAILY_MAX_MINUTES as MOVE_DAILY_MAX_MINUTES,
+} from "@/lib/supabase/studyBlockMoves";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -76,6 +84,83 @@ export async function deleteUpcomingAssignmentStudyBlocks(supabase: TypedClient,
     .eq("status", "scheduled")
     .gt("starts_at", new Date().toISOString());
   if (error) throw new Error(error.message);
+}
+
+// 집중 모드에서 공부 일정을 끝냈을 때, 그게 그 과제의 마지막 공부 일정이었는지 본다.
+// 맞으면(앞으로 남은 공부 일정이 없고 과제가 아직 미완료) 완료 화면에서 "과제도 끝났나요?"라고 묻는다.
+export async function loadAssignmentToConfirmDone(
+  supabase: TypedClient,
+  blockId: string
+): Promise<{ id: string; title: string; courseName: string } | null> {
+  const { data: block } = await supabase.from("schedule_blocks").select("assignment_id").eq("id", blockId).maybeSingle();
+  if (!block?.assignment_id) return null;
+
+  const [{ data: assignment }, { count: remaining }] = await Promise.all([
+    supabase
+      .from("assignments")
+      .select("id, title, is_completed, courses(name)")
+      .eq("id", block.assignment_id)
+      .maybeSingle(),
+    supabase
+      .from("schedule_blocks")
+      .select("id", { count: "exact", head: true })
+      .eq("assignment_id", block.assignment_id)
+      .eq("tone", "study")
+      .eq("status", "scheduled")
+      .gt("starts_at", new Date().toISOString()),
+  ]);
+  if (!assignment || assignment.is_completed || (remaining ?? 0) > 0) return null;
+  return {
+    id: assignment.id,
+    title: assignment.title,
+    courseName: (assignment.courses as { name: string } | null)?.name ?? "",
+  };
+}
+
+// 과제 마감을 앞당겼을 때, 새 마감보다 늦게 끝나는 (아직 안 한) 공부 일정.
+export function blocksAfterDeadline(
+  blocks: AssignmentStudyBlock[],
+  deadlineAt: string,
+  now: string
+): AssignmentStudyBlock[] {
+  return upcomingUnstartedBlocks(blocks, now).filter((block) => Date.parse(block.endsAt) > Date.parse(deadlineAt));
+}
+
+export function assignmentDeadlineAt(dueDate: string, dueTime: string | null): string {
+  return `${dueDate}T${(dueTime ?? "23:59").slice(0, 5)}:00+09:00`;
+}
+
+// 새 마감보다 늦은 공부 일정을 마감 전 빈 시간으로 옮긴다 (원래 행의 시간만 바꿈).
+// 마감은 이미 저장된 값을 DB에서 다시 읽어 쓴다. 옮긴 개수와 자리가 없어 그대로 둔 개수를 돌려준다.
+export async function moveAssignmentBlocksBeforeDeadline(
+  supabase: TypedClient,
+  assignmentId: string
+): Promise<{ movedCount: number; leftCount: number }> {
+  const context = await loadMoveContext(supabase);
+  const ownBlocks = await attachAssignmentDeadlines(
+    supabase,
+    context.blocks.filter((block) => block.assignmentId === assignmentId && block.tone === "study")
+  );
+  const late = ownBlocks.filter(
+    (block) =>
+      block.deadlineAt &&
+      block.status === "scheduled" &&
+      Date.parse(block.startsAt) > Date.parse(context.now) &&
+      Date.parse(block.endsAt) > Date.parse(block.deadlineAt)
+  );
+  if (late.length === 0) return { movedCount: 0, leftCount: 0 };
+
+  const plan = planStudyBlockMoves({
+    semester: context.semester,
+    allBlocks: context.blocks,
+    blocksToMove: late,
+    dailyMaxMinutes: MOVE_DAILY_MAX_MINUTES,
+    sleep: context.sleep,
+    now: context.now,
+  });
+  const preview = toMovePreview(plan, late);
+  await applyMovesInPlace(supabase, preview.moves);
+  return { movedCount: preview.moves.length, leftCount: preview.stuck.length + preview.expired.length };
 }
 
 // 빈 시간 어디에 들어갈지만 계산한다 (DB에 쓰지 않음). 다 못 넣으면 unplacedMinutes에 남은 시간이 온다.

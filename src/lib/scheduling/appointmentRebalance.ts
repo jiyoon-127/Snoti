@@ -29,6 +29,8 @@ export type AppointmentRebalancePlan = {
   moves: BlockMove[];
   // 빈 시간이 부족해서 다 옮기지 못한 블록 — 원래 자리에 그대로 둔다.
   stuckBlockIds: string[];
+  // 연결된 과제 마감이 이미 지나서 옮길 수 없는 블록.
+  expiredBlockIds: string[];
 };
 
 // 마감 없는 공부(빠른 입력의 개인 할 일 등)는 원래 날짜에서 이만큼 뒤까지 옮길 수 있게 한다.
@@ -68,54 +70,65 @@ export function allDayRange(dateIso: string): AppointmentRange {
   return { startsAt: `${dateIso}T00:00:00+09:00`, endsAt: `${addDays(dateIso, 1)}T00:00:00+09:00` };
 }
 
-export function planAppointmentRebalance(input: {
+// 공부 일정 여러 개를 한꺼번에 빈 시간으로 옮길 자리를 계산한다 (서로 같은 자리를 차지하지 않게).
+// 약속을 넣기 전(extraBusy=약속 시간), 못 한 공부를 다시 배치할 때, 과제 마감이 앞당겨졌을 때 같이 쓴다.
+export function planStudyBlockMoves(input: {
   semester: { startDate: string; endDate: string };
-  appointment: AppointmentRange;
   // 사용자의 모든 일정(옮길 블록 포함) — 옮길 블록은 여기서 빼고 나머지를 "이미 찬 시간"으로 쓴다.
   allBlocks: { id: string; startsAt: string; endsAt: string }[];
-  displaced: RebalanceCandidateBlock[];
+  blocksToMove: RebalanceCandidateBlock[];
+  extraBusy?: AppointmentRange[];
   dailyMaxMinutes: number;
   sleep?: SleepSchedule | null;
   now?: string;
 }): AppointmentRebalancePlan {
-  if (input.displaced.length === 0) return { moves: [], stuckBlockIds: [] };
+  const now = input.now ?? new Date().toISOString();
+  const today = kstDateOf(now);
+  // 마감이 이미 지난 공부는 옮길 곳이 없다 — 따로 알려준다.
+  const expiredBlockIds = input.blocksToMove
+    .filter((block) => block.deadlineAt && Date.parse(block.deadlineAt) <= Date.parse(now))
+    .map((block) => block.id);
+  const movable = input.blocksToMove.filter((block) => !expiredBlockIds.includes(block.id));
+  if (movable.length === 0) return { moves: [], stuckBlockIds: [], expiredBlockIds };
 
-  const displacedIds = new Set(input.displaced.map((block) => block.id));
+  const movingIds = new Set(input.blocksToMove.map((block) => block.id));
   const fixedBlocks = [
     ...input.allBlocks
-      .filter((block) => !displacedIds.has(block.id))
+      .filter((block) => !movingIds.has(block.id))
       .map((block) => ({ startsAt: block.startsAt, endsAt: block.endsAt })),
-    input.appointment,
+    ...(input.extraBusy ?? []),
   ];
 
   const result = placeStudyBlocks({
     semester: input.semester,
     fixedBlocks,
-    tasks: input.displaced.map((block) => {
+    tasks: movable.map((block) => {
       const minutes = Math.max(Math.round((Date.parse(block.endsAt) - Date.parse(block.startsAt)) / 60000), 1);
+      const originalDate = kstDateOf(block.startsAt);
       return {
         id: block.id,
         courseId: block.courseId ?? "",
         title: block.title,
+        // 마감 없는 공부는 원래 날짜(이미 지났으면 오늘)에서 며칠 뒤까지 옮길 수 있게 한다.
         dueDate: block.deadlineAt
           ? kstDateOf(block.deadlineAt)
-          : addDays(kstDateOf(block.startsAt), FALLBACK_DUE_DAYS_AFTER_ORIGINAL),
+          : addDays(originalDate > today ? originalDate : today, FALLBACK_DUE_DAYS_AFTER_ORIGINAL),
         deadlineAt: block.deadlineAt ?? undefined,
         gradeWeight: 50,
         estimatedMinutes: minutes,
-        // 원래 한 덩어리였던 공부는 옮겨도 한 덩어리로 둔다 (길면 placeStudyBlocks가 알아서 쪼갬).
+        // 원래 한 덩어리였던 공부는 옮겨도 한 덩어리로 둔다.
         sessionMinutes: minutes,
       };
     }),
     dailyMaxMinutes: input.dailyMaxMinutes,
     sleep: input.sleep,
-    now: input.now,
+    now,
   });
 
   const unplacedIds = new Set(result.unplaced.map((task) => task.taskId));
   const moves: BlockMove[] = [];
   const stuckBlockIds: string[] = [];
-  for (const block of input.displaced) {
+  for (const block of movable) {
     // 일부만 옮겨지면 남은 시간이 사라지니, 다 옮길 수 있을 때만 옮기고 아니면 그대로 둔다.
     if (unplacedIds.has(block.id)) {
       stuckBlockIds.push(block.id);
@@ -123,5 +136,26 @@ export function planAppointmentRebalance(input: {
     }
     moves.push({ blockId: block.id, placed: result.placed.filter((placed) => placed.taskId === block.id) });
   }
-  return { moves, stuckBlockIds };
+  return { moves, stuckBlockIds, expiredBlockIds };
+}
+
+export function planAppointmentRebalance(input: {
+  semester: { startDate: string; endDate: string };
+  appointment: AppointmentRange;
+  allBlocks: { id: string; startsAt: string; endsAt: string }[];
+  displaced: RebalanceCandidateBlock[];
+  dailyMaxMinutes: number;
+  sleep?: SleepSchedule | null;
+  now?: string;
+}): AppointmentRebalancePlan {
+  if (input.displaced.length === 0) return { moves: [], stuckBlockIds: [], expiredBlockIds: [] };
+  return planStudyBlockMoves({
+    semester: input.semester,
+    allBlocks: input.allBlocks,
+    blocksToMove: input.displaced,
+    extraBusy: [input.appointment],
+    dailyMaxMinutes: input.dailyMaxMinutes,
+    sleep: input.sleep,
+    now: input.now,
+  });
 }

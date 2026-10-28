@@ -1,0 +1,98 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/types";
+import { planStudyBlockMoves } from "@/lib/scheduling/appointmentRebalance";
+import {
+  applyMovesAsNewBlocks,
+  attachAssignmentDeadlines,
+  loadMoveContext,
+  toMovePreview,
+  DAILY_MAX_MINUTES,
+  type MovableStudyBlock,
+  type StudyBlockMovePreview,
+} from "@/lib/supabase/studyBlockMoves";
+
+type TypedClient = SupabaseClient<Database>;
+
+// 못 한 공부 다시 배치 (기획안 5-e "완료하지 못한 일정은 남은 시간과 마감일을 기준으로 다시 배치").
+// 집중 모드에서 "미완료"를 누르면 바로 다시 배치되지만, 아예 안 열고 시간이 지나가 버린 공부는
+// "예정" 상태로 남아 그 시간만큼 공부가 사라졌다. 홈에서 이런 공부를 모아 보여주고 한 번에 다시 배치한다.
+
+// 너무 오래된 건 이미 의미가 없으니 최근 일주일 것만 본다.
+const MISSED_LOOKBACK_DAYS = 7;
+
+export function isMissedStudyBlock(block: MovableStudyBlock, now: string): boolean {
+  const end = Date.parse(block.endsAt);
+  return (
+    block.tone === "study" &&
+    block.status === "scheduled" &&
+    end <= Date.parse(now) &&
+    end > Date.parse(now) - MISSED_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+  );
+}
+
+export async function countMissedStudyBlocks(supabase: TypedClient): Promise<number> {
+  const now = new Date();
+  const since = new Date(now.getTime() - MISSED_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  const { count, error } = await supabase
+    .from("schedule_blocks")
+    .select("id", { count: "exact", head: true })
+    .eq("tone", "study")
+    .eq("status", "scheduled")
+    .lte("ends_at", now.toISOString())
+    .gt("ends_at", since.toISOString());
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+export async function previewMissedRebalance(supabase: TypedClient): Promise<StudyBlockMovePreview> {
+  const context = await loadMoveContext(supabase);
+  const missed = await attachAssignmentDeadlines(
+    supabase,
+    context.blocks.filter((block) => isMissedStudyBlock(block, context.now))
+  );
+  if (missed.length === 0) return { moves: [], stuck: [], expired: [] };
+
+  const plan = planStudyBlockMoves({
+    semester: context.semester,
+    allBlocks: context.blocks,
+    blocksToMove: missed,
+    dailyMaxMinutes: DAILY_MAX_MINUTES,
+    sleep: context.sleep,
+    now: context.now,
+  });
+  return toMovePreview(plan, missed);
+}
+
+// 못 한 공부를 "미완료"로 표시한다 — 다시 배치했든, 그냥 두기로 했든 홈 카드에 다시 뜨지 않게.
+export async function markMissedAsIncomplete(supabase: TypedClient, blockIds: string[]): Promise<void> {
+  if (blockIds.length === 0) return;
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ status: "incomplete" })
+    .in("id", blockIds)
+    .eq("status", "scheduled");
+  if (error) throw new Error(error.message);
+}
+
+// 다시 배치: 새 시간에 공부를 만들고, 원래 것은(옮기지 못한 것까지) 모두 미완료로 남긴다.
+export async function confirmMissedRebalance(supabase: TypedClient, preview: StudyBlockMovePreview): Promise<void> {
+  await applyMovesAsNewBlocks(supabase, preview.moves);
+  await markMissedAsIncomplete(
+    supabase,
+    [...preview.moves.map((move) => move.block), ...preview.stuck, ...preview.expired].map((block) => block.id)
+  );
+}
+
+// 그냥 두기: 지금 못 한 공부를 전부 미완료로만 표시한다.
+export async function dismissMissedStudyBlocks(supabase: TypedClient): Promise<void> {
+  const now = new Date();
+  const since = new Date(now.getTime() - MISSED_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .update({ status: "incomplete" })
+    .eq("tone", "study")
+    .eq("status", "scheduled")
+    .lte("ends_at", now.toISOString())
+    .gt("ends_at", since.toISOString());
+  if (error) throw new Error(error.message);
+}

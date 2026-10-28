@@ -8,9 +8,17 @@ export const runtime = "nodejs";
 // 당일 일정을 요약해 보내는 전용 라우트 — 홈 화면 위젯을 만들 수 없는 대신(PWA는 위젯 미지원)
 // 아침에 오늘 할 일을 한눈에 보여주는 알림으로 비슷한 역할을 하게 한다.
 // 마감 알림(기획안 9-f)은 알림 수를 늘리지 않으려고 따로 보내지 않고, 여기에 "⏰ ○○ 내일 마감"으로 합친다.
+// 3일 안에 마감인데 공부 일정이 하나도 없는 과제도 "📌 공부 시간이 안 잡힌 과제 N개"로 같이 알려준다.
+const UNPLANNED_LOOKAHEAD_DAYS = 3;
 const CRON_SECRET = process.env.CRON_SECRET;
 
-function todayKstRange(): { todayIso: string; tomorrowIso: string; startIso: string; endIso: string } {
+function todayKstRange(): {
+  todayIso: string;
+  tomorrowIso: string;
+  unplannedUntilIso: string;
+  startIso: string;
+  endIso: string;
+} {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -19,11 +27,15 @@ function todayKstRange(): { todayIso: string; tomorrowIso: string; startIso: str
   }).formatToParts(new Date());
   const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   const todayIso = `${lookup.year}-${lookup.month}-${lookup.day}`;
-  const tomorrow = new Date(`${todayIso}T00:00:00Z`);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const daysLater = (days: number) => {
+    const date = new Date(`${todayIso}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
   return {
     todayIso,
-    tomorrowIso: tomorrow.toISOString().slice(0, 10),
+    tomorrowIso: daysLater(1),
+    unplannedUntilIso: daysLater(UNPLANNED_LOOKAHEAD_DAYS),
     startIso: `${todayIso}T00:00:00+09:00`,
     endIso: `${todayIso}T23:59:59+09:00`,
   };
@@ -38,9 +50,9 @@ export async function POST(request: Request) {
   }
 
   const supabase = createAdminClient();
-  const { todayIso, tomorrowIso, startIso, endIso } = todayKstRange();
+  const { todayIso, tomorrowIso, unplannedUntilIso, startIso, endIso } = todayKstRange();
 
-  const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments] = await Promise.all([
+  const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments] = await Promise.all([
     supabase.from("courses").select("user_id, midterm_date, final_date"),
     supabase
       .from("assignments")
@@ -63,9 +75,15 @@ export async function POST(request: Request) {
       .select("title, courses(user_id, name)")
       .eq("due_date", tomorrowIso)
       .eq("is_completed", false),
+    supabase
+      .from("assignments")
+      .select("id, courses(user_id)")
+      .gte("due_date", todayIso)
+      .lte("due_date", unplannedUntilIso)
+      .eq("is_completed", false),
   ]);
 
-  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments]) {
+  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments]) {
     if (result.error) {
       return NextResponse.json({ error: result.error.message }, { status: 500 });
     }
@@ -97,6 +115,26 @@ export async function POST(request: Request) {
     if (!course) continue;
     const summary = summaryFor(course.user_id);
     summary.tomorrowDue = [...(summary.tomorrowDue ?? []), `${course.name} ${assignment.title}`];
+  }
+
+  // 곧 마감인 과제 중 공부 일정이 하나도 연결 안 된 것.
+  const soonIds = (soonAssignments.data ?? []).map((assignment) => assignment.id);
+  if (soonIds.length > 0) {
+    const { data: plannedRows, error: plannedError } = await supabase
+      .from("schedule_blocks")
+      .select("assignment_id")
+      .eq("tone", "study")
+      .in("assignment_id", soonIds);
+    if (plannedError) {
+      return NextResponse.json({ error: plannedError.message }, { status: 500 });
+    }
+    const plannedIds = new Set((plannedRows ?? []).map((row) => row.assignment_id));
+    for (const assignment of soonAssignments.data ?? []) {
+      const userId = (assignment.courses as { user_id: string } | null)?.user_id;
+      if (!userId || plannedIds.has(assignment.id)) continue;
+      const summary = summaryFor(userId);
+      summary.unplannedCount = (summary.unplannedCount ?? 0) + 1;
+    }
   }
 
   const alreadyNotifiedIds = new Set((alreadyNotified.data ?? []).map((row) => row.user_id));

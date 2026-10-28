@@ -9,6 +9,7 @@ import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
 import { checkMilestone, MILESTONE_MESSAGES } from "@/lib/scheduling/streakMilestones";
 import { XIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
+import { AssignmentDoneCheck } from "@/components/features/focus/AssignmentDoneCheck";
 
 // `/focus/complete` — 완료 피드백 (ui_designs/13_complete.png)
 // 실제 스트릭 반영은 /focus의 handleComplete에서 이미 끝난 상태로 여기 들어온다.
@@ -190,6 +191,8 @@ export default function FocusCompletePage({
             </div>
           </div>
         )}
+
+        {blockId && !isAdHoc && <AssignmentDoneCheck blockId={blockId} />}
 
         <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
           오늘 집중 난이도

@@ -24,6 +24,9 @@ import {
   loadAssignmentStudyBlocks,
   upcomingUnstartedBlocks,
   deleteUpcomingAssignmentStudyBlocks,
+  blocksAfterDeadline,
+  assignmentDeadlineAt,
+  moveAssignmentBlocksBeforeDeadline,
   type AssignmentStudyBlock,
 } from "@/lib/supabase/assignmentPlacement";
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
@@ -57,6 +60,10 @@ export default function AssignmentDetailPage({
   // 완료로 표시했는데 아직 안 한 앞으로의 공부가 남아 있으면 "같이 지울까요?"라고 한 번 묻는다.
   const [leftoverCount, setLeftoverCount] = useState(0);
   const [isDeletingLeftover, setIsDeletingLeftover] = useState(false);
+  // 마감을 앞당겼는데 새 마감보다 늦은 공부 일정이 있으면 "마감 전으로 옮길까요?"라고 묻는다.
+  const [lateCount, setLateCount] = useState(0);
+  const [isMovingLate, setIsMovingLate] = useState(false);
+  const [moveResult, setMoveResult] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +123,16 @@ export default function AssignmentDetailPage({
         current ? { ...current, ...draft, courseId: draftCourseId, courseName: newCourseName } : current
       );
       setIsEditing(false);
+      setMoveResult(null);
+      setLateCount(
+        draft.dueDate
+          ? blocksAfterDeadline(
+              studyBlocks ?? [],
+              assignmentDeadlineAt(draft.dueDate, draft.dueTime),
+              new Date().toISOString()
+            ).length
+          : 0
+      );
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장하지 못했어요.");
     } finally {
@@ -139,6 +156,26 @@ export default function AssignmentDetailPage({
       setSaveError(error instanceof Error ? error.message : "처리하지 못했어요.");
     } finally {
       setIsTogglingCompleted(false);
+    }
+  }
+
+  async function handleMoveLate() {
+    setIsMovingLate(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      const { movedCount, leftCount } = await moveAssignmentBlocksBeforeDeadline(supabase, assignmentId);
+      setStudyBlocks(await loadAssignmentStudyBlocks(supabase, assignmentId));
+      setLateCount(0);
+      setMoveResult(
+        leftCount > 0
+          ? `${movedCount}개를 옮겼어요. ${leftCount}개는 마감 전에 빈 시간이 없어 그대로 뒀어요.`
+          : `${movedCount}개를 마감 전으로 옮겼어요.`
+      );
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "공부 일정을 옮기지 못했어요.");
+    } finally {
+      setIsMovingLate(false);
     }
   }
 
@@ -246,6 +283,37 @@ export default function AssignmentDetailPage({
                 ? "완료됨 · 눌러서 취소"
                 : "완료로 표시"}
           </button>
+        )}
+
+        {!isEditing && lateCount > 0 && (
+          <div className="mb-3 rounded-xl bg-amber-50 p-4 dark:bg-amber-500/10">
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+              공부 일정 {lateCount}개가 새 마감보다 늦어요. 마감 전으로 옮길까요?
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setLateCount(0)}
+                disabled={isMovingLate}
+                className="flex-1 rounded-lg bg-white py-2 text-sm font-bold text-slate-500 disabled:opacity-60 dark:bg-slate-800 dark:text-slate-300"
+              >
+                그대로 두기
+              </button>
+              <button
+                type="button"
+                onClick={handleMoveLate}
+                disabled={isMovingLate}
+                className="flex-1 rounded-lg bg-amber-500 py-2 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isMovingLate ? "옮기는 중..." : "마감 전으로 옮기기"}
+              </button>
+            </div>
+          </div>
+        )}
+        {moveResult && (
+          <div className="mb-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {moveResult}
+          </div>
         )}
 
         {assignment?.isCompleted && leftoverCount > 0 && (

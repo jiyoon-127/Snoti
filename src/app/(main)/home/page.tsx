@@ -12,6 +12,7 @@ import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignme
 import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
 import { HomeCarousel } from "@/components/features/home/HomeCarousel";
 import { GettingStartedCard } from "@/components/features/home/GettingStartedCard";
+import { MissedStudyCard } from "@/components/features/home/MissedStudyCard";
 import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
 import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
@@ -222,6 +223,7 @@ export default function HomePage() {
               hasSleep={hasSleep}
             />
           )}
+          <MissedStudyCard />
           {recentlyEndedClass && recentlyEndedClass.courseId && (
             <QuickCheckInCard
               courseId={recentlyEndedClass.courseId}

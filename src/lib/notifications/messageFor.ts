@@ -15,6 +15,8 @@ export type TodaySummaryPayload = {
   examCount: number;
   classCount: number;
   tomorrowDue?: string[];
+  // 3일 안에 마감인데 공부 일정이 하나도 안 잡힌 과제 수
+  unplannedCount?: number;
 };
 
 // daily_reminder(저녁 리마인더) — 어제까지 이어온 스트릭이 있으면 "오늘 하나만 하면 유지돼요"로 바꾼다.
@@ -44,9 +46,11 @@ function todaySummaryMessage(payload: TodaySummaryPayload | null): string {
       : tomorrowDue.length === 1
         ? `⏰ ${tomorrowDue[0]} 내일 마감`
         : `⏰ ${tomorrowDue[0]} 외 ${tomorrowDue.length - 1}개 내일 마감`;
-  if (parts.length === 0) return dueNote ?? "오늘은 등록된 일정이 없어요";
-  const summary = `오늘 ${parts.join(", ")} 있어요`;
-  return dueNote ? `${summary} · ${dueNote}` : summary;
+  const unplannedNote =
+    (payload.unplannedCount ?? 0) > 0 ? `📌 공부 시간이 안 잡힌 과제 ${payload.unplannedCount}개` : null;
+  const notes = [dueNote, unplannedNote].filter((note): note is string => note !== null);
+  if (parts.length === 0) return notes.length > 0 ? notes.join(" · ") : "오늘은 등록된 일정이 없어요";
+  return [`오늘 ${parts.join(", ")} 있어요`, ...notes].join(" · ");
 }
 
 function kstTimeLabel(iso: string): string {
