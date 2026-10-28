@@ -1,28 +1,10 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { loadExperimentGroup, type ExperimentGroup } from "@/lib/supabase/pilot";
-
-// 한 번 불러온 실험 그룹은 화면을 옮겨 다녀도 다시 묻지 않게 모듈 단위로 기억해둔다.
-let cachedGroup: Promise<ExperimentGroup> | null = null;
-
-// 파일럿 A/B 실험(작업 명세서 #25): "배치 이유"를 보여줄지 여부. 'reasons_hidden' 그룹이면 AI가
-// 왜 그 시간에 넣었는지를 감추고 결과(시간)만 보여준다. 그룹을 불러오는 동안에는 숨겨둔다 —
-// 숨김 그룹에게 이유가 잠깐 번쩍 보이면 실험이 오염되기 때문.
+// "배치 이유"를 보여줄지 여부 — 이제 모든 사용자에게 보여준다.
+//
+// 처음엔 파일럿 A/B 실험(작업 명세서 #25)으로 가입 순서대로 절반에게는 이유를 숨겼는데,
+// 파일럿 규모(30~50명)로는 두 그룹의 실행률 차이(+10%p)를 통계적으로 확인하기 어려워서 실험을
+// 접었다(2026-10). 숨김 그룹에 배정된 기존 사용자도 이제 이유가 보인다 — profiles.experiment_group
+// 값과 배정 트리거(0038)는 DB에 남아 있지만 화면에서는 더 이상 쓰지 않는다.
+// 다시 실험할 수 있게 화면 쪽 호출(14곳)은 그대로 두고 여기서만 항상 true를 돌려준다.
 export function useShowPlacementReasons(): boolean {
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    cachedGroup ??= loadExperimentGroup(createClient()).catch(() => "reasons_shown" as const);
-    cachedGroup.then((group) => {
-      if (!cancelled) setShow(group === "reasons_shown");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return show;
+  return true;
 }

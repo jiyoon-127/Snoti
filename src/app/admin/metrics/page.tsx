@@ -114,7 +114,7 @@ export default function AdminMetricsPage() {
     );
   }
 
-  const { executionRate, week2Retention, reasonEffectPp, calendarIntegrationRate } = metrics;
+  const { executionRate, week2Retention, calendarIntegrationRate } = metrics;
 
   return (
     <div className="flex flex-1 flex-col px-4 py-6">
@@ -150,10 +150,6 @@ export default function AdminMetricsPage() {
       </form>
       {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 
-      <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-        실험 그룹 — 이유 보임 {metrics.groupCounts.reasons_shown}명 · 이유 숨김 {metrics.groupCounts.reasons_hidden}명
-      </p>
-
       <div className="mt-4 flex flex-col gap-3">
         <MetricCard
           title="배치 실행률"
@@ -171,14 +167,8 @@ export default function AdminMetricsPage() {
           target={`${TARGETS.week2Retention * 100}% 이상`}
           isMet={meets(week2Retention.rate, TARGETS.week2Retention)}
         />
-        <MetricCard
-          title="배치 이유 노출 효과"
-          description={`이유 보임 그룹 실행률 ${percent(executionRate.byGroup.reasons_shown.rate)} − 숨김 그룹 실행률 ${percent(executionRate.byGroup.reasons_hidden.rate)}`}
-          value={reasonEffectPp === null ? "—" : `${reasonEffectPp > 0 ? "+" : ""}${reasonEffectPp}%p`}
-          detail={`보임 ${ratioDetail(executionRate.byGroup.reasons_shown, "")} · 숨김 ${ratioDetail(executionRate.byGroup.reasons_hidden, "")}`}
-          target={`+${TARGETS.reasonEffectPp}%p 이상`}
-          isMet={reasonEffectPp === null ? null : reasonEffectPp >= TARGETS.reasonEffectPp}
-        />
+        {/* "배치 이유 노출 효과"(A/B 실험) 카드는 실험을 접으면서 뺐다 — 파일럿 규모로는 그룹 차이를
+            확인하기 어렵다. 계산(computePilotMetrics의 byGroup·reasonEffectPp)은 남아 있다. */}
         <MetricCard
           title="캘린더 통합 사용률"
           description="빠른 입력 중 과목과 무관한(동아리/약속/기타) 항목의 비율"

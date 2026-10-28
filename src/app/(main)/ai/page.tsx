@@ -59,7 +59,7 @@ type CapturedTask = {
 
 export default function QuickAddPage() {
   const router = useRouter();
-  // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
+  // 배치 이유 표시 여부 — 지금은 모두에게 보여준다(A/B 실험은 접음, useShowPlacementReasons 참고).
   const showReasons = useShowPlacementReasons();
   const [phase, setPhase] = useState<"capture" | "result" | "manual-place" | "appointment-review">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
