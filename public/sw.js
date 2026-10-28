@@ -33,6 +33,11 @@ self.addEventListener("notificationclick", (event) => {
           return client.focus();
         }
       }
+      // 앱이 다른 화면에 열려 있으면 새 창을 띄우지 않고 그 창을 알림이 가리키는 화면(예: 집중 모드)으로 옮긴다.
+      const openClient = clientList.find((client) => "navigate" in client);
+      if (openClient) {
+        return openClient.navigate(targetUrl).then((client) => (client ?? openClient).focus());
+      }
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }

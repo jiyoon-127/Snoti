@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { createClient } from "@/lib/supabase/client";
+import {
+  loadNotificationPreferences,
+  updateNotificationPreference,
+  type NotificationPreferenceKey,
+  type NotificationPreferences,
+} from "@/lib/supabase/notificationPreferences";
+
+// "알림 받기"를 켰을 때 그 아래에 보이는 종류별 스위치 (기획안 12-c 알림 피로도).
+const ITEMS: { key: NotificationPreferenceKey; label: string; description: string }[] = [
+  {
+    key: "focusStart",
+    label: "집중 시작 알림",
+    description: "그날 첫 공부, 또는 2시간 넘게 쉰 뒤의 공부 직전에 알려줘요 (하루 최대 3개)",
+  },
+  {
+    key: "morningSummary",
+    label: "아침 요약 · 마감 알림",
+    description: "아침 8시에 오늘 일정과 내일 마감인 과제를 알려줘요",
+  },
+  {
+    key: "eveningReminder",
+    label: "저녁 스트릭 알림",
+    description: "밤 9시까지 아무것도 안 했을 때만 알려줘요",
+  },
+  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 알려줘요" },
+];
+
+export function NotificationTypesField() {
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadNotificationPreferences(createClient())
+      .then((loaded) => {
+        if (!cancelled) setPreferences(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleChange(key: NotificationPreferenceKey, enabled: boolean) {
+    if (!preferences) return;
+    const previous = preferences;
+    setPreferences({ ...preferences, [key]: enabled, ...(key === "focusStart" ? { focusStartAutoOffAt: null } : {}) });
+    setError(null);
+    try {
+      await updateNotificationPreference(createClient(), key, enabled);
+    } catch (err) {
+      setPreferences(previous);
+      setError(err instanceof Error ? err.message : "알림 설정을 바꾸지 못했어요.");
+    }
+  }
+
+  if (!preferences) return null;
+
+  return (
+    <div className="mt-4 flex flex-col gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+      {ITEMS.map((item) => (
+        <div key={item.key}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{item.label}</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.description}</p>
+            </div>
+            <ToggleSwitch
+              checked={preferences[item.key]}
+              onChange={(next) => handleChange(item.key, next)}
+              label={item.label}
+            />
+          </div>
+          {item.key === "focusStart" && !preferences.focusStart && preferences.focusStartAutoOffAt && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+              최근 집중 시작 알림을 3번 연속 놓쳐서 잠시 껐어요. 다시 받고 싶으면 켜주세요.
+            </p>
+          )}
+        </div>
+      ))}
+      {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
+    </div>
+  );
+}

@@ -7,9 +7,10 @@ export const runtime = "nodejs";
 // Vercel Cron이 매일 아침 한 번 호출해서, "오늘 과제 2개, 시험 1개, 수업 3개 있어요"처럼
 // 당일 일정을 요약해 보내는 전용 라우트 — 홈 화면 위젯을 만들 수 없는 대신(PWA는 위젯 미지원)
 // 아침에 오늘 할 일을 한눈에 보여주는 알림으로 비슷한 역할을 하게 한다.
+// 마감 알림(기획안 9-f)은 알림 수를 늘리지 않으려고 따로 보내지 않고, 여기에 "⏰ ○○ 내일 마감"으로 합친다.
 const CRON_SECRET = process.env.CRON_SECRET;
 
-function todayKstRange(): { todayIso: string; startIso: string; endIso: string } {
+function todayKstRange(): { todayIso: string; tomorrowIso: string; startIso: string; endIso: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -18,8 +19,11 @@ function todayKstRange(): { todayIso: string; startIso: string; endIso: string }
   }).formatToParts(new Date());
   const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   const todayIso = `${lookup.year}-${lookup.month}-${lookup.day}`;
+  const tomorrow = new Date(`${todayIso}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   return {
     todayIso,
+    tomorrowIso: tomorrow.toISOString().slice(0, 10),
     startIso: `${todayIso}T00:00:00+09:00`,
     endIso: `${todayIso}T23:59:59+09:00`,
   };
@@ -34,9 +38,9 @@ export async function POST(request: Request) {
   }
 
   const supabase = createAdminClient();
-  const { todayIso, startIso, endIso } = todayKstRange();
+  const { todayIso, tomorrowIso, startIso, endIso } = todayKstRange();
 
-  const [examCourses, dueAssignments, classBlocks, alreadyNotified] = await Promise.all([
+  const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments] = await Promise.all([
     supabase.from("courses").select("user_id, midterm_date, final_date"),
     supabase
       .from("assignments")
@@ -54,19 +58,27 @@ export async function POST(request: Request) {
       .select("user_id")
       .eq("type", "today_summary")
       .gte("created_at", startIso),
+    supabase
+      .from("assignments")
+      .select("title, courses(user_id, name)")
+      .eq("due_date", tomorrowIso)
+      .eq("is_completed", false),
   ]);
 
-  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified]) {
+  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments]) {
     if (result.error) {
       return NextResponse.json({ error: result.error.message }, { status: 500 });
     }
   }
 
   const counts = new Map<string, TodaySummaryPayload>();
-  const bump = (userId: string, key: keyof TodaySummaryPayload) => {
+  const summaryFor = (userId: string) => {
     const current = counts.get(userId) ?? { assignmentCount: 0, examCount: 0, classCount: 0 };
-    current[key] += 1;
     counts.set(userId, current);
+    return current;
+  };
+  const bump = (userId: string, key: "assignmentCount" | "examCount" | "classCount") => {
+    summaryFor(userId)[key] += 1;
   };
 
   for (const course of examCourses.data ?? []) {
@@ -79,6 +91,12 @@ export async function POST(request: Request) {
   }
   for (const block of classBlocks.data ?? []) {
     bump(block.user_id, "classCount");
+  }
+  for (const assignment of tomorrowAssignments.data ?? []) {
+    const course = assignment.courses as { user_id: string; name: string } | null;
+    if (!course) continue;
+    const summary = summaryFor(course.user_id);
+    summary.tomorrowDue = [...(summary.tomorrowDue ?? []), `${course.name} ${assignment.title}`];
   }
 
   const alreadyNotifiedIds = new Set((alreadyNotified.data ?? []).map((row) => row.user_id));

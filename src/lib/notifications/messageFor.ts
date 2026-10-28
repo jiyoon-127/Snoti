@@ -4,16 +4,32 @@ export type NotificationType =
   | "friend_request"
   | "friend_accepted"
   | "daily_reminder"
-  | "today_summary";
+  | "today_summary"
+  | "focus_start";
 
 // today_summary 전용 — 과제/시험/수업 개수를 notifications.payload에 그대로 저장해뒀다가
 // 메시지를 만들 때 꺼내 쓴다(다른 타입들과 달리 내용이 사람마다/날마다 달라서 고정 문구를
-// 못 쓴다).
+// 못 쓴다). 마감 알림은 따로 보내지 않고(알림 피로도) 여기에 "내일 마감"으로 합친다.
 export type TodaySummaryPayload = {
   assignmentCount: number;
   examCount: number;
   classCount: number;
+  tomorrowDue?: string[];
 };
+
+// daily_reminder(저녁 리마인더) — 어제까지 이어온 스트릭이 있으면 "오늘 하나만 하면 유지돼요"로 바꾼다.
+export type DailyReminderPayload = { streakDays: number };
+
+// focus_start(집중 시작 알림) — 누르면 그 공부의 집중 모드가 바로 열리도록 필요한 값을 담는다.
+export type FocusStartPayload = {
+  alertId: string;
+  blockId: string;
+  title: string;
+  startsAt: string;
+  minutes: number;
+};
+
+export type NotificationPayload = TodaySummaryPayload | DailyReminderPayload | FocusStartPayload;
 
 function todaySummaryMessage(payload: TodaySummaryPayload | null): string {
   if (!payload) return "오늘 일정을 확인해보세요";
@@ -21,14 +37,31 @@ function todaySummaryMessage(payload: TodaySummaryPayload | null): string {
   if (payload.examCount > 0) parts.push(`시험 ${payload.examCount}개`);
   if (payload.assignmentCount > 0) parts.push(`과제 ${payload.assignmentCount}개`);
   if (payload.classCount > 0) parts.push(`수업 ${payload.classCount}개`);
-  if (parts.length === 0) return "오늘은 등록된 일정이 없어요";
-  return `오늘 ${parts.join(", ")} 있어요`;
+  const tomorrowDue = payload.tomorrowDue ?? [];
+  const dueNote =
+    tomorrowDue.length === 0
+      ? null
+      : tomorrowDue.length === 1
+        ? `⏰ ${tomorrowDue[0]} 내일 마감`
+        : `⏰ ${tomorrowDue[0]} 외 ${tomorrowDue.length - 1}개 내일 마감`;
+  if (parts.length === 0) return dueNote ?? "오늘은 등록된 일정이 없어요";
+  const summary = `오늘 ${parts.join(", ")} 있어요`;
+  return dueNote ? `${summary} · ${dueNote}` : summary;
+}
+
+function kstTimeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Seoul",
+  });
 }
 
 export function notificationMessage(
   type: NotificationType,
   actorName: string | null,
-  payload?: TodaySummaryPayload | null
+  payload?: NotificationPayload | null
 ): string {
   const name = actorName ?? "누군가";
   switch (type) {
@@ -36,9 +69,32 @@ export function notificationMessage(
       return `${name}님이 친구 요청을 보냈어요`;
     case "friend_accepted":
       return `${name}님이 친구가 되었어요`;
-    case "daily_reminder":
-      return "오늘 아직 집중을 시작하지 않았어요";
+    case "daily_reminder": {
+      const streakDays = (payload as DailyReminderPayload | null)?.streakDays ?? 0;
+      return streakDays > 0
+        ? `🔥 ${streakDays}일째 이어가는 중! 오늘 하나만 하면 유지돼요`
+        : "오늘 아직 집중을 시작하지 않았어요";
+    }
     case "today_summary":
-      return todaySummaryMessage(payload ?? null);
+      return todaySummaryMessage((payload as TodaySummaryPayload | null) ?? null);
+    case "focus_start": {
+      const focus = payload as FocusStartPayload | null;
+      return focus ? `🎯 ${kstTimeLabel(focus.startsAt)} ${focus.title} 시간이에요` : "곧 공부 시간이에요";
+    }
   }
+}
+
+// 알림을 눌렀을 때 열 화면. 집중 시작 알림은 그 공부의 집중 모드로 바로 간다.
+export function notificationUrl(type: NotificationType, payload?: NotificationPayload | null): string {
+  if (type === "focus_start" && payload) {
+    const focus = payload as FocusStartPayload;
+    const params = new URLSearchParams({
+      blockId: focus.blockId,
+      title: focus.title,
+      minutes: String(focus.minutes),
+      from: "alert",
+    });
+    return `/focus?${params.toString()}`;
+  }
+  return "/notifications";
 }

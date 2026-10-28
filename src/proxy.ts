@@ -71,6 +71,7 @@ export async function proxy(request: NextRequest) {
     "/api/calendar/auto-sync",
     "/api/reminders/daily-focus",
     "/api/reminders/daily-summary",
+    "/api/reminders/focus-start",
     "/api/notifications/webhook",
   ];
   // 구글 로그인(OAuth) 콜백은 아직 세션이 생기기 전에 먼저 도착하는 요청이라, 이 경로만

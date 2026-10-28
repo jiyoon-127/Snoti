@@ -13,9 +13,10 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
      exists(select 1 from information_schema.columns where table_name='semesters' and column_name='custom_label') as m0037,
      exists(select 1 from information_schema.columns where table_name='profiles' and column_name='experiment_group') as m0038,
      exists(select 1 from information_schema.columns where table_name='profiles' and column_name='bedtime') as m0039,
-     exists(select 1 from information_schema.tables where table_name='client_errors') as m0040;
+     exists(select 1 from information_schema.tables where table_name='client_errors') as m0040,
+     exists(select 1 from information_schema.tables where table_name='focus_start_alerts') as m0041;
    ```
-2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql`)
+2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql` → `0041_notification_preferences.sql`)
    - 0037 이전 것 중에 `false`가 있으면, 그 번호부터 차례로 실행해요
 3. 같은 파일을 두 번 실행하면 "이미 있음" 에러가 나요 — 1번 확인을 꼭 먼저 하세요
 
@@ -41,7 +42,38 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
 2. 휴대폰에서 앱을 홈 화면에 추가(iOS는 **홈 화면에 추가한 앱에서만** 푸시가 와요) → 설정에서 알림 켜기
 - [ ] 다른 계정에서 친구 요청 → 휴대폰에 푸시가 옴
 - [ ] 안 오면: Supabase Webhooks의 최근 호출 기록에서 응답 코드 확인 (401 = 시크릿 불일치, 500 = VAPID 환경변수 누락)
-- [ ] Vercel → Cron Jobs에서 `daily-focus`, `daily-summary`가 최근에 성공했는지 확인
+- [ ] Vercel → Cron Jobs에서 `daily-focus`(밤 9시 저녁 리마인더), `daily-summary`(아침 8시 요약)가 최근에 성공했는지 확인
+
+### 4-1. 집중 시작 알림 (5분마다 확인 — Supabase pg_cron)
+
+Vercel 무료 플랜 크론은 하루 1번만 돌 수 있어서, "곧 시작하는 공부가 있나?"를 5분마다 확인하는 일은
+Supabase가 대신 우리 서버를 부르게 한다. **0041 마이그레이션과 배포가 끝난 뒤** 한 번만 하면 된다.
+
+1. Vercel 환경변수에 `CRON_SECRET`이 있어야 한다 (없으면 Add New로 아무 긴 문자열을 넣고 Redeploy)
+2. SQL Editor에서 아래를 실행한다 — `여기에_CRON_SECRET_값` 부분만 Vercel에 넣은 값으로 바꾼다
+   ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net;
+   select cron.schedule(
+     'snoti-focus-start',
+     '*/5 * * * *',
+     $$
+     select net.http_post(
+       url := 'https://snoti.vercel.app/api/reminders/focus-start',
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'Authorization', 'Bearer 여기에_CRON_SECRET_값'
+       ),
+       body := '{}'::jsonb
+     );
+     $$
+   );
+   ```
+3. 10분쯤 뒤 `select status_code, content::text, created from net._http_response order by created desc limit 3;`
+   → `{"evaluated":..,"sent":..}` 형태면 정상, `unauthorized`면 시크릿 값이 다름
+- 잘못 넣었으면 `select cron.unschedule('snoti-focus-start');`로 지우고 2번을 다시 한다
+- [ ] 휴대폰에서 알림 켜기 → 10~15분 뒤 시작하는 공부를 하나 만들어두기 → 시작 5~10분 전에 "🎯 ○○ 시간이에요" 알림이 오고, 누르면 그 공부의 집중 모드가 열림
+- [ ] 설정 → 알림 받기 아래에 종류별 스위치 4개가 보임
 
 ## 5. 수면 시간 · 지표 화면 (배포 후)
 

@@ -3,8 +3,9 @@ import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   notificationMessage,
+  notificationUrl,
+  type NotificationPayload,
   type NotificationType,
-  type TodaySummaryPayload,
 } from "@/lib/notifications/messageFor";
 
 export const runtime = "nodejs";
@@ -27,7 +28,7 @@ type NotificationWebhookPayload = {
     user_id?: string;
     actor_user_id?: string | null;
     type?: NotificationType;
-    payload?: TodaySummaryPayload | null;
+    payload?: NotificationPayload | null;
   };
 };
 
@@ -55,6 +56,23 @@ export async function POST(request: Request) {
 
   const supabase = createAdminClient();
 
+  // 설정에서 이 종류의 알림을 꺼뒀으면 푸시는 보내지 않는다 (인앱 알림함엔 그대로 남는다).
+  const { data: preferences } = await supabase
+    .from("profiles")
+    .select("notify_focus_start, notify_morning_summary, notify_evening_reminder, notify_friends")
+    .eq("id", userId)
+    .maybeSingle();
+  const PREFERENCE_BY_TYPE: Record<NotificationType, keyof NonNullable<typeof preferences>> = {
+    focus_start: "notify_focus_start",
+    today_summary: "notify_morning_summary",
+    daily_reminder: "notify_evening_reminder",
+    friend_request: "notify_friends",
+    friend_accepted: "notify_friends",
+  };
+  if (preferences && preferences[PREFERENCE_BY_TYPE[notificationType]] === false) {
+    return NextResponse.json({ skipped: "turned off in settings" });
+  }
+
   const [{ data: subscriptions, error: subscriptionsError }, actorProfile] = await Promise.all([
     supabase.from("push_subscriptions").select("id, endpoint, p256dh, auth_key").eq("user_id", userId),
     payload?.record?.actor_user_id
@@ -72,7 +90,11 @@ export async function POST(request: Request) {
   }
 
   const body = notificationMessage(notificationType, actorProfile?.display_name ?? null, payload?.record?.payload);
-  const pushPayload = JSON.stringify({ title: "Snoti", body, url: "/notifications" });
+  const pushPayload = JSON.stringify({
+    title: "Snoti",
+    body,
+    url: notificationUrl(notificationType, payload?.record?.payload),
+  });
 
   let sentCount = 0;
   await Promise.all(

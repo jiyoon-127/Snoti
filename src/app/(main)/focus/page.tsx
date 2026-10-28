@@ -8,6 +8,7 @@ import { StatTile } from "@/components/features/schedule/StatTile";
 import { AlertCircleIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
+import { markFocusStartAlertActed } from "@/lib/supabase/notificationPreferences";
 import { completeScheduleBlock, markScheduleBlockIncomplete } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo } from "@/lib/supabase/streak";
 
@@ -40,7 +41,14 @@ const AWAY_MESSAGES = [
 export default function FocusPage({
   searchParams,
 }: {
-  searchParams: Promise<{ title?: string; block?: string; minutes?: string; blockId?: string; mode?: string }>;
+  searchParams: Promise<{
+    title?: string;
+    block?: string;
+    minutes?: string;
+    blockId?: string;
+    mode?: string;
+    from?: string;
+  }>;
 }) {
   const router = useRouter();
   const params = use(searchParams);
@@ -51,6 +59,14 @@ export default function FocusPage({
   // 일정에 묶인 집중(기존)이 아니라, 계획에 없던 "그냥 집중하기" — 목표 시간 없이 스톱워치로
   // 잰 다음, 완료하고 나서 /focus/log에서 과목·과제를 고르게 한다.
   const isStopwatch = params.mode === "stopwatch";
+  const isFromAlert = params.from === "alert";
+
+  // 이 공부에 집중 시작 알림을 보냈었다면 "반응함"으로 기록한다 — 3번 연속 반응이 없으면 그 알림을
+  // 자동으로 끄는데(focus-start 크론), 알림을 안 누르고 앱에서 직접 들어와도 반응한 것으로 친다.
+  useEffect(() => {
+    if (!blockId) return;
+    markFocusStartAlertActed(createClient(), blockId, isFromAlert).catch(() => {});
+  }, [blockId, isFromAlert]);
 
   const [isPaused, setIsPaused] = useState(false);
   const [estimatedMinutes, setEstimatedMinutes] = useState(initialEstimatedMinutes);

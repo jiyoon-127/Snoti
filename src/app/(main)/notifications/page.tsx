@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeftIcon, UserPlusIcon, FlameIcon, BellIcon, CalendarIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, UserPlusIcon, FlameIcon, BellIcon, CalendarIcon, PlayIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -12,7 +12,7 @@ import {
   notifyNotificationsChanged,
   type AppNotification,
 } from "@/lib/supabase/notifications";
-import { notificationMessage } from "@/lib/notifications/messageFor";
+import { notificationMessage, notificationUrl } from "@/lib/notifications/messageFor";
 import { formatRelativeTimeKorean } from "@/lib/duration";
 
 // `/notifications` — 알림함 (스펙 #15)
@@ -23,9 +23,12 @@ const TYPE_ICON: Record<AppNotification["type"], typeof UserPlusIcon> = {
   friend_accepted: UserPlusIcon,
   daily_reminder: FlameIcon,
   today_summary: CalendarIcon,
+  focus_start: PlayIcon,
 };
 
-function routeFor(type: AppNotification["type"]): string {
+function routeFor(type: AppNotification["type"], payload: AppNotification["payload"]): string {
+  // 집중 시작 알림은 푸시를 눌렀을 때처럼 그 공부의 집중 모드로 바로 간다.
+  if (type === "focus_start") return notificationUrl(type, payload);
   if (type === "daily_reminder" || type === "today_summary") return HOME_ROUTE;
   return "/friends";
 }
@@ -84,7 +87,7 @@ export default function NotificationsPage() {
         // 무시 — 읽음 표시 실패해도 이동은 계속 진행
       }
     }
-    router.push(routeFor(notification.type));
+    router.push(routeFor(notification.type, notification.payload));
   }
 
   const hasUnread = notifications?.some((notification) => !notification.isRead) ?? false;

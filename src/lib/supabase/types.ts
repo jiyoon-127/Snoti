@@ -20,6 +20,12 @@ export type Database = {
           experiment_group: "reasons_shown" | "reasons_hidden";
           bedtime: string | null;
           wake_time: string | null;
+          notify_focus_start: boolean;
+          notify_morning_summary: boolean;
+          notify_evening_reminder: boolean;
+          notify_friends: boolean;
+          focus_start_enabled_at: string;
+          focus_start_auto_off_at: string | null;
         };
         Insert: {
           id: string;
@@ -33,6 +39,12 @@ export type Database = {
           experiment_group?: "reasons_shown" | "reasons_hidden";
           bedtime?: string | null;
           wake_time?: string | null;
+          notify_focus_start?: boolean;
+          notify_morning_summary?: boolean;
+          notify_evening_reminder?: boolean;
+          notify_friends?: boolean;
+          focus_start_enabled_at?: string;
+          focus_start_auto_off_at?: string | null;
         };
         Update: {
           id?: string;
@@ -46,6 +58,12 @@ export type Database = {
           experiment_group?: "reasons_shown" | "reasons_hidden";
           bedtime?: string | null;
           wake_time?: string | null;
+          notify_focus_start?: boolean;
+          notify_morning_summary?: boolean;
+          notify_evening_reminder?: boolean;
+          notify_friends?: boolean;
+          focus_start_enabled_at?: string;
+          focus_start_auto_off_at?: string | null;
         };
         Relationships: [];
       };
@@ -630,7 +648,7 @@ export type Database = {
           id: string;
           user_id: string;
           actor_user_id: string | null;
-          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
+          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary" | "focus_start";
           payload: Json | null;
           is_read: boolean;
           created_at: string;
@@ -639,7 +657,7 @@ export type Database = {
           id?: string;
           user_id: string;
           actor_user_id?: string | null;
-          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
+          type: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary" | "focus_start";
           payload?: Json | null;
           is_read?: boolean;
           created_at?: string;
@@ -648,7 +666,7 @@ export type Database = {
           id?: string;
           user_id?: string;
           actor_user_id?: string | null;
-          type?: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary";
+          type?: "friend_request" | "friend_accepted" | "daily_reminder" | "today_summary" | "focus_start";
           payload?: Json | null;
           is_read?: boolean;
           created_at?: string;
@@ -851,6 +869,42 @@ export type Database = {
           page?: string;
           device?: string;
           created_at?: string;
+        };
+        Relationships: [];
+      };
+      focus_start_alerts: {
+        Row: {
+          id: string;
+          user_id: string;
+          block_id: string;
+          block_starts_at: string;
+          sent_at: string;
+          acted_at: string | null;
+          opened_from_alert: boolean;
+          outcome: "pending" | "acted" | "ignored" | "void";
+          evaluated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          block_id: string;
+          block_starts_at: string;
+          sent_at?: string;
+          acted_at?: string | null;
+          opened_from_alert?: boolean;
+          outcome?: "pending" | "acted" | "ignored" | "void";
+          evaluated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          block_id?: string;
+          block_starts_at?: string;
+          sent_at?: string;
+          acted_at?: string | null;
+          opened_from_alert?: boolean;
+          outcome?: "pending" | "acted" | "ignored" | "void";
+          evaluated_at?: string | null;
         };
         Relationships: [];
       };

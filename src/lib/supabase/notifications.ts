@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import type { NotificationType, TodaySummaryPayload } from "@/lib/notifications/messageFor";
+import type { NotificationType, NotificationPayload } from "@/lib/notifications/messageFor";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -12,8 +12,8 @@ export type AppNotification = {
   actorName: string | null;
   isRead: boolean;
   createdAt: string;
-  // today_summary일 때만 값이 있다 — 다른 타입은 고정 문구라 필요 없다.
-  payload: TodaySummaryPayload | null;
+  // 문구가 그때그때 달라지는 타입(today_summary, daily_reminder, focus_start)만 값이 있다.
+  payload: NotificationPayload | null;
 };
 
 // notifications.actor_user_id는 auth.users를 참조하고 profiles는 아니라서, PostgREST가
@@ -65,7 +65,7 @@ export async function loadNotifications(supabase: TypedClient): Promise<AppNotif
     actorName: row.actor_user_id ? (namesByActorId.get(row.actor_user_id) ?? null) : null,
     isRead: row.is_read,
     createdAt: row.created_at,
-    payload: row.type === "today_summary" ? (row.payload as unknown as TodaySummaryPayload) : null,
+    payload: (row.payload as unknown as NotificationPayload | null) ?? null,
   }));
 }
 

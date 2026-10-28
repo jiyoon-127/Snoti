@@ -9,6 +9,7 @@ import { CalendarImportField } from "@/components/features/settings/CalendarImpo
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
+import { NotificationTypesField } from "@/components/features/settings/NotificationTypesField";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
@@ -276,7 +277,7 @@ export default function SettingsPage() {
                 <div>
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    친구 요청·응원·리마인더를 브라우저 푸시로 받아요. 꺼져 있어도 알림함은 계속 동작해요
+                    공부 시작·아침 요약·저녁 리마인더·친구 알림을 푸시로 받아요. 꺼져 있어도 알림함은 계속 동작해요
                   </p>
                 </div>
                 <ToggleSwitch
@@ -296,6 +297,7 @@ export default function SettingsPage() {
               {pushError && (
                 <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
               )}
+              {pushEnabled && <NotificationTypesField />}
             </div>
 
             <EditableField
