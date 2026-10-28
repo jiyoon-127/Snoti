@@ -16,13 +16,15 @@ API Routes (src/app/api/**)  ──── Google Gemini API (강의계획서/이
    ▼
 Supabase (PostgreSQL + Auth + Row Level Security)
    │
-   └── DB 트리거(친구요청/수락/응원) ──▶ notifications 테이블 ──▶ Database Webhook
-                                                              ──▶ /api/notifications/webhook ──▶ web-push 발송
+   ├── DB 트리거(친구요청/수락) ─────────────┐
+   ├── Vercel Cron(하루 1회: 아침 요약·저녁 리마인더) ─┼─▶ notifications 테이블 ──▶ Database Webhook
+   └── Supabase pg_cron(5분마다: 집중 시작 알림) ─────┘        ──▶ /api/notifications/webhook ──▶ web-push 발송
 ```
 
-- 인증: 첫 방문 시 익명 로그인이 자동으로 이루어지고, `/settings`·`/login`에서 이메일/비밀번호로 정식 계정으로 승격할 수 있다. 승격 방식이라 기존 데이터가 그대로 이어진다.
+- 인증: 이메일/비밀번호 또는 Google 로그인. 로그인하지 않으면 `src/proxy.ts`(Next.js 16의 middleware)가 `/login`으로 보낸다(예전의 익명 자동 로그인은 배포 링크를 외부에 공유하면서 없앴다). 로그인은 됐지만 현재 버전의 개인정보 동의 기록(`user_metadata.privacy_consent`)이 없으면 `/consent`로 보낸다(8.7절). 비밀번호 찾기·인증 메일 재발송은 8.8절.
 - 모든 테이블에 RLS(Row Level Security)가 적용되어 있어, 클라이언트에서 직접 Supabase를 호출해도 본인 데이터만 조회/수정된다.
 - AI 호출이 필요한 경로(`/api/syllabus/analyze`, `/api/quickadd/analyze`)는 개발 중 비용 발생을 막기 위한 목(mock) 모드를 지원한다 (`AI_MOCK_MODE` 플래그, `.env.local`의 `MOCK_AI`로 제어).
+- AI 호출은 `generateContentWithRetry`(`src/lib/gemini.ts`)로 감싸 429/503(무료 요금제 한도·일시 과부하)이면 1.5초 뒤 한 번 다시 시도한다.
 - 알림: 친구 요청·수락·응원이 발생하면 Postgres 트리거가 `notifications` 테이블에 행을 남기고, 이 insert를 구독하는 Supabase Database Webhook이 서버 라우트를 호출해 실제 웹 푸시를 보낸다. 클라이언트 코드(`sendFriendRequest`/`sendCheer` 등)는 기존 그대로 DB에 쓰기만 하면 되고, 알림 발송은 DB 레이어에서 자동으로 일어난다 — 푸시 권한이 없는 사용자에게도 `notifications` 행 자체는 남으므로 인앱 알림함은 항상 동작한다.
 
 ---
@@ -43,7 +45,9 @@ profiles ──1:N── courses ──1:N── assignments
    ├──1:N── class_checkin_dismissals  (수업 끝난 뒤 "새 과제 있었나요?" 카드를 "없었어요"로 닫은 기록)
    ├──1:1── user_scheduling_stats
    ├──N:N── friendships / cheers (friend_code 기반)
-   ├──1:N── notifications        (친구요청/수락/응원/리마인더 — 트리거로 자동 생성)
+   ├──1:N── notifications        (친구요청/수락·아침 요약·저녁 리마인더·집중 시작 — 트리거/크론으로 자동 생성)
+   ├──1:N── focus_start_alerts   (보낸 집중 시작 알림과 사용자의 반응 — 8.6절)
+   ├──1:N── client_errors        (참가자 화면에서 난 오류 — insert만 가능, 팀만 조회, 8.7절)
    ├──1:N── push_subscriptions   (기기별 웹 푸시 구독)
    ├──1:N── calendar_imports     (가져온 외부 캘린더 소스, schedule_blocks.calendar_import_id로 참조됨)
    ├──1:N── calendar_import_course_mappings  (가져온 일정의 external_category ↔ 과목 수동 매핑)
@@ -53,7 +57,7 @@ profiles ──1:N── courses ──1:N── assignments
 
 | 테이블 | 역할 |
 |---|---|
-| `profiles` | 사용자 프로필. 표시이름·친구코드·선호 학습시간대(`preferred_study_windows`)·하루 최대 학습시간(`preferred_daily_max_minutes`)·기본 수업 길이(`preferred_class_duration_minutes`, 기본 75분 — 수업 시간을 저장할 때마다 마지막으로 쓴 길이로 갱신돼 다음 입력의 기본값이 된다)·수면 시간(`bedtime`/`wake_time`, "HH:mm", 입력 안 하면 null — 4.5절)·파일럿 실험 그룹(`experiment_group`, 10절) |
+| `profiles` | 사용자 프로필. 표시이름·친구코드·선호 학습시간대(`preferred_study_windows`)·하루 최대 학습시간(`preferred_daily_max_minutes`)·기본 수업 길이(`preferred_class_duration_minutes`, 기본 75분 — 수업 시간을 저장할 때마다 마지막으로 쓴 길이로 갱신돼 다음 입력의 기본값이 된다)·수면 시간(`bedtime`/`wake_time`, "HH:mm", 입력 안 하면 null — 4.5절)·파일럿 실험 그룹(`experiment_group`, 11절)·알림 종류별 수신 여부(`notify_focus_start`/`notify_morning_summary`/`notify_evening_reminder`/`notify_friends`)와 집중 시작 알림 자동 끄기 기록(`focus_start_enabled_at`/`focus_start_auto_off_at`, 8.6절) |
 | `courses` | 과목. 교수명, 중간/기말고사 일정, 평가비율(중간/기말/과제/기타), 학점·성적(`credit_hours`/`grade`, 둘 다 선택 입력), 시험 대비 플랜 입력값(`midterm_scope`/`midterm_estimated_hours`/`final_scope`/`final_estimated_hours`, 6.11절) |
 | `course_meetings` | 과목별 주간 수업시간(요일·시작·종료) — 빈 시간 계산의 기준이 되는 고정 일정 |
 | `routines` / `routine_meetings` | 과목은 아니지만 매주 반복되는 일정(과외·동아리 등). `courses`/`course_meetings`와 같은 구조를 쓰되 시험·평가비율·과제 같은 과목 전용 필드가 없다(6.9절) |
@@ -65,9 +69,11 @@ profiles ──1:N── courses ──1:N── assignments
 | `class_checkin_dismissals` | "수업 끝났는데 새 과제 있었나요?" 체크인 카드를 "없었어요"로 닫은 기록. `(user_id, course_id, class_ends_at)` 단위라 같은 회차에는 다시 안 뜨고, 캘린더 동기화가 그 과목 과제를 대신 채워주고 있으면 카드 자체를 안 띄운다(6.13절) |
 | `user_scheduling_stats` | 사용자별 소요시간 보정 계수, 완료율 높은 요일/시간대 |
 | `streak_activity` | 하루 1건, 그날 학습했는지 기록 |
-| `app_visits` | 하루 1건, 그날 앱을 열었는지 기록 — 공부는 안 하고 열기만 한 날도 남는다(재방문율 지표용, 10절) |
+| `app_visits` | 하루 1건, 그날 앱을 열었는지 기록 — 공부는 안 하고 열기만 한 날도 남는다(재방문율 지표용, 11절) |
 | `friendships`, `cheers` | 친구 관계, 응원 기록 |
-| `notifications` | 인앱 알림함의 원본 데이터. `type`(friend_request/friend_accepted/cheer/daily_reminder), `is_read`, 발생시킨 사용자(`actor_user_id`). 클라이언트가 직접 insert하지 않고 트리거로만 생성됨 |
+| `notifications` | 인앱 알림함의 원본 데이터. `type`(friend_request/friend_accepted/daily_reminder/today_summary/focus_start — 응원은 0036에서 알림에서 뺐다), 문구가 매번 달라지는 타입의 값(`payload`), `is_read`, 발생시킨 사용자(`actor_user_id`). 클라이언트가 직접 insert하지 않고 트리거·크론(서버)으로만 생성됨 |
+| `focus_start_alerts` | 집중 시작 알림 한 건 = 한 행. 보낸 공부(`block_id`)와 그때의 시작 시각, 집중 모드를 연 시각(`acted_at`)·알림을 눌러서 들어왔는지(`opened_from_alert`), 판단 결과(`outcome`: pending/acted/ignored/void). "3번 연속 무시하면 끄기"와 파일럿의 알림 효과 분석에 쓴다(8.6절) |
+| `client_errors` | 참가자 화면에서 난 오류 — 어디서(`source`: voice/photo/home/page …), 다듬은 오류 문장(이메일 가림, 300자), 화면 경로(쿼리 제외), 기기 종류. 입력 내용·녹음·사진은 남기지 않는다. RLS가 insert만 허용(8.7절) |
 | `push_subscriptions` | 사용자별 브라우저 푸시 구독 정보(endpoint, 키). 로그아웃/구독 해제 시 삭제 |
 | `calendar_imports` | 가져온 외부 캘린더 소스(라벨, URL, 마지막 동기화 시각). `schedule_blocks.calendar_import_id`로 어떤 일정이 어느 소스에서 왔는지 추적 |
 | `calendar_import_course_mappings` | KLMS처럼 이벤트마다 과목 코드(`CATEGORIES`)를 붙여주는 캘린더에서, "이 코드 = 이 과목"을 사용자가 한 번 지정해두면 다음 동기화부터 자동으로 그 과목에 분류되게 하는 매핑(`(user_id, external_category)` 유니크, 6.14절) |
@@ -113,7 +119,17 @@ profiles ──1:N── courses ──1:N── assignments
 | `src/lib/supabase/notifications.ts` | 인앱 알림함 조회/읽음 처리 (`loadNotifications`, `loadUnreadCount`, `markRead`) |
 | `src/app/api/push/subscribe`, `unsubscribe/route.ts` | 웹 푸시 구독 등록/해제 |
 | `src/app/api/notifications/webhook/route.ts` | Supabase Database Webhook 수신 → `web-push`로 실제 발송 (사용자가 직접 호출하지 않음) |
-| `src/app/api/reminders/daily-focus/route.ts` | 선호 시간대 기준 하루 1회 리마인더 생성 (cron 전용) |
+| `src/app/api/reminders/daily-focus/route.ts` | 저녁 리마인더(21시) — 그날 아무것도 안 한 사람에게만, 스트릭이 있으면 "N일째 이어가는 중" (cron 전용, 8.6절) |
+| `src/app/api/reminders/daily-summary/route.ts` | 아침 요약(8시) — 오늘 일정 + 내일 마감 과제 + 공부 시간이 안 잡힌 과제 (cron 전용, 8.6절) |
+| `src/app/api/reminders/focus-start/route.ts` | 집중 시작 알림 — 5분마다 지난 알림 판단 → 무시 3번이면 끄기 → 곧 시작하는 공부에 알림 (pg_cron 전용, 8.6절) |
+| `src/lib/notifications/focusStart.ts` | 집중 시작 알림 규칙(보낼 공부 고르기·반응 판단·자동 끄기) — 순수 함수 |
+| `src/lib/notifications/messageFor.ts` | 알림 타입별 문구와 눌렀을 때 열 화면(`notificationUrl`) — 인앱 알림함과 푸시 발송이 공용 |
+| `src/lib/supabase/notificationPreferences.ts` | 알림 종류별 수신 설정 조회/저장, 집중 모드 진입 시 알림 반응 기록 |
+| `src/lib/scheduling/appointmentRebalance.ts` | **공부 일정 여러 개를 한꺼번에 옮기는 계산**(`planStudyBlockMoves`) + 약속과 겹치는 공부 찾기 — 순수 함수(8.3절) |
+| `src/lib/supabase/studyBlockMoves.ts` | 위 계산의 DB 쪽 도우미 — 일정·과제 마감 불러오기, 옮긴 결과 저장(제자리 이동 / 새로 만들기) |
+| `src/lib/supabase/appointmentRebalance.ts`, `missedStudy.ts` | 약속 사전 재배치(8.2절), 못 한 공부 다시 배치(8.3절) |
+| `src/lib/supabase/assignmentPlacement.ts` | 과제 단위 공부 시간 잡기·남은 일정 지우기·마감 앞당김 시 옮기기·마지막 공부 확인(8.4절) |
+| `src/lib/errorReporting.ts`, `src/lib/consent.ts` | 오류 자동 기록(개인정보 제거·도배 방지), 개인정보 동의서 문구·버전(8.7절) |
 | `public/sw.js` | 웹 푸시 수신 및 알림 표시를 담당하는 서비스워커 |
 
 ---
@@ -287,7 +303,7 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 ### 4.9 배치와 재구성의 통합
 
-최초 배치(`/api/schedule/generate`)와 미완료 재구성(`previewRebalance`/`confirmRebalance`)은 트리거는 다르지만 "현재 상태를 입력받아 최선의 배치를 반환한다"는 계산 자체는 동일하다. 두 진입점이 4.3절의 스코어링 함수와 4.8절의 슬롯 탐색 모듈을 공유하도록 유지해, 모드 추가나 가중치 조정이 배치·재배치 양쪽에 한 번에 반영되게 한다. 새 과제 추가, 개인 일정 변경, 미완료, 컨디션 저하 — 트리거 종류와 무관하게 같은 엔진이 재계산한다.
+최초 배치(`/api/schedule/generate`)와 미완료 재구성(`previewRebalance`/`confirmRebalance`)은 트리거는 다르지만 "현재 상태를 입력받아 최선의 배치를 반환한다"는 계산 자체는 동일하다. 두 진입점이 4.3절의 스코어링 함수와 4.8절의 슬롯 탐색 모듈을 공유하도록 유지해, 모드 추가나 가중치 조정이 배치·재배치 양쪽에 한 번에 반영되게 한다. 새 과제 추가, 개인 일정 변경, 미완료, 컨디션 저하 — 트리거 종류와 무관하게 같은 엔진이 재계산한다. 2026-10 라운드에서 "공부 일정 여러 개를 한꺼번에 옮기는" 경우(약속 사전 재배치, 못 한 공부, 마감 앞당김)를 `planStudyBlockMoves` 하나로 모았다(8.3절).
 
 ---
 
@@ -301,7 +317,9 @@ function computeUserStats(samples: CompletedBlockSample[]): UserSchedulingStats
 
 `notifications` insert는 Supabase Database Webhook으로 `/api/notifications/webhook`을 호출하고, 이 라우트가 수신자의 `push_subscriptions`를 조회해 `web-push`로 실제 브라우저 푸시를 보낸다. 푸시 발송이 실패하거나(구독 만료 등) 사용자가 알림 권한을 아예 안 줬어도 `notifications` 행 자체는 이미 존재하므로, `친구` 탭의 안 읽은 배지와 `/notifications` 화면은 항상 정상 동작한다 — 푸시는 "있으면 좋은" 추가 경로이고, 인앱 알림함이 기본 경로다.
 
-하루 1회 리마인더(`daily_reminder`)는 트리거가 아니라 cron(`/api/reminders/daily-focus`)이 각 사용자의 `preferred_study_windows`를 보고 오늘 시작 시각이 지났는데 완료된 학습 블록이 없으면 생성한다.
+아침 요약·저녁 리마인더·집중 시작 알림은 트리거가 아니라 크론이 만든다. 보내는 조건과 알림 피로도 조정은 8.6절.
+
+**버그였던 것 — 웹훅이 200을 받았는데 푸시가 안 가던 문제.** `proxy.ts`가 로그인 세션이 없는 요청을 모두 `/login`으로 돌려보내는데, Supabase 웹훅도 세션 없이 오는 요청이라 로그인 화면 HTML을 받고 200으로 끝났다. 웹훅 경로를 크론 경로처럼 로그인 검사에서 빼서 고쳤다(이 경로는 `x-webhook-secret`으로 스스로를 보호한다).
 
 ### 5.2 캘린더 가져오기 — 옵트인, 수동 동기화
 
@@ -467,25 +485,123 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 ---
 
-## 8. API 엔드포인트
+## 8. 입력·재조정·리마인드 고도화 (2026-10, 중간 발표 피드백 반영)
+
+중간 발표에서 받은 피드백은 "**입력과 재조정이 포인트**"로 요약된다 — 입력이 편리해야 하고, 일정 재배치를 사후뿐 아니라 사전에도 할 수 있어야 하며("나 내일 약속 생겼는데 일정 재배치해줘"), 계획대로 안 됐을 때 다시 짜줘야 하고, 리마인드는 어떤 근거로 어떻게 조절하는지(사용자 승인 형태인지)가 보여야 한다. 이 장은 그 피드백에 맞춰 바꾼 것들이다. 공통 원칙은 **모든 재배치는 확인 화면을 거쳐 사용자가 확정한다** — 앱이 몰래 일정을 바꾸지 않는다.
+
+### 8.1 음성 입력 — 녹음을 AI가 직접 분석
+
+브라우저 내장 음성 인식(Web Speech API)은 전공 과목명을 자주 틀렸다("신호및시스템" → "시노 시스템"). 받아쓰기가 틀리면 그 뒤의 과목 매칭도 같이 틀린다. 이제 `MediaRecorder`로 녹음한 파일을 그대로 `/api/quickadd/analyze`에 보내고, Gemini가 받아쓰기와 할 일 추출을 한 번에 한다(`responseSchema`에 `transcript` 필드 추가). 시스템 프롬프트에 **사용자가 등록한 과목 목록**을 넣어 "발음이 비슷하거나 줄임말이면 목록의 정확한 이름으로 적으라"고 시켜서, "신시"도 "신호및시스템"으로 맞춘다.
+
+- **누르는 동안 녹음**: 시작·정지를 따로 누르지 않고 버튼을 누르고 있는 동안만 녹음한다(pointer 이벤트 + `setPointerCapture`). 0.6초보다 짧으면 안내만 하고, 최대 30초에서 자동으로 끊는다. `AnalyserNode`로 소리 크기를 재서 말이 한 번도 없었으면 AI를 부르지 않고 알려준다.
+- **AI 재시도**: 무료 요금제 한도(분당 5회)·일시 과부하로 429/503이 나면 1.5초 뒤 한 번 다시 시도하고, 그래도 안 되면 "AI가 잠깐 바빠요" 안내로 바꾼다.
+- **약속 문장 규칙**: "약속 생겼어", "일정 생겼는데 재배치해줘"는 `appointment`로 분류하고, `dueAt`=약속 시작 시각, `estimatedMinutes`=약속 길이("6시부터 9시까지"면 180)로 뽑는다. 시각을 말하지 않으면 23:59(시각 모름 표시), "저녁"처럼 막연하면 18:00 같은 기본 시각을 쓴다.
+
+### 8.2 약속 사전 재배치
+
+예전 재배치는 캘린더 일 보기에서 겹친 걸 발견한 **뒤에** 공부 블록을 하나씩 고치는 방식이었다. 이제 빠른 입력에서 약속을 확정하기 전에 `previewAppointmentRebalance`가 그 시간과 겹치는 공부를 찾고(`findDisplacedStudyBlocks` — 공부(`tone='study'`)이면서 아직 안 했고(`scheduled`) 사용자가 고정하지 않았으며(`is_locked=false`) 앞으로 시작하는 것만), 8.3절의 계산으로 새 자리를 정해 "공부 일정 미리 옮기기" 화면에 원래 시간(줄 그어짐) → 새 시간과 배치 이유를 보여준다. 사용자는 [약속 추가하고 공부 옮기기] 또는 [약속만 추가]를 고른다. 겹치는 공부가 없으면 확인 화면 없이 바로 저장한다.
+
+- **하루 비우기**: 날짜만 알고 시각을 모르면 그날 0시~24시를 통째로 약속으로 막고 그날 공부를 전부 옮긴다(`allDayRange`).
+- **날짜 되묻기**(`AppointmentWhenCard`): 날짜·시각을 말하지 않은 약속이면 결과 카드 아래에서 [오늘][내일][모레][날짜 고르기]와 시각 입력으로 되묻는다. 날짜를 고르기 전에는 공부용 버튼("자동 배치")을 숨겨서, 약속이 공부처럼 아무 빈 시간에나 들어가는 걸 막는다.
+
+### 8.3 공통 재배치 계산 — `planStudyBlockMoves`
+
+공부 일정 여러 개를 한꺼번에 옮기는 상황이 늘어서 계산을 하나로 모았다(`src/lib/scheduling/appointmentRebalance.ts`, 순수 함수).
+
+- 옮길 블록을 뺀 나머지 일정 전부(+약속 같은 추가로 막을 시간)를 고정 일정으로 두고 `placeStudyBlocks`를 한 번에 돌린다 — 옮기는 공부끼리도 같은 자리를 차지하지 않는다.
+- 과제에 연결된 공부는 그 과제의 마감 시각(`due_date`+`due_time`)을 `deadlineAt`으로 넘겨 **마감 전으로만** 옮긴다. 마감이 이미 지났으면 옮기지 않고 따로 알려준다(`expiredBlockIds`). 과제 연결이 없으면 원래 날짜(지났으면 오늘)에서 3일 안에서 찾는다.
+- 한 덩어리였던 공부는 옮겨도 한 덩어리로 둔다(`sessionMinutes`=원래 길이). 일부만 들어가면 남은 시간이 사라지므로, 다 넣을 수 있을 때만 옮기고 아니면 그대로 둔다(`stuckBlockIds`).
+
+같은 계산을 쓰지만 저장 방식은 상황에 따라 다르다:
+
+| 상황 | 트리거 | 저장 방식 |
+|---|---|---|
+| 약속 사전 재배치 (8.2절) | 빠른 입력에서 약속 확정 전 | **제자리 이동** — 원래 행의 시간만 바꿔 과제 연결·시험 표시 유지 |
+| 못 한 공부 다시 배치 | 지난 7일 안에 시간이 지났는데 아무 기록도 없는 공부가 있으면 홈 카드 → `/home/missed` | **새로 만들기** — 원래 행은 `incomplete`로 남긴다(실행률·리포트 기록). "그냥 두기"는 미완료 표시만 |
+| 과제 마감 앞당김 (8.4절) | 과제 상세에서 마감 저장 후 확인 | 제자리 이동 |
+| 일정 겹침 | 캘린더 "일정이 겹쳐요" 배너 | 제자리 이동(`confirmConflictRebalance`) |
+| 집중 모드 미완료 | 집중 모드 "미완료" | 새로 만들기 — 원래 행은 미완료 기록 |
+
+**버그였던 것 — 겹침 재배치가 공부를 두 번 잡던 문제.** 겹침 재배치가 미완료 재배치와 같은 저장 함수를 써서, 새 시간에 블록을 추가만 하고 겹친 원래 블록은 그대로 남겼다. 같은 공부가 두 번 보이고 겹침 배너도 다시 떴다. 겹친 공부는 아직 안 한 공부라 기록으로 남길 이유가 없으므로 제자리 이동으로 바꿨고, 직접 시간을 고르는 경우도 같다. 미완료 재배치로 새로 만든 블록에 `assignment_id`·`exam_kind`가 빠지던 것도 같이 고쳤다.
+
+### 8.4 과제 단위 보완 — 과제와 공부 일정을 구분해서
+
+과제(`assignments`, 마감이 있는 할 일)와 공부 일정(`schedule_blocks`, 그 과제를 하려고 잡은 시간 칸)이 따로 움직이면서 생기던 빈틈을 메웠다.
+
+- **공부 시간 잡기**(`/assignments/[id]/place`): 공부 시간은 과제를 처음 등록할 때만 배치할 수 있어서, "배치 안 함"으로 등록했거나 강의계획서에서 들어온 과제는 시간을 잡을 방법이 없었다(빠른 입력으로 다시 넣으면 과제가 하나 더 생겼다). 과제 상세에서 걸리는 시간(30분~3시간)을 고르고 자동 배치 또는 주간 시간표에서 직접 고르기로 기존 과제에 연결해 저장한다.
+- **완료 시 남은 일정 정리**: 과제를 완료로 표시하면 그 과제의 아직 안 한 앞으로의 공부 일정을 지울지 묻는다. 남겨두면 끝낸 과제의 공부 시간에 집중 시작 알림이 와서 "무시"로 잘못 세지고 실행률도 낮아진다. 이미 한 공부는 기록이라 남긴다.
+- **마감 앞당김**: 마감을 고쳐 저장했을 때 새 마감보다 늦게 끝나는 공부가 있으면 "마감 전으로 옮길까요?"라고 묻고 8.3절 계산으로 옮긴다.
+- **마지막 공부 후 확인**: 집중 모드 완료 화면에서, 방금 끝낸 게 그 과제의 마지막 공부 일정이고 과제가 아직 미완료면 "과제도 끝났나요? [과제 완료] [시간 더 필요해요]"를 띄운다. 과제가 예상보다 오래 걸린 경우 바로 공부 시간 잡기로 이어진다.
+- **아침 요약에 미배치 과제**: 3일 안에 마감인데 공부 일정이 하나도 없는 과제 수를 아침 요약에 덧붙인다(8.6절).
+
+### 8.5 하루 학습량과 학습 강도
+
+하루 최대 학습 시간(`preferred_daily_max_minutes`)은 설정에서 입력할 수 있었지만 실제로는 학기 전체 배치와 시험 플랜만 이 값을 쓰고, 빠른 입력·재배치·공부 시간 잡기는 180분 고정이었다. `dailyMaxMinutesOf(profile)`(`profile.ts`) 하나로 모든 배치가 사용자 값을 쓰게 했다(미입력 시 180분). 기획안 5-c의 **학습 강도 상/중/하**는 이 값의 프리셋 버튼으로 구현했다 — 하 90분 / 중 180분 / 상 300분. 숫자를 치는 대신 버튼 한 번으로 고르고, 직접 입력도 그대로 된다(`PreferredWindowsField`, 설정·학기 설정 공용).
+
+### 8.6 리마인드 — 집중 시작 알림과 알림 피로도
+
+기획안 9-f의 "일정 시작 알림"과 "집중 모드 진입 알림"은 둘 다 "공부할 시간이에요 → 집중 모드로"라는 같은 역할이라 **집중 시작 알림** 하나로 합쳤다. 공부마다 보내면 너무 많아서, 흐름이 끊긴 뒤 다시 시작해야 할 때만 보낸다(`src/lib/notifications/focusStart.ts`):
+
+- 그날 **첫 공부**, 또는 앞 공부가 끝나고 **2시간 넘게 쉰 뒤**의 공부, 시작 5~10분 전
+- 이미 시작했거나 끝낸 공부, **수면 시간** 안의 공부는 건너뜀, **하루 최대 3개**
+- 푸시를 켠 기기가 없는 사용자에게는 아예 만들지 않는다(받지도 않은 알림을 "무시"로 세지 않게)
+- 알림을 누르면 그 공부의 집중 모드가 바로 열린다(`notificationUrl` → 서비스워커가 열린 창을 그 주소로 이동)
+
+Vercel 무료 플랜 크론은 하루 1번만 돌 수 있어서, 5분마다 확인하는 일은 Supabase `pg_cron` + `pg_net`이 `/api/reminders/focus-start`를 부르게 했다(`CRON_SECRET` 헤더). 한 번 돌 때마다 ① 시작 후 30분이 지난 알림을 판단하고 ② 판단 결과 최근 3개가 모두 무시면 집중 시작 알림을 끄고 ③ 곧 시작하는 공부에 알림을 만든다.
+
+**무시 판단**(`evaluateFocusStartAlert`): 알림을 누르지 않았고, 시작 후 30분 안에 그 공부의 집중 모드도 열지 않았으면(알림을 안 누르고 앱에서 직접 열어도 반응으로 친다 — 집중 모드 진입 시 `acted_at` 기록) 무시. 그 공부를 지웠거나 다른 시간으로 옮겼으면 판단에서 뺀다(`void`). 3번 연속 무시하면 `notify_focus_start=false`, `focus_start_auto_off_at`을 기록하고 설정 화면에 "3번 연속 놓쳐서 잠시 껐어요"를 보여준다. **다시 켜는 건 사용자가 결정**하며, 다시 켜면 그 시각(`focus_start_enabled_at`) 이후 알림부터 다시 센다.
+
+알림 수를 늘리지 않으려고 나머지는 기존 알림에 합쳤다:
+
+| 알림 | 시각 | 보내는 조건 |
+|---|---|---|
+| 아침 요약 (`today_summary`) | 매일 8시 | 오늘 시험·과제·수업 + **내일 마감 과제** + **공부 시간 안 잡힌 과제**(마감 알림을 따로 보내지 않고 여기에 합침) |
+| 집중 시작 (`focus_start`) | 공부 시작 5~10분 전 | 위 규칙, 하루 최대 3개 |
+| 저녁 리마인더 (`daily_reminder`) | 매일 21시 | 그날 아무것도 안 했을 때만. 어제까지 스트릭이 있으면 "🔥 N일째 이어가는 중! 오늘 하나만 하면 유지돼요"(기획안의 스트릭 유지 알림) |
+| 친구 요청·수락 | 그때그때 | 기존 그대로 |
+
+결과적으로 친구 알림을 빼면 하루 보통 2~4개다. 설정의 "알림 받기" 아래에 **종류별 스위치 4개**(집중 시작 / 아침 요약·마감 / 저녁 스트릭 / 친구)를 두고, 웹훅이 푸시를 보내기 전에 그 종류가 꺼져 있으면 건너뛴다(인앱 알림함에는 남는다).
+
+### 8.7 개인정보 동의와 오류 자동 기록
+
+파일럿 참가자가 오류를 말해주지 않아도 문제를 빨리 찾기 위해, 참가자 화면에서 난 오류를 자동으로 `client_errors`에 남긴다 — 음성 분석 실패(`voice`), 마이크 사용 불가(`voice-mic`), 사진 분석 실패(`photo`), 홈 로딩 실패(`home`), 화면이 깨지는 오류(`page`, `src/app/(main)/error.tsx`가 흰 화면 대신 "다시 시도/홈으로"를 보여주며 기록), 그 밖의 예상 못 한 오류(`window`/`promise`, `ErrorReporter`).
+
+- 남기는 것: 어디서, 오류 문장, 화면 경로, 시각, "iPhone Safari" 수준의 기기 종류. 녹음·사진·입력 내용은 남기지 않는다.
+- 오류 문장 속 이메일은 `[이메일]`로 가리고 300자로 자르며, 쿼리 문자열은 뺀다. 같은 오류는 30초에 한 번, 화면을 연 동안 최대 20건까지만 보낸다.
+- RLS가 insert만 허용해서 참가자는 쓰기만 하고 읽을 수 없다. 팀은 `/admin/errors`(지표·피드백과 같은 팀 비밀번호)에서 같은 오류끼리 묶어 **겪은 사람 수 순**으로 보고, 파일럿이 끝나면 전부 지운다.
+
+오류 기록을 수집 항목에 넣은 **개인정보 수집·이용 동의**를 회원가입 필수 체크박스로 받는다(`src/lib/consent.ts`, 수집 항목·목적·Google Gemini/Supabase/Vercel로의 전송·보관 기간·거부권). 동의 기록은 버전과 함께 `user_metadata.privacy_consent`에 저장하고, 회원가입 화면을 거치지 않는 Google 로그인 사용자와 기존 사용자는 `proxy.ts`가 `/consent`로 한 번 보낸다. 문구를 크게 바꾸면 `CONSENT_VERSION`을 올려 다시 동의를 받는다. 동의서 문구는 법률 검토를 거치지 않은 초안이다.
+
+### 8.8 계정 — 비밀번호 찾기, 인증 메일, 첫 사용 안내
+
+- **비밀번호 찾기**(`/forgot-password`) → 메일 링크 → `/reset-password`에서 새 비밀번호. **인증 메일 다시 보내기**는 60초 대기(Supabase 기본 한도). 로그인 실패 시 "계정이 없으면 회원가입할까요?" 창과, 인증 안 된 계정이면 재발송 버튼을 보여준다.
+- **버그였던 것 — 메일 링크가 첫 화면으로 떨어지던 문제.** 메일 링크의 돌아올 주소가 Supabase의 허용 목록(Redirect URLs)에 없으면 Site URL인 `/?code=...`로 떨어져 튜토리얼로 넘어가 버렸다. `proxy.ts`가 `code`를 들고 온 첫 화면 요청을 `/auth/callback`으로 넘기고, 어떤 메일(가입 확인/비밀번호 재설정)이었는지는 메일을 보낼 때 남긴 쿠키(`snoti-auth-flow`)로 구분해 알맞은 화면으로 보낸다.
+- **첫 사용 안내 카드**: 학기·과목이 없으면 홈 맨 위에 "학기 기간 정하기 → 강의계획서 올리기 → 수면 시간(선택)" 순서를 보여준다.
+
+---
+
+## 9. API 엔드포인트
 
 | 엔드포인트 | 메서드 | 역할 |
 |---|---|---|
 | `/api/syllabus/analyze` | POST | 강의계획서 PDF/사진 분석. `groupSizes`로 업로드된 파일들을 과목 단위 그룹으로 나눠 그룹마다 하나의 결과로 합쳐 추출한다(6.8절) |
-| `/api/quickadd/analyze` | POST | 빠른 입력(텍스트/사진) 분석. 사진은 `images` 배열로 여러 장을 한 번에 받아 "같은 할 일의 여러 장"으로 합쳐 인식한다(6.8절) |
+| `/api/quickadd/analyze` | POST | 빠른 입력(텍스트/사진/녹음) 분석. 사진은 `images` 배열로 여러 장을 한 번에 받아 "같은 할 일의 여러 장"으로 합쳐 인식한다(6.8절). 녹음은 `audio`로 받아 받아쓴 문장(`transcript`)과 함께 분석한다(8.1절) |
 | `/api/schedule/generate` | POST | 스케줄링 엔진 호출 — 최초 배치. `dryRun: true`면 계산 결과만 돌려주고 DB에는 저장하지 않는다(7.6절) |
 | `/api/checkins` | POST | 오늘의 컨디션 체크인 저장 |
 | `/api/calendar/export.ics` | GET | 현재 일정을 표준 캘린더 파일로 내보내기 (사용자가 버튼을 눌렀을 때만 호출되는 옵트인 방식) |
 | `/api/calendar/import` | POST | ICS 파일/URL을 개인 일정으로 가져오기 (마찬가지로 옵트인, 수동 동기화) |
 | `/api/push/subscribe`, `/api/push/unsubscribe` | POST | 웹 푸시 구독 등록/해제 |
 | `/api/notifications/webhook` | POST | Supabase Database Webhook 전용 — 사용자가 직접 호출하지 않음, 실제 푸시 발송 트리거 |
-| `/api/reminders/daily-focus` | POST | 하루 1회 리마인더 생성 (cron 전용) |
+| `/api/reminders/daily-focus` | GET/POST | 저녁 리마인더 생성 (Vercel Cron, 매일 21시 KST) |
+| `/api/reminders/daily-summary` | GET/POST | 아침 요약 생성 (Vercel Cron, 매일 8시 KST) |
+| `/api/reminders/focus-start` | GET/POST | 집중 시작 알림 판단·발송 (Supabase pg_cron, 5분마다) — `CRON_SECRET` 필요 |
 | `/api/admin/feedback` | POST/PATCH | 피드백 백오피스 — 팀 비밀번호(`ADMIN_FEEDBACK_PASSWORD`) 필요 |
 | `/api/admin/metrics` | POST | 파일럿 지표 집계 — 같은 팀 비밀번호, `since`(가입일 필터) 선택 |
+| `/api/admin/errors` | POST | 참가자 오류 기록 모아보기(같은 오류끼리 묶어 겪은 사람 수 순) / `action: "clear"`로 전부 삭제 — 같은 팀 비밀번호 |
 
 ---
 
-## 9. 구현 현황
+## 10. 구현 현황
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
@@ -523,7 +639,15 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 | 로고 클릭 → 홈 이동 (7.8절) | 완료 | |
 | 총 학습시간 산정·과목별 가중치 배분(`W_i=I_i×A_i×U_i`) (4.2~4.3절) | 시험 플랜에 완료 | 평상시 과제 배치는 2단 정렬 유지(과제별 예상 시간 입력 필요) |
 | 수면 시간 기반 탐색 범위 (4.5절) | 완료 | 미입력 시 08:00~23:00 |
-| 파일럿 지표 백오피스(`/admin/metrics`), 배치 이유 A/B 실험, 접속 기록 (10절) | 완료 | 마이그레이션 0038 |
+| 파일럿 지표 백오피스(`/admin/metrics`), 배치 이유 A/B 실험, 접속 기록 (11절) | 완료 | 마이그레이션 0038 |
+| 음성 입력 정확도 개선(녹음 직접 분석·과목 목록 힌트), 누르는 동안 녹음, AI 자동 재시도 (8.1절) | 완료 | |
+| 약속 사전 재배치, 하루 비우기, 날짜 되묻기 (8.2절) | 완료 | |
+| 공통 재배치 계산, 못 한 공부 다시 배치, 겹침 재배치 중복 버그 수정 (8.3절) | 완료 | |
+| 과제 단위 공부 시간 잡기, 완료 시 남은 일정 정리, 마감 앞당김 시 옮기기, 마지막 공부 후 확인 (8.4절) | 완료 | |
+| 하루 최대 학습 시간 설정을 모든 배치에 반영, 학습 강도 상/중/하 (8.5절) | 완료 | |
+| 집중 시작 알림, 알림 종류별 설정, 무시 3번 자동 끄기, 아침 요약·저녁 스트릭 개편 (8.6절) | 완료 | 마이그레이션 0041, pg_cron 등록 필요 |
+| 개인정보 동의(회원가입·`/consent`), 오류 자동 기록·`/admin/errors` (8.7절) | 완료 | 마이그레이션 0040, 동의서 문구 법률 검토 전 |
+| 비밀번호 찾기·재설정, 인증 메일 재발송, 첫 사용 안내 카드 (8.8절) | 완료 | |
 | 모드 다각화·간격 복습 (4.4·4.6절) | 설계 완료, 착수 예정 | 복습 간격·모드별 상한 등 팀 결정 필요 — 파일럿 데이터 보고 결정 |
 | 빈 시간 탐색 구조 개선 (4.8절) | 설계 완료, 착수 예정 | |
 
@@ -531,20 +655,24 @@ KAIST의 KLMS는 Moodle 기반이라 표준 `/calendar/export.php`에서 "달력
 
 ---
 
-## 10. 검증 방법론
+## 11. 검증 방법론
 
 - **지표 정의**: README의 표(배치 실행률, 2주 재방문율, 배치 이유 노출 효과, 캘린더 통합 사용률)를 `/admin/metrics`에서 실제 데이터로 집계한다(`computePilotMetrics`, 명세서 #25). 배치 이유 노출 효과는 가입 순서대로 번갈아 실험군을 나눠(`profiles.experiment_group`, 0038 이전 가입자는 전원 "보임"), 이유가 보이는 그룹과 가려진 그룹의 배치 실행률을 비교하는 A/B 방식으로 측정한다. 숨김 그룹은 일정 상세·재배치·미완료 재구성·배치 미리보기 상세·빠른 입력 결과 5곳에서 이유가 가려진다. "이날 이후 가입자만" 필터로 파일럿 전 테스터를 빼고 볼 수 있다.
+- **알림 효과**: `focus_start_alerts`에 알림마다 반응 여부가 남으므로, 알림을 받은 공부와 안 받은 공부의 배치 실행률을 비교할 수 있다(집계 화면은 아직 없음).
+- **운영 중 문제 발견**: 참가자가 말해주지 않아도 `/admin/errors`에서 오류를 겪은 사람 수 순으로 본다. 개인정보 동의서에 오류 기록을 수집 항목으로 넣었고, 파일럿이 끝나면 전부 지운다.
 - **파일럿 운영**: 소규모(30~50명) 학생 네트워크를 대상으로 최소 2주 운영한다. 모집은 팀이 이미 관계를 맺고 있는 학생들을 통해 진행하고, 이전에 수행한 학습 습관 설문 결과를 온보딩 기본값(기본 선호 시간대, 기본 하루 학습량) 설계에 참고한다.
 - **다음 설계로의 연결**: 정식 파일럿 전에도 친구·동료에게 먼저 공유해 받는 사용 후기와 이전에 진행했던 학습 습관 설문 결과를 4.4절의 모드별 기본 가중치 설계에 참고한다. 파일럿에서 쌓인 완료율·재구성 빈도·과목별 소요시간 오차는 이후 4.7절의 개인화 보정, 4.3절의 `W_i` 가중치를 다시 튜닝하는 데 사용한다.
 
 ---
 
-## 11. 다음 단계 (착수 순서 제안)
+## 12. 다음 단계 (착수 순서 제안)
 
-과목 관리·알림·캘린더 연동·시험 플랜에 이어 파일럿 측정 장치(지표 백오피스, A/B 실험)와 수면 시간 반영까지 자리를 잡은 지금, 다음 무게중심은 **실제 파일럿 운영**이다. 출시 전 확인 절차는 `docs/pilot-launch-checklist.md`.
+중간 발표 피드백(입력 편의, 사전·사후 재조정, 리마인드의 근거와 조절)을 8장으로 반영했다. 다음 무게중심은 **실제 파일럿 운영**이다. 출시 전 확인 절차는 `docs/pilot-launch-checklist.md`.
 
-1. 마이그레이션 0038·0039 적용, 배포 후 체크리스트(A/B 배정·푸시 발송·지표 집계) 확인
-2. 파일럿 모집·운영(최소 2주) — 시작일을 정해 `/admin/metrics`의 "이날 이후 가입자만"에 넣고 본다
-3. 파일럿 결과로 4.4절 모드 다각화(학습강도 상/하), 4.6절 간격 복습의 기본값(복습 간격, 모드별 하루 상한)을 정해서 구현
-4. 과제별 예상 학습시간 입력을 추가하고, 평상시 과제 배치에도 4.3절 가중 배분 적용
-5. 4.8절 빈 시간 탐색 구조 개선 — 배치·재배치 요청이 잦아지는 시점에 우선순위 상향
+1. 마이그레이션 0040·0041 적용, `CRON_SECRET` 설정, 집중 시작 알림용 pg_cron 등록(체크리스트 4-1), 휴대폰에서 푸시·집중 시작 알림 확인
+2. 개인정보 동의서 문구를 팀·지도교수님과 검토
+3. 파일럿 모집·운영(최소 2주) — 시작일을 정해 `/admin/metrics`의 "이날 이후 가입자만"에 넣고 본다
+4. 파일럿 데이터로 정할 것: 알림 효과 집계 화면(알림 받은 공부 vs 안 받은 공부), 학습 강도 프리셋 값, 4.6절 간격 복습의 기본값
+5. 남은 재조정 상황: 미완료 이유 한 번 탭 기록, 휴강 처리, 배치 확인 화면의 "나중에 하기"
+6. 과제별 예상 학습시간 입력을 추가하고, 평상시 과제 배치에도 4.3절 가중 배분 적용
+7. 4.8절 빈 시간 탐색 구조 개선 — 배치·재배치 요청이 잦아지는 시점에 우선순위 상향
