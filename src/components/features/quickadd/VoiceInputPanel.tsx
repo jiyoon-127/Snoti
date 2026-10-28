@@ -9,14 +9,15 @@ import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 // 예전엔 브라우저 내장 음성 인식(Web Speech API)으로 먼저 글자로 바꿨는데, 일상 대화용이라
 // "신호및시스템" 같은 전공 과목명을 못 알아듣고 단어 힌트를 줄 방법도 없어서 바꿨다.
 // 덤으로 Web Speech가 없던 iOS Safari 등에서도 녹음(MediaRecorder)은 돼서 음성 입력이 된다.
+//
+// 버튼은 "누르고 있는 동안만 녹음"(무전기 방식)이다 — 예전엔 눌러서 시작하고 다시 눌러서(또는
+// 조용해지면 자동으로) 끝냈는데, 언제 끝나는지 직접 정하는 쪽이 더 편하다는 피드백으로 바꿨다.
 const MAX_RECORDING_MS = 30 * 1000;
-// 말을 하다가 이만큼 조용하면 "다 말했다"고 보고 녹음을 알아서 끝낸다(버튼을 또 누르지 않아도 되게).
-const SILENCE_TO_STOP_MS = 2000;
-// 녹음을 시작하고 이만큼 지나도 말소리가 한 번도 안 들리면, 빈 녹음을 AI에 보내지 않고 멈춘다.
-const NO_SPEECH_TIMEOUT_MS = 7000;
+// 이보다 짧게 눌렀다 떼면 실수로 누른 걸로 보고 AI에 보내지 않는다.
+const MIN_RECORDING_MS = 600;
 const VOLUME_CHECK_INTERVAL_MS = 100;
-// 마이크 소리 크기(RMS, 0~1)가 이 값을 넘으면 "말하는 중"으로 본다 — 조용한 방의 잡음은 보통
-// 0.005 안팎, 말소리는 0.03 이상이라 그 사이로 잡았다.
+// 마이크 소리 크기(RMS, 0~1)가 이 값을 넘으면 "말소리가 있었다"고 본다 — 조용한 방의 잡음은 보통
+// 0.005 안팎, 말소리는 0.03 이상이라 그 사이로 잡았다. 한 번도 안 넘으면 빈 녹음이라 안 보낸다.
 const SPEECH_VOLUME_THRESHOLD = 0.02;
 // 브라우저마다 녹음할 수 있는 형식이 달라서(크롬=webm, 사파리=mp4) 되는 것 중 앞에서부터 고른다.
 const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
@@ -59,6 +60,8 @@ export function VoiceInputPanel({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [fallbackText, setFallbackText] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // 에러는 아니고 "이렇게 해주세요" 안내(짧게 눌렀을 때, 마이크 권한을 처음 허용했을 때).
+  const [hint, setHint] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timersRef = useRef<{
@@ -67,6 +70,9 @@ export function VoiceInputPanel({
     volume?: ReturnType<typeof setInterval>;
   }>({});
   const audioContextRef = useRef<AudioContext | null>(null);
+  // 지금 손가락(마우스·키)이 버튼을 누르고 있는지 — 마이크 준비(비동기) 중에 떼버린 경우를 알아채려고.
+  const isPressingRef = useRef(false);
+  const isStartingRef = useRef(false);
 
   function releaseMicrophone() {
     clearInterval(timersRef.current.tick);
@@ -76,45 +82,6 @@ export function VoiceInputPanel({
     audioContextRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-  }
-
-  // 마이크 소리 크기를 0.1초마다 재서, 말한 뒤 2초 조용하면 녹음을 끝낸다. 처음 7초 동안 말소리가
-  // 전혀 없으면 onNoSpeech로 알린다. 소리 크기를 못 재는 브라우저면 그냥 버튼·30초 제한으로만 끝난다.
-  function watchForSilence(stream: MediaStream, onSilence: () => void, onNoSpeech: () => void) {
-    let analyser: AnalyserNode;
-    try {
-      const audioContext = new AudioContext();
-      audioContextRef.current = audioContext;
-      analyser = audioContext.createAnalyser();
-      analyser.fftSize = 2048;
-      audioContext.createMediaStreamSource(stream).connect(analyser);
-    } catch {
-      return;
-    }
-
-    const samples = new Float32Array(analyser.fftSize);
-    const startedAt = Date.now();
-    let hasSpoken = false;
-    let lastSpeechAt = startedAt;
-
-    timersRef.current.volume = setInterval(() => {
-      analyser.getFloatTimeDomainData(samples);
-      let sumOfSquares = 0;
-      for (const sample of samples) sumOfSquares += sample * sample;
-      const volume = Math.sqrt(sumOfSquares / samples.length);
-      const now = Date.now();
-
-      if (volume > SPEECH_VOLUME_THRESHOLD) {
-        hasSpoken = true;
-        lastSpeechAt = now;
-      } else if (hasSpoken && now - lastSpeechAt >= SILENCE_TO_STOP_MS) {
-        clearInterval(timersRef.current.volume);
-        onSilence();
-      } else if (!hasSpoken && now - startedAt >= NO_SPEECH_TIMEOUT_MS) {
-        clearInterval(timersRef.current.volume);
-        onNoSpeech();
-      }
-    }, VOLUME_CHECK_INTERVAL_MS);
   }
 
   useEffect(() => {
@@ -131,6 +98,19 @@ export function VoiceInputPanel({
       releaseMicrophone();
     };
   }, []);
+
+  // 녹음 중에 손가락이 버튼 밖에서 떨어지거나 앱이 백그라운드로 가도 녹음이 안 끝나는 일이 없게,
+  // 화면 전체에서 "뗐다"를 한 번 더 듣는다.
+  useEffect(() => {
+    if (status !== "recording") return;
+    const stop = () => handlePressEnd();
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("blur", stop);
+    };
+  }, [status]);
 
   async function analyze(payload: { text: string } | { audio: { base64: string; mediaType: string } }) {
     setStatus("analyzing");
@@ -153,33 +133,79 @@ export function VoiceInputPanel({
     }
   }
 
+  // 녹음하는 동안 소리 크기를 재서 말소리가 한 번이라도 있었는지 기록한다. 소리 크기를 못 재는
+  // 브라우저면 판단할 수 없으니 "있었다"고 치고 그냥 보낸다.
+  function trackSpeech(stream: MediaStream, onSpeech: () => void) {
+    let analyser: AnalyserNode;
+    try {
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 2048;
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+    } catch {
+      onSpeech();
+      return;
+    }
+
+    const samples = new Float32Array(analyser.fftSize);
+    timersRef.current.volume = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sumOfSquares = 0;
+      for (const sample of samples) sumOfSquares += sample * sample;
+      if (Math.sqrt(sumOfSquares / samples.length) > SPEECH_VOLUME_THRESHOLD) {
+        clearInterval(timersRef.current.volume);
+        onSpeech();
+      }
+    }, VOLUME_CHECK_INTERVAL_MS);
+  }
+
   async function startRecording() {
+    if (isStartingRef.current || recorderRef.current) return;
     if (!canRecord()) {
       setStatus("unsupported");
       return;
     }
+    isStartingRef.current = true;
     setErrorMessage(null);
+    setHint(null);
 
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
+      isStartingRef.current = false;
       setStatus("error");
       setErrorMessage("마이크를 쓸 수 없어요. 브라우저 설정에서 마이크 권한을 허용해주세요.");
+      return;
+    }
+    isStartingRef.current = false;
+
+    // 처음엔 "마이크 허용할까요?" 창이 뜨는 사이에 손을 떼는 경우가 많다 — 그땐 녹음하지 않고 안내만.
+    if (!isPressingRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      setStatus("idle");
+      setHint("마이크가 준비됐어요. 이제 버튼을 꾹 누른 채로 말해주세요.");
       return;
     }
 
     const mimeType = pickMimeType();
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     const chunks: Blob[] = [];
-    let heardNoSpeech = false;
+    const startedAt = Date.now();
+    let heardSpeech = false;
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data);
     };
     recorder.onstop = async () => {
       releaseMicrophone();
       recorderRef.current = null;
-      if (heardNoSpeech) {
+      if (Date.now() - startedAt < MIN_RECORDING_MS) {
+        setStatus("idle");
+        setHint("말하는 동안 버튼을 계속 누르고 있어 주세요.");
+        return;
+      }
+      if (!heardSpeech) {
         setStatus("error");
         setErrorMessage("말소리가 들리지 않았어요. 마이크 가까이에서 다시 말씀해주세요.");
         return;
@@ -206,22 +232,24 @@ export function VoiceInputPanel({
     setElapsedMs(0);
     setStatus("recording");
 
-    const startedAt = Date.now();
     timersRef.current.tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 250);
-    timersRef.current.limit = setTimeout(() => recorder.stop(), MAX_RECORDING_MS);
-    watchForSilence(
-      stream,
-      () => {
-        if (recorder.state === "recording") recorder.stop();
-      },
-      () => {
-        heardNoSpeech = true;
-        if (recorder.state === "recording") recorder.stop();
-      }
-    );
+    timersRef.current.limit = setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, MAX_RECORDING_MS);
+    trackSpeech(stream, () => {
+      heardSpeech = true;
+    });
   }
 
-  function stopRecording() {
+  function handlePressStart() {
+    if (status === "analyzing" || isPressingRef.current) return;
+    isPressingRef.current = true;
+    startRecording();
+  }
+
+  function handlePressEnd() {
+    if (!isPressingRef.current) return;
+    isPressingRef.current = false;
     if (recorderRef.current?.state === "recording") {
       recorderRef.current.stop();
     }
@@ -253,54 +281,76 @@ export function VoiceInputPanel({
     );
   }
 
-  if (status === "idle" || status === "error") {
+  if (status === "analyzing") {
     return (
-      <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={startRecording}
-          className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10"
-        >
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
-            <MicIcon className="h-6 w-6" />
-          </span>
-          <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">탭하여 녹음 시작</span>
-          <span className="text-xs text-slate-400 dark:text-slate-500">
-            예: &ldquo;신호및시스템 과제 다음 주 금요일까지, 3시간 정도&rdquo;
-          </span>
-        </button>
-        {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
+      <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
+        <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+          듣고 정리하는 중이에요...
+        </span>
       </div>
     );
   }
 
-  if (status === "recording") {
-    return (
+  const isRecording = status === "recording";
+
+  // 대기·녹음 중 모두 같은 버튼 하나로 그린다 — 누르는 도중에 버튼이 다른 요소로 바뀌면 "뗐다"
+  // 이벤트를 놓쳐서 녹음이 안 끝나기 때문이다.
+  return (
+    <div className="flex flex-col gap-3">
       <button
         type="button"
-        onClick={stopRecording}
-        className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50 py-10 dark:border-rose-500/30 dark:bg-rose-500/10"
+        aria-label={isRecording ? "녹음 중 — 손을 떼면 끝나요" : "누르고 있는 동안 녹음"}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          handlePressStart();
+        }}
+        onPointerUp={handlePressEnd}
+        onPointerCancel={handlePressEnd}
+        onKeyDown={(event) => {
+          if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+            event.preventDefault();
+            handlePressStart();
+          }
+        }}
+        onKeyUp={(event) => {
+          if (event.key === " " || event.key === "Enter") handlePressEnd();
+        }}
+        // 휴대폰에서 길게 누르면 뜨는 "복사/선택" 메뉴와 화면 스크롤을 막는다.
+        onContextMenu={(event) => event.preventDefault()}
+        className={`flex w-full touch-none select-none flex-col items-center justify-center gap-3 rounded-xl border py-10 [-webkit-touch-callout:none] ${
+          isRecording
+            ? "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10"
+            : "border-dashed border-slate-200 dark:border-slate-700"
+        }`}
       >
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-500 text-white">
-          <span className="h-5 w-5 rounded-sm bg-white" />
+        <span
+          className={`flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform ${
+            isRecording ? "scale-110 bg-rose-500" : "bg-sky-500"
+          }`}
+        >
+          <MicIcon className="h-6 w-6" />
         </span>
-        <span className="flex items-center gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
-          듣고 있어요 {formatSeconds(elapsedMs)} / {formatSeconds(MAX_RECORDING_MS)}
-        </span>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          다 말하고 잠깐 멈추면 알아서 끝나요 (눌러서 바로 끝내도 돼요)
-        </span>
+        {isRecording ? (
+          <>
+            <span className="flex items-center gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+              듣고 있어요 {formatSeconds(elapsedMs)} / {formatSeconds(MAX_RECORDING_MS)}
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">다 말했으면 손을 떼세요</span>
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">누르고 있는 동안 말하기</span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">
+              예: &ldquo;신호및시스템 과제 다음 주 금요일까지, 3시간 정도&rdquo;
+            </span>
+          </>
+        )}
       </button>
-    );
-  }
-
-  return (
-    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-4">
-      <span className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-        듣고 정리하는 중이에요...
-      </span>
+      {hint && !errorMessage && <p className="text-sm text-slate-500 dark:text-slate-400">{hint}</p>}
+      {errorMessage && <p className="text-sm text-rose-600 dark:text-rose-400">{errorMessage}</p>}
     </div>
   );
 }
