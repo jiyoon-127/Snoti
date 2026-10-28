@@ -65,7 +65,14 @@ export async function proxy(request: NextRequest) {
   // 걸러지면 /login HTML로 리다이렉트되어 라우트 본문이 아예 실행되지 못한다(그 안의
   // CRON_SECRET 검사까지 가지도 못함). 이 경로들은 각자 CRON_SECRET으로 스스로를 보호하므로
   // 세션 검사에서 제외한다.
-  const CRON_PATHS = ["/api/calendar/auto-sync", "/api/reminders/daily-focus", "/api/reminders/daily-summary"];
+  // Supabase Database Webhook(알림 → 휴대폰 푸시)도 같은 이유로 세션 없이 들어온다 — 여기서 막히면
+  // /login HTML을 받고 200으로 끝나서 푸시가 조용히 안 갔다. 이 라우트는 x-webhook-secret으로 스스로를 보호한다.
+  const CRON_PATHS = [
+    "/api/calendar/auto-sync",
+    "/api/reminders/daily-focus",
+    "/api/reminders/daily-summary",
+    "/api/notifications/webhook",
+  ];
   // 구글 로그인(OAuth) 콜백은 아직 세션이 생기기 전에 먼저 도착하는 요청이라, 이 경로만
   // 로그인 없이도 통과시켜줘야 그 안에서 code를 세션으로 교환할 수 있다.
   const isPublicPath =
