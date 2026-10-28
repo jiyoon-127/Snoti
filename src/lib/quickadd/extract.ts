@@ -1,6 +1,6 @@
 import { Type, type Schema, type Part } from "@google/genai";
 import { z } from "zod";
-import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
+import { AI_MOCK_MODE, generateContentWithRetry, AI_MODEL } from "@/lib/gemini";
 import { isAllowedImageMediaType } from "@/lib/syllabus/extract";
 import { QuickTaskSchema, StudyFeedbackSchema, type QuickTask } from "@/lib/quickadd/schema";
 import { pickMockQuickTask } from "@/lib/quickadd/mockData";
@@ -136,7 +136,7 @@ export async function extractQuickTask(
     ];
   }
 
-  const response = await genAI.models.generateContent({
+  const response = await generateContentWithRetry({
     model: AI_MODEL,
     contents: [{ role: "user", parts }],
     config: {
@@ -178,7 +178,7 @@ export async function extractStudyFeedback(text: string, courses: { id: string; 
     return StudyFeedbackSchema.parse({ courseId: matches[0]?.id ?? null, action: increase ? "increase" : decrease ? "decrease" : "maintain",
       intensity: /조금|약간/.test(text) ? 0.5 : /많이|크게/.test(text) ? 2 : 1, date });
   }
-  const response = await genAI.models.generateContent({
+  const response = await generateContentWithRetry({
     model: AI_MODEL,
     contents: [{ role: "user", parts: [{ text }] }],
     config: {

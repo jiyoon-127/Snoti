@@ -6,7 +6,7 @@ import { AppMark } from "@/components/ui/AppMark";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { ResendConfirmationButton } from "@/components/features/auth/ResendConfirmationButton";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
-import { authCallbackUrl } from "@/lib/supabase/authEmails";
+import { authCallbackUrl, rememberAuthFlow } from "@/lib/supabase/authEmails";
 import { createClient } from "@/lib/supabase/client";
 
 // `/signup` — 이메일로 새 계정을 만든다. 이름은 options.data(user_metadata)로 같이 넘겨서,
@@ -43,6 +43,7 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
     setNotice(null);
     try {
       const supabase = createClient();
+      rememberAuthFlow("signup");
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,

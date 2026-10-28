@@ -1,7 +1,7 @@
 import { Type, type Schema, type Part } from "@google/genai";
 import mammoth from "mammoth";
 import JSZip from "jszip";
-import { AI_MOCK_MODE, genAI, AI_MODEL } from "@/lib/gemini";
+import { AI_MOCK_MODE, generateContentWithRetry, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
 
@@ -208,7 +208,7 @@ export async function extractSyllabusCourse({
       ? "이 여러 장의 사진/문서는 모두 같은 강의계획서(같은 과목)의 서로 다른 페이지입니다. 전부 종합해서 하나의 과목 정보로 추출해주세요."
       : "이 강의계획서에서 정보를 추출해주세요.";
 
-  const response = await genAI.models.generateContent({
+  const response = await generateContentWithRetry({
     model: AI_MODEL,
     contents: [
       {

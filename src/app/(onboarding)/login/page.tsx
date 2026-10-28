@@ -56,7 +56,9 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
       const supabase = createClient();
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}/auth/callback` },
+        // type=google을 꼭 붙인다 — 콜백은 type이 없을 때만 "메일 링크용 쿠키"를 보고 판단해서,
+        // 비밀번호 재설정 메일을 요청한 직후 구글 로그인을 해도 재설정 화면으로 잘못 가지 않게.
+        options: { redirectTo: `${window.location.origin}/auth/callback?type=google` },
       });
       if (oauthError) {
         throw new Error(oauthError.message);

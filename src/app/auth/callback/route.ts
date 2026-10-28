@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { AUTH_FLOW_COOKIE } from "@/lib/supabase/authEmails";
 
 export const runtime = "nodejs";
 
@@ -20,19 +21,37 @@ const FAILURE_ROUTES = {
   recovery: "/forgot-password?error=expired",
 } as const;
 
-export async function GET(request: Request) {
+type CallbackType = keyof typeof SUCCESS_ROUTES;
+
+function isCallbackType(value: string | null | undefined): value is CallbackType {
+  return value === "google" || value === "signup" || value === "recovery";
+}
+
+export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  // 보통은 ?type이 붙어 오지만, Supabase의 Redirect URLs 설정이 이 주소를 허용하지 않으면 메일
+  // 링크가 type 없이 Site URL로 가고 proxy.ts가 여기로 넘겨준다 — 그때는 메일을 보낼 때 남겨둔
+  // 쿠키(authEmails.ts)로 무슨 메일이었는지 알아낸다. 둘 다 없으면 구글 로그인으로 본다.
   const typeParam = searchParams.get("type");
-  const type = typeParam === "signup" || typeParam === "recovery" ? typeParam : "google";
+  const cookieType = request.cookies.get(AUTH_FLOW_COOKIE)?.value;
+  const type: CallbackType = isCallbackType(typeParam)
+    ? typeParam
+    : isCallbackType(cookieType)
+      ? cookieType
+      : "google";
 
+  let destination: string = FAILURE_ROUTES[type];
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(`${origin}${SUCCESS_ROUTES[type]}`);
+      destination = SUCCESS_ROUTES[type];
     }
   }
 
-  return NextResponse.redirect(`${origin}${FAILURE_ROUTES[type]}`);
+  const response = NextResponse.redirect(`${origin}${destination}`);
+  // 한 번 쓴 표시는 지워서, 나중의 다른 로그인이 이 쿠키 때문에 엉뚱한 곳으로 가지 않게 한다.
+  if (cookieType) response.cookies.delete(AUTH_FLOW_COOKIE);
+  return response;
 }

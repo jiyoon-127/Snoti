@@ -8,6 +8,15 @@ import { NextResponse, type NextRequest } from "next/server";
 //    "Vercel 로그인 말고 우리 앱 자체 이메일 로그인으로 막아달라"는 요청에 따라 바꿨다 —
 //    이제 이메일 계정이 있어야만(로그인 또는 /signup에서 새로 만들어야만) 들어온다.
 export async function proxy(request: NextRequest) {
+  // Supabase의 Redirect URLs 설정에 /auth/callback이 허용돼 있지 않으면, 메일 링크(비밀번호 재설정·
+  // 가입 확인)가 Site URL인 `/?code=...`로 떨어진다 — 그러면 스플래시→튜토리얼로 넘어가 버려서
+  // 링크가 아무 일도 안 한 것처럼 보였다. code를 들고 온 첫 화면 요청은 콜백으로 넘겨서 처리한다.
+  if (request.nextUrl.pathname === "/" && request.nextUrl.searchParams.has("code")) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = "/auth/callback";
+    return NextResponse.redirect(callbackUrl);
+  }
+
   let response = NextResponse.next({ request });
 
   // Supabase 환경변수가 아직 설정되지 않은 동안(.env.local 준비 전)에는

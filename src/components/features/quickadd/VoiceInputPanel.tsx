@@ -10,6 +10,14 @@ import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 // "신호및시스템" 같은 전공 과목명을 못 알아듣고 단어 힌트를 줄 방법도 없어서 바꿨다.
 // 덤으로 Web Speech가 없던 iOS Safari 등에서도 녹음(MediaRecorder)은 돼서 음성 입력이 된다.
 const MAX_RECORDING_MS = 30 * 1000;
+// 말을 하다가 이만큼 조용하면 "다 말했다"고 보고 녹음을 알아서 끝낸다(버튼을 또 누르지 않아도 되게).
+const SILENCE_TO_STOP_MS = 2000;
+// 녹음을 시작하고 이만큼 지나도 말소리가 한 번도 안 들리면, 빈 녹음을 AI에 보내지 않고 멈춘다.
+const NO_SPEECH_TIMEOUT_MS = 7000;
+const VOLUME_CHECK_INTERVAL_MS = 100;
+// 마이크 소리 크기(RMS, 0~1)가 이 값을 넘으면 "말하는 중"으로 본다 — 조용한 방의 잡음은 보통
+// 0.005 안팎, 말소리는 0.03 이상이라 그 사이로 잡았다.
+const SPEECH_VOLUME_THRESHOLD = 0.02;
 // 브라우저마다 녹음할 수 있는 형식이 달라서(크롬=webm, 사파리=mp4) 되는 것 중 앞에서부터 고른다.
 const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
@@ -53,13 +61,60 @@ export function VoiceInputPanel({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const timersRef = useRef<{ tick?: ReturnType<typeof setInterval>; limit?: ReturnType<typeof setTimeout> }>({});
+  const timersRef = useRef<{
+    tick?: ReturnType<typeof setInterval>;
+    limit?: ReturnType<typeof setTimeout>;
+    volume?: ReturnType<typeof setInterval>;
+  }>({});
+  const audioContextRef = useRef<AudioContext | null>(null);
 
   function releaseMicrophone() {
     clearInterval(timersRef.current.tick);
     clearTimeout(timersRef.current.limit);
+    clearInterval(timersRef.current.volume);
+    audioContextRef.current?.close().catch(() => {});
+    audioContextRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+  }
+
+  // 마이크 소리 크기를 0.1초마다 재서, 말한 뒤 2초 조용하면 녹음을 끝낸다. 처음 7초 동안 말소리가
+  // 전혀 없으면 onNoSpeech로 알린다. 소리 크기를 못 재는 브라우저면 그냥 버튼·30초 제한으로만 끝난다.
+  function watchForSilence(stream: MediaStream, onSilence: () => void, onNoSpeech: () => void) {
+    let analyser: AnalyserNode;
+    try {
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 2048;
+      audioContext.createMediaStreamSource(stream).connect(analyser);
+    } catch {
+      return;
+    }
+
+    const samples = new Float32Array(analyser.fftSize);
+    const startedAt = Date.now();
+    let hasSpoken = false;
+    let lastSpeechAt = startedAt;
+
+    timersRef.current.volume = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sumOfSquares = 0;
+      for (const sample of samples) sumOfSquares += sample * sample;
+      const volume = Math.sqrt(sumOfSquares / samples.length);
+      const now = Date.now();
+
+      if (volume > SPEECH_VOLUME_THRESHOLD) {
+        hasSpoken = true;
+        lastSpeechAt = now;
+      } else if (hasSpoken && now - lastSpeechAt >= SILENCE_TO_STOP_MS) {
+        clearInterval(timersRef.current.volume);
+        onSilence();
+      } else if (!hasSpoken && now - startedAt >= NO_SPEECH_TIMEOUT_MS) {
+        clearInterval(timersRef.current.volume);
+        onNoSpeech();
+      }
+    }, VOLUME_CHECK_INTERVAL_MS);
   }
 
   useEffect(() => {
@@ -117,12 +172,18 @@ export function VoiceInputPanel({
     const mimeType = pickMimeType();
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     const chunks: Blob[] = [];
+    let heardNoSpeech = false;
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data);
     };
     recorder.onstop = async () => {
       releaseMicrophone();
       recorderRef.current = null;
+      if (heardNoSpeech) {
+        setStatus("error");
+        setErrorMessage("말소리가 들리지 않았어요. 마이크 가까이에서 다시 말씀해주세요.");
+        return;
+      }
       // Gemini에는 "audio/webm;codecs=opus"의 ;codecs 앞부분만 보낸다.
       const mediaType = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
       const blob = new Blob(chunks, { type: mediaType });
@@ -148,6 +209,16 @@ export function VoiceInputPanel({
     const startedAt = Date.now();
     timersRef.current.tick = setInterval(() => setElapsedMs(Date.now() - startedAt), 250);
     timersRef.current.limit = setTimeout(() => recorder.stop(), MAX_RECORDING_MS);
+    watchForSilence(
+      stream,
+      () => {
+        if (recorder.state === "recording") recorder.stop();
+      },
+      () => {
+        heardNoSpeech = true;
+        if (recorder.state === "recording") recorder.stop();
+      }
+    );
   }
 
   function stopRecording() {
@@ -217,7 +288,9 @@ export function VoiceInputPanel({
           <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
           듣고 있어요 {formatSeconds(elapsedMs)} / {formatSeconds(MAX_RECORDING_MS)}
         </span>
-        <span className="text-xs text-slate-500 dark:text-slate-400">다 말했으면 눌러서 끝내기</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          다 말하고 잠깐 멈추면 알아서 끝나요 (눌러서 바로 끝내도 돼요)
+        </span>
       </button>
     );
   }
