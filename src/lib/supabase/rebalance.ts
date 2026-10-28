@@ -3,7 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadProfile } from "@/lib/supabase/profile";
+import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 import { todayDateOnly } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
@@ -12,7 +12,6 @@ type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Inse
 // 재배치 대상은 이미 확정된 개별 학습 블록이라 과목 평가 비율이 없으므로, quickTasks.ts와 같은 중간값을 쓴다.
 const DEFAULT_GRADE_WEIGHT = 50;
 const DUE_DAYS_AHEAD = 3;
-const DAILY_MAX_MINUTES = 180;
 
 function fallbackDueDate(): string {
   const date = new Date(`${todayDateOnly()}T00:00:00Z`);
@@ -83,7 +82,7 @@ export async function previewRebalance(
         estimatedMinutes: remainingMinutes,
       },
     ],
-    dailyMaxMinutes: DAILY_MAX_MINUTES,
+    dailyMaxMinutes: dailyMaxMinutesOf(profile),
     sleep: profile?.sleep,
   });
 
@@ -108,14 +107,17 @@ export async function confirmRebalance(
 
   const { data: original } = await supabase
     .from("schedule_blocks")
-    .select("course_id")
+    .select("course_id, assignment_id, exam_kind")
     .eq("id", input.originalBlockId)
     .eq("user_id", user.id)
     .maybeSingle();
 
+  // 과제 연결·시험 공부 표시도 이어받는다 — 안 그러면 다시 잡은 공부가 과제 상세의 "잡힌 공부"에 안 보인다.
   const inserts: ScheduleBlockInsert[] = input.placed.map((block) => ({
     user_id: user.id,
     course_id: original?.course_id ?? null,
+    assignment_id: original?.assignment_id ?? null,
+    exam_kind: original?.exam_kind ?? null,
     title: block.title,
     tone: "study",
     starts_at: block.startsAt,
@@ -125,4 +127,49 @@ export async function confirmRebalance(
   }));
 
   await saveScheduleBlocks(supabase, inserts);
+}
+
+// 캘린더 "일정이 겹쳐요" → 재배치 확정: 겹친 공부는 아직 안 한 공부라 기록으로 남길 필요가 없다.
+// 예전엔 confirmRebalance처럼 새 블록만 추가해서 원래 공부가 겹친 자리에 그대로 남았다(같은 공부가
+// 두 번 보이고 겹침 배너도 다시 뜸). 원래 행의 시간을 옮기고, 여러 번으로 나뉘면 나머지만 새로 만든다.
+export async function confirmConflictRebalance(
+  supabase: TypedClient,
+  input: { originalBlockId: string; placed: PlacedBlock[] }
+): Promise<void> {
+  const [first, ...rest] = input.placed;
+  if (!first) return;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data: original, error } = await supabase
+    .from("schedule_blocks")
+    .update({ starts_at: first.startsAt, ends_at: first.endsAt, is_ai_placed: true, placement_reasons: first.reasons })
+    .eq("id", input.originalBlockId)
+    .eq("user_id", user.id)
+    .select("course_id, assignment_id, exam_kind, title")
+    .single();
+  if (error) throw new Error(error.message);
+
+  if (rest.length > 0) {
+    await saveScheduleBlocks(
+      supabase,
+      rest.map((block) => ({
+        user_id: user.id,
+        course_id: original.course_id,
+        assignment_id: original.assignment_id,
+        exam_kind: original.exam_kind,
+        title: original.title,
+        tone: "study",
+        starts_at: block.startsAt,
+        ends_at: block.endsAt,
+        is_ai_placed: true,
+        placement_reasons: block.reasons,
+      }))
+    );
+  }
 }

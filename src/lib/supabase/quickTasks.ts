@@ -3,7 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadProfile } from "@/lib/supabase/profile";
+import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 import { loadDurationCorrectionFactor } from "@/lib/supabase/durationCorrection";
 import { defaultDueTime } from "@/lib/supabase/courses";
 import { todayDateOnly, addMinutesToIso } from "@/lib/scheduling/format";
@@ -31,7 +31,6 @@ export type QuickTaskDraft = {
 const DEFAULT_GRADE_WEIGHT = 50;
 const DEFAULT_ESTIMATED_MINUTES = 60;
 const DEFAULT_DUE_DAYS_AHEAD = 3;
-const DAILY_MAX_MINUTES = 180;
 
 function fallbackDueDate(): string {
   const date = new Date(`${todayDateOnly()}T00:00:00Z`);
@@ -120,7 +119,7 @@ export async function previewQuickTaskPlacement(
         estimatedMinutes,
       },
     ],
-    dailyMaxMinutes: DAILY_MAX_MINUTES,
+    dailyMaxMinutes: dailyMaxMinutesOf(profile),
     sleep: profile?.sleep,
   });
 

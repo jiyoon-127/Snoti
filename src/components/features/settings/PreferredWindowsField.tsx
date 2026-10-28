@@ -6,6 +6,14 @@ import { TimeSelect } from "@/components/ui/TimeSelect";
 // (아침/오후/저녁 같은 고정 구간 대신, 사용자가 직접 시작~종료 시각을 입력한다.)
 const DEFAULT_NEW_WINDOW: PreferredWindow = { weekday: null, startTime: "09:00", endTime: "12:00" };
 
+// 학습 강도 상/중/하 = 하루 최대 학습 시간. "중"은 아무것도 안 정했을 때의 기본값(profile.ts의 3시간)과 같다.
+const DEFAULT_INTENSITY_MINUTES = 180;
+const INTENSITY_OPTIONS = [
+  { label: "하", description: "하루 1.5시간", minutes: 90 },
+  { label: "중", description: "하루 3시간", minutes: DEFAULT_INTENSITY_MINUTES },
+  { label: "상", description: "하루 5시간", minutes: 300 },
+];
+
 export function PreferredWindowsField({
   windows,
   onChange,
@@ -70,7 +78,33 @@ export function PreferredWindowsField({
         시간대 추가
       </button>
 
-      <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">하루 최대 학습 시간(분)</p>
+      {/* 학습 강도(기획안 5-c) — 하루 최대 학습 시간을 숫자로 치는 대신 버튼 한 번으로 고른다.
+          비워두면 "중"(3시간)과 같다. 다른 값이 필요하면 아래 칸에 직접 입력한다. */}
+      <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">학습 강도</p>
+      <div className="mt-2 flex gap-2">
+        {INTENSITY_OPTIONS.map((option) => {
+          const selected =
+            dailyMaxMinutes === String(option.minutes) ||
+            (dailyMaxMinutes.trim() === "" && option.minutes === DEFAULT_INTENSITY_MINUTES);
+          return (
+            <button
+              key={option.label}
+              type="button"
+              onClick={() => onDailyMaxMinutesChange(String(option.minutes))}
+              className={
+                selected
+                  ? "flex-1 rounded-xl border border-sky-400 bg-sky-50 py-2 text-sm font-bold text-sky-600 dark:bg-sky-500/10 dark:text-sky-400"
+                  : "flex-1 rounded-xl border border-slate-200 py-2 text-sm font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400"
+              }
+            >
+              {option.label}
+              <span className="block text-xs font-normal">{option.description}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">하루 최대 학습 시간(분) · 직접 입력</p>
       <input
         type="number"
         min={30}

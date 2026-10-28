@@ -57,11 +57,12 @@ export async function confirmQuickTaskManual(
   ]);
 }
 
-// 재배치 화면에서 "빈 시간 자동 찾기" 대신 사용자가 직접 고른 시간으로 확정한다.
-// 원래 블록은(리포트 기록이 남아있어야 하니) 그대로 두고, 새 블록만 고른 시간에 만든다.
+// 캘린더 "일정이 겹쳐요" 재배치 화면에서 "빈 시간 자동 찾기" 대신 사용자가 직접 고른 시간으로 확정한다.
+// 겹친 공부는 아직 안 한 공부라, 새로 하나 더 만들지 않고 원래 행의 시간만 옮긴다 — 예전엔 새 블록을
+// 추가해서 같은 공부가 두 번 보이고 겹친 자리에도 그대로 남았다. 직접 고른 시간이라 AI 배치 표시는 지운다.
 export async function confirmRebalanceManual(
   supabase: TypedClient,
-  input: { originalBlockId: string; title: string; startsAt: string; endsAt: string }
+  input: { originalBlockId: string; startsAt: string; endsAt: string }
 ): Promise<void> {
   const {
     data: { user },
@@ -71,25 +72,12 @@ export async function confirmRebalanceManual(
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  const { data: original } = await supabase
+  const { error } = await supabase
     .from("schedule_blocks")
-    .select("course_id, assignment_id")
+    .update({ starts_at: input.startsAt, ends_at: input.endsAt, is_ai_placed: false, placement_reasons: null })
     .eq("id", input.originalBlockId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  await saveScheduleBlocks(supabase, [
-    {
-      user_id: user.id,
-      course_id: original?.course_id ?? null,
-      assignment_id: original?.assignment_id ?? null,
-      title: input.title,
-      tone: "study",
-      starts_at: input.startsAt,
-      ends_at: input.endsAt,
-      is_ai_placed: false,
-    },
-  ]);
+    .eq("user_id", user.id);
+  if (error) throw new Error(error.message);
 }
 
 // 일정 상세 화면의 "나눠서 하기" — 통째로 하나였던 공부 시간을 사용자가 고른 여러 시간으로 쪼갠다.

@@ -4,15 +4,13 @@ import type { PlacedBlock, SleepSchedule } from "@/lib/scheduling/placeStudyBloc
 import type { AppointmentRebalancePlan, RebalanceCandidateBlock } from "@/lib/scheduling/appointmentRebalance";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadProfile } from "@/lib/supabase/profile";
+import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 
 type TypedClient = SupabaseClient<Database>;
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 
 // 공부 일정 여러 개를 한꺼번에 옮기는 재배치들(약속 추가 전, 못 한 공부, 과제 마감 변경)이 같이 쓰는
 // DB 쪽 도우미. 계산 자체는 src/lib/scheduling/appointmentRebalance.ts의 planStudyBlockMoves가 한다.
-
-export const DAILY_MAX_MINUTES = 180;
 
 // 화면에 보여주고 저장할 때 필요한 정보까지 담은 공부 일정.
 export type MovableStudyBlock = RebalanceCandidateBlock & {
@@ -37,6 +35,7 @@ export type MoveContext = {
   blocks: MovableStudyBlock[]; // 사용자의 모든 일정 (공부가 아닌 것 포함)
   semester: { startDate: string; endDate: string };
   sleep: SleepSchedule | undefined;
+  dailyMaxMinutes: number;
 };
 
 export async function loadMoveContext(supabase: TypedClient): Promise<MoveContext> {
@@ -63,6 +62,7 @@ export async function loadMoveContext(supabase: TypedClient): Promise<MoveContex
     now: new Date().toISOString(),
     semester,
     sleep: profile?.sleep,
+    dailyMaxMinutes: dailyMaxMinutesOf(profile),
     blocks: (data ?? []).map((block) => ({
       id: block.id,
       title: block.title,

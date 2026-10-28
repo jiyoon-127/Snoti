@@ -3,7 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadProfile } from "@/lib/supabase/profile";
+import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 import { addDaysIso, addMinutesToIso, todayDateOnly } from "@/lib/scheduling/format";
 import { planStudyBlockMoves } from "@/lib/scheduling/appointmentRebalance";
 import {
@@ -11,7 +11,6 @@ import {
   attachAssignmentDeadlines,
   loadMoveContext,
   toMovePreview,
-  DAILY_MAX_MINUTES as MOVE_DAILY_MAX_MINUTES,
 } from "@/lib/supabase/studyBlockMoves";
 
 type TypedClient = SupabaseClient<Database>;
@@ -21,9 +20,8 @@ type TypedClient = SupabaseClient<Database>;
 // 강의계획서에서 들어온 과제는 시간을 잡을 방법이 없었다. 빠른 입력으로 다시 넣으면 같은 과제가
 // 하나 더 생겨서, 여기서는 기존 과제에 그대로 연결(assignment_id)해 저장한다.
 
-// quickTasks.ts와 같은 값 — 과목 평가 비율 대신 중간값, 하루 최대 배치량 3시간.
+// quickTasks.ts와 같은 값 — 과목 평가 비율 대신 중간값. 하루 최대 배치량은 사용자 설정(dailyMaxMinutesOf).
 const DEFAULT_GRADE_WEIGHT = 50;
-const DAILY_MAX_MINUTES = 180;
 // 마감일이 없는 과제는 일주일 안에서 빈 시간을 찾는다.
 const NO_DUE_DATE_DAYS_AHEAD = 7;
 
@@ -154,7 +152,7 @@ export async function moveAssignmentBlocksBeforeDeadline(
     semester: context.semester,
     allBlocks: context.blocks,
     blocksToMove: late,
-    dailyMaxMinutes: MOVE_DAILY_MAX_MINUTES,
+    dailyMaxMinutes: context.dailyMaxMinutes,
     sleep: context.sleep,
     now: context.now,
   });
@@ -199,7 +197,7 @@ export async function previewAssignmentPlacement(
         estimatedMinutes: minutes,
       },
     ],
-    dailyMaxMinutes: DAILY_MAX_MINUTES,
+    dailyMaxMinutes: dailyMaxMinutesOf(profile),
     sleep: profile?.sleep,
   });
 

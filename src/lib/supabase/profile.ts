@@ -16,6 +16,14 @@ export type Profile = {
   sleep: SleepSchedule;
 };
 
+// 하루 최대 공부 배치량 — 설정(또는 학기 설정)의 "하루 최대 공부 시간"/학습 강도. 안 정했으면 3시간.
+// 예전엔 학기 전체 배치·시험 계획만 이 값을 쓰고, 빠른 입력·재배치·공부 시간 잡기는 3시간 고정이었다.
+export const DEFAULT_DAILY_MAX_MINUTES = 180;
+
+export function dailyMaxMinutesOf(profile: Pick<Profile, "preferredDailyMaxMinutes"> | null | undefined): number {
+  return profile?.preferredDailyMaxMinutes ?? DEFAULT_DAILY_MAX_MINUTES;
+}
+
 // 신규 사용자 생성 시 handle_new_user 트리거가 profiles 행을 자동으로 만들어주므로
 // (0001_init.sql), 여기서는 이미 있는 행을 읽기만 하면 된다.
 export async function loadProfile(supabase: TypedClient): Promise<Profile | null> {

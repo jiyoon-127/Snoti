@@ -11,7 +11,6 @@ import {
   attachAssignmentDeadlines,
   loadMoveContext,
   toMovePreview,
-  DAILY_MAX_MINUTES,
   type MovableStudyBlock,
   type StudyBlockMovePreview,
 } from "@/lib/supabase/studyBlockMoves";
@@ -40,7 +39,7 @@ export async function previewAppointmentRebalance(
     appointment,
     allBlocks: context.blocks,
     displaced,
-    dailyMaxMinutes: DAILY_MAX_MINUTES,
+    dailyMaxMinutes: context.dailyMaxMinutes,
     sleep: context.sleep,
     now: context.now,
   });

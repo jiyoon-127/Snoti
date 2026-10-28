@@ -7,7 +7,7 @@ import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/compon
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlockById, loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
-import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
+import { previewRebalance, confirmConflictRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
 import { confirmRebalanceManual } from "@/lib/supabase/manualPlacement";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import {
@@ -137,7 +137,7 @@ export default function CalendarRebalancePage({
     setConfirmError(null);
     try {
       const supabase = createClient();
-      await confirmRebalance(supabase, {
+      await confirmConflictRebalance(supabase, {
         originalBlockId: blockId,
         placed: placement.placed,
       });
@@ -191,7 +191,6 @@ export default function CalendarRebalancePage({
       const supabase = createClient();
       await confirmRebalanceManual(supabase, {
         originalBlockId: blockId,
-        title: original.title,
         startsAt: manualStartsAt,
         endsAt: addMinutesToIso(manualStartsAt, toMinutes(original.startsAt, original.endsAt)),
       });
