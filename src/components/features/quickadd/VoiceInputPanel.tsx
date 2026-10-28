@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MicIcon } from "@/components/ui/icons";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
+import { reportClientError } from "@/lib/errorReporting";
 
 // 음성 입력 — 마이크로 녹음한 파일을 그대로 /api/quickadd/analyze에 보내고, Gemini가 사용자의
 // 과목 목록을 힌트로 받아서 받아쓰기+분석을 한 번에 한다.
@@ -128,6 +129,8 @@ export function VoiceInputPanel({
       const task = body as AnalyzedQuickTask;
       onCaptured(task, { source: "voice", transcript: "text" in payload ? payload.text : task.transcript ?? "" });
     } catch (error) {
+      // 오류 문장만 기록한다 — 녹음·받아쓴 문장은 개인정보라 넘기지 않는다.
+      reportClientError("voice", error);
       setStatus((current) => (current === "unsupported" ? current : "error"));
       setErrorMessage(error instanceof Error ? error.message : "분석 중 오류가 발생했어요.");
     }
@@ -173,8 +176,9 @@ export function VoiceInputPanel({
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
+    } catch (error) {
       isStartingRef.current = false;
+      reportClientError("voice-mic", error);
       setStatus("error");
       setErrorMessage("마이크를 쓸 수 없어요. 브라우저 설정에서 마이크 권한을 허용해주세요.");
       return;

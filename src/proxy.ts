@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { hasCurrentConsent } from "@/lib/consent";
 
 // 모든 요청 전에 실행된다 (구 middleware.ts — Next.js 16부터 proxy.ts로 이름이 바뀜).
 // 1) 세션 토큰이 만료 직전이면 여기서 갱신해서 쿠키에 다시 써준다.
@@ -74,6 +75,21 @@ export async function proxy(request: NextRequest) {
 
   if (!user && !isPublicPath) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  // 로그인은 됐는데 개인정보 동의 기록이 없으면(구글 로그인으로 처음 왔거나, 동의서가 생기기 전에
+  // 가입했거나, 동의서 버전이 바뀐 경우) 앱 화면에 들어가기 전에 /consent로 보낸다. 화면 이동만
+  // 막는다 — /api 요청까지 돌리면 화면 속 데이터 요청이 HTML을 받아서 깨진다. 팀 백오피스(/admin)와
+  // 로그인 처리 경로(/auth)도 제외한다.
+  const pathname = request.nextUrl.pathname;
+  const isConsentExempt =
+    pathname === "/consent" ||
+    pathname.startsWith("/api") ||
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/auth") ||
+    isPublicPath;
+  if (user && !isConsentExempt && !hasCurrentConsent(user.user_metadata)) {
+    return NextResponse.redirect(new URL("/consent", request.url));
   }
 
   return response;

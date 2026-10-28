@@ -122,9 +122,10 @@ export default function AdminMetricsPage() {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
           파일럿 지표 <span className="text-sm font-normal text-slate-400">(사용자 {metrics.userCount}명)</span>
         </h1>
-        <Link href="/admin/feedback" className="text-sm font-semibold text-sky-600 dark:text-sky-400">
-          피드백 보기
-        </Link>
+        <div className="flex gap-3 text-sm font-semibold text-sky-600 dark:text-sky-400">
+          <Link href="/admin/errors">오류</Link>
+          <Link href="/admin/feedback">피드백 보기</Link>
+        </div>
       </div>
 
       {/* 파일럿 시작 전에 가입한 팀원·지인 테스터를 빼고 보려면 시작일을 넣는다. */}

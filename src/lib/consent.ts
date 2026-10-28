@@ -1,0 +1,52 @@
+// 개인정보 수집·이용 동의서 — 회원가입 화면(/signup)과, 회원가입 화면을 안 거치는 구글 로그인
+// 사용자·기존 사용자용 동의 화면(/consent)에서 같은 문구를 쓴다.
+// 동의 여부는 Supabase 로그인 계정 정보(user_metadata.privacy_consent)에 버전과 함께 남기고,
+// proxy.ts가 동의 기록이 없거나 버전이 예전 것이면 /consent로 보낸다 — 문구를 크게 바꾸면
+// CONSENT_VERSION을 올려서 모두에게 다시 동의를 받는다.
+// ⚠️ 법률 검토를 거친 문구가 아니다. 파일럿 전에 팀·지도교수님과 확인하고 필요하면 고친다.
+export const CONSENT_VERSION = "2026-10-pilot-v1";
+
+export type PrivacyConsent = { version: string; agreedAt: string };
+
+export function hasCurrentConsent(userMetadata: Record<string, unknown> | null | undefined): boolean {
+  const consent = userMetadata?.privacy_consent as Partial<PrivacyConsent> | undefined;
+  return consent?.version === CONSENT_VERSION;
+}
+
+export function newConsentRecord(): PrivacyConsent {
+  return { version: CONSENT_VERSION, agreedAt: new Date().toISOString() };
+}
+
+export const CONSENT_SUMMARY = "만 14세 이상이며, 개인정보 수집·이용에 동의합니다";
+
+export const CONSENT_SECTIONS: { title: string; body: string }[] = [
+  {
+    title: "수집하는 항목",
+    body:
+      "· 계정: 이메일, 이름(선택), 프로필 색\n" +
+      "· 학습 정보: 학기 기간, 과목·강의계획서 내용, 과제·시험 일정, 공부 기록, 피로도 체크, 수면 시간\n" +
+      "· 빠른 입력: 음성 녹음, 사진, 직접 입력한 문장\n" +
+      "· 이용 기록: 앱을 연 날짜, 앱 오류 정보(오류 내용, 발생 화면, 시각, 기기 종류 — 입력하신 내용은 포함되지 않음)",
+  },
+  {
+    title: "이용 목적",
+    body:
+      "· AI 학습 일정 만들기와 알림 등 Snoti 서비스 제공\n" +
+      "· 파일럿 연구(수업 프로젝트)를 위한 사용 통계 분석과 서비스 개선 — 결과는 개인을 알아볼 수 없는 통계로만 씁니다",
+  },
+  {
+    title: "외부 서비스로의 전송(처리 위탁)",
+    body:
+      "· Google(Gemini): 음성·사진·문장·강의계획서를 AI가 분석하도록 전송합니다\n" +
+      "· Supabase: 데이터 저장\n" +
+      "· Vercel: 앱 서버 운영",
+  },
+  {
+    title: "보관 기간",
+    body: "파일럿이 끝나면 지체 없이 삭제합니다. 그 전이라도 요청하시면 계정과 데이터를 삭제합니다.",
+  },
+  {
+    title: "동의를 거부할 권리",
+    body: "동의하지 않을 수 있지만, 위 정보 없이는 서비스를 제공할 수 없어 가입·이용이 어렵습니다.",
+  },
+];

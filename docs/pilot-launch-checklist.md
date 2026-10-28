@@ -12,9 +12,10 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
      exists(select 1 from information_schema.columns where table_name='courses' and column_name='exam_plan_settings') as m0030,
      exists(select 1 from information_schema.columns where table_name='semesters' and column_name='custom_label') as m0037,
      exists(select 1 from information_schema.columns where table_name='profiles' and column_name='experiment_group') as m0038,
-     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='bedtime') as m0039;
+     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='bedtime') as m0039,
+     exists(select 1 from information_schema.tables where table_name='client_errors') as m0040;
    ```
-2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql`)
+2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql`)
    - 0037 이전 것 중에 `false`가 있으면, 그 번호부터 차례로 실행해요
 3. 같은 파일을 두 번 실행하면 "이미 있음" 에러가 나요 — 1번 확인을 꼭 먼저 하세요
 
@@ -47,6 +48,14 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
 - [ ] 설정에서 수면 시간 입력 → 저장되고, 새로고침해도 유지됨
 - [ ] `/admin/metrics`에 팀 비밀번호로 들어가면 4개 카드가 뜸 (데이터가 없으면 "—")
 - [ ] 아무 화면이나 열고 나서 `select * from app_visits order by created_at desc limit 5;`에 오늘 날짜 행이 생김
+
+## 5-1. 개인정보 동의 · 오류 기록 (배포 후)
+
+- [ ] 동의서 문구(`src/lib/consent.ts`)를 팀·지도교수님과 확인 — 법률 검토를 거친 문구가 아님
+- [ ] 새로 가입: 동의 체크 안 하면 "회원가입" 버튼이 안 눌림
+- [ ] 구글 로그인으로 처음 들어오면 `/consent` 화면이 뜨고, 동의하면 홈으로 감
+- [ ] `/admin/errors`에 팀 비밀번호로 들어가짐 (오류가 없으면 "기록된 오류가 없어요")
+- [ ] 파일럿 종료 후: `/admin/errors` 맨 아래 "오류 기록 전부 지우기"
 
 ## 6. 파일럿 시작
 

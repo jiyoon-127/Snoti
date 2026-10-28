@@ -1,6 +1,7 @@
 import { BottomNav } from "@/components/layout/BottomNav";
 import { GlobalFab } from "@/components/layout/GlobalFab";
 import { VisitTracker } from "@/components/layout/VisitTracker";
+import { ErrorReporter } from "@/components/layout/ErrorReporter";
 import { SyllabusUploadProvider } from "@/components/features/syllabus/SyllabusUploadContext";
 
 export default function MainLayout({
@@ -14,6 +15,7 @@ export default function MainLayout({
         <div className="flex-1 overflow-y-auto">{children}</div>
         <GlobalFab />
         <VisitTracker />
+        <ErrorReporter />
         <BottomNav />
       </div>
     </SyllabusUploadProvider>

@@ -103,3 +103,38 @@ test("시험 계획 버튼은 시험 14일 전부터 시험 주간 일요일까�
   // 일요일 시험이면 그날까지
   assert.equal(isExamPlanPeriod(["2026-12-20"], "2026-12-21"), false);
 });
+
+const { sanitizeErrorMessage, summarizeDevice } = require("../src/lib/errorReporting.ts");
+const { hasCurrentConsent, CONSENT_VERSION } = require("../src/lib/consent.ts");
+
+test("오류 기록 — 이메일을 지우고 300자로 자른다", () => {
+  assert.equal(sanitizeErrorMessage(new Error("user jiyoon.kim+1@kaist.ac.kr not found")), "user [이메일] not found");
+  assert.equal(sanitizeErrorMessage("  여러   줄\n오류  "), "여러 줄 오류");
+  const long = sanitizeErrorMessage("가".repeat(500));
+  assert.equal(long.length, 300);
+  assert.ok(long.endsWith("…"));
+  assert.equal(sanitizeErrorMessage({ code: 500 }), '{"code":500}');
+  assert.equal(sanitizeErrorMessage(""), "알 수 없는 오류");
+});
+
+test("오류 기록 — 기기는 종류만 남긴다", () => {
+  assert.equal(
+    summarizeDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"),
+    "iPhone Safari"
+  );
+  assert.equal(
+    summarizeDevice("Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0 Mobile Safari/537.36"),
+    "Android Samsung Internet"
+  );
+  assert.equal(
+    summarizeDevice("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"),
+    "Windows Chrome"
+  );
+});
+
+test("동의 기록 — 현재 버전에 동의했을 때만 통과", () => {
+  assert.equal(hasCurrentConsent({ privacy_consent: { version: CONSENT_VERSION, agreedAt: "2026-10-28T00:00:00Z" } }), true);
+  assert.equal(hasCurrentConsent({ privacy_consent: { version: "old", agreedAt: "2026-01-01T00:00:00Z" } }), false);
+  assert.equal(hasCurrentConsent({}), false);
+  assert.equal(hasCurrentConsent(null), false);
+});

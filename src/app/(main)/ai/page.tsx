@@ -10,6 +10,7 @@ import { ManualInputPanel } from "@/components/features/quickadd/ManualInputPane
 import { ParsedFieldsCard } from "@/components/features/quickadd/ParsedFieldsCard";
 import { DurationChips, DURATION_MINUTES, type DurationValue } from "@/components/features/quickadd/DurationChips";
 import { SplitTimelineCard } from "@/components/features/quickadd/SplitTimelineCard";
+import { AppointmentWhenCard } from "@/components/features/quickadd/AppointmentWhenCard";
 import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quickadd/toParsedRequest";
 import type { ParsedRequest } from "@/components/features/quickadd/types";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
@@ -17,20 +18,38 @@ import { createClient } from "@/lib/supabase/client";
 import {
   previewQuickTaskPlacement,
   confirmQuickTask,
-  confirmAppointment,
   type QuickTaskDraft,
 } from "@/lib/supabase/quickTasks";
 import { confirmQuickTaskManual } from "@/lib/supabase/manualPlacement";
+import {
+  previewAppointmentRebalance,
+  confirmAppointmentWithRebalance,
+  type AppointmentRebalancePreview,
+} from "@/lib/supabase/appointmentRebalance";
+import { allDayRange } from "@/lib/scheduling/appointmentRebalance";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { XIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMinutesKorean } from "@/lib/duration";
-import { buildCurrentWeek, toTimeRangeLabel, weekdayLabel, addMinutesToIso } from "@/lib/scheduling/format";
+import {
+  buildCurrentWeek,
+  toTimeRangeLabel,
+  weekdayLabel,
+  addMinutesToIso,
+  toDateLabel,
+  withCourseBracket,
+} from "@/lib/scheduling/format";
 
 // `/ai` — 빠른 입력 (ui_designs/10_voice_input.png, 11_split.png)
 const HOME_ROUTE = "/home";
 
 const DEFAULT_DURATION: Exclude<DurationValue, "custom"> = 2;
+const ALL_DAY_MINUTES = 24 * 60;
+
+// 언제인지(날짜나 시각) 말하지 않은 약속이면 결과 카드 아래에서 되묻는다.
+function needsAppointmentWhen(task: AnalyzedQuickTask): boolean {
+  return task.category === "appointment" && (!task.dueAt || task.dueAt.includes("T23:59:00"));
+}
 
 type CapturedTask = {
   task: AnalyzedQuickTask;
@@ -42,11 +61,14 @@ export default function QuickAddPage() {
   const router = useRouter();
   // 파일럿 A/B 실험(명세서 #25) — 숨김 그룹에는 배치 이유를 보여주지 않는다.
   const showReasons = useShowPlacementReasons();
-  const [phase, setPhase] = useState<"capture" | "result" | "manual-place">("capture");
+  const [phase, setPhase] = useState<"capture" | "result" | "manual-place" | "appointment-review">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
   const [captured, setCaptured] = useState<CapturedTask | null>(null);
   // 음성/사진 인식이 틀렸을 때(예: 과목명을 잘못 알아들음) 바로 고칠 수 있게 하는 수정 모드.
   const [isEditing, setIsEditing] = useState(false);
+  // "언제 약속이에요?" 카드를 띄울지 — 인식 직후에 정하고, 날짜·시각을 고르는 동안엔 계속 띄워둔다
+  // (시각을 넣자마자 카드가 사라지면 고치기 어렵다).
+  const [isAskingWhen, setIsAskingWhen] = useState(false);
   const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
   const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
   const [isPlacing, setIsPlacing] = useState(false);
@@ -59,6 +81,11 @@ export default function QuickAddPage() {
   const [weekBlocks, setWeekBlocks] = useState<UiScheduleBlock[] | null>(null);
   const [weekLoadError, setWeekLoadError] = useState<string | null>(null);
   const [manualStartsAt, setManualStartsAt] = useState<string | null>(null);
+
+  // 약속을 넣기 전에 "그 시간에 있던 공부를 어디로 옮길지" 미리 계산한 결과 — 확인 화면에서 보여주고
+  // 그대로 확정한다. 하루 종일 약속이면 appointmentDraft의 시각이 그날 0시·24시간으로 바뀌어 있다.
+  const [appointmentDraft, setAppointmentDraft] = useState<QuickTaskDraft | null>(null);
+  const [appointmentPreview, setAppointmentPreview] = useState<AppointmentRebalancePreview | null>(null);
 
   function handleChangeMethod(method: QuickAddMethod) {
     setActiveMethod(method);
@@ -73,6 +100,7 @@ export default function QuickAddPage() {
     meta: { source: "voice" | "photo" | "manual"; transcript?: string }
   ) {
     setCaptured({ task, source: meta.source, transcript: meta.transcript });
+    setIsAskingWhen(needsAppointmentWhen(task));
     // 예상 소요시간이 이미 있으면(직접 입력, 또는 음성/사진에서 언급된 경우) 그 값을 그대로 쓰고
     // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
     setDuration(DEFAULT_DURATION);
@@ -84,6 +112,7 @@ export default function QuickAddPage() {
   // (위에 "인식 완료" 문구·원문은 계속 보여주려고) 값만 바꿔치기한다.
   function handleEditSubmit(task: AnalyzedQuickTask) {
     setCaptured((current) => (current ? { ...current, task } : { task, source: "manual" }));
+    setIsAskingWhen(needsAppointmentWhen(task));
     setDuration(DEFAULT_DURATION);
     setPlaceError(null);
     setIsEditing(false);
@@ -171,15 +200,63 @@ export default function QuickAddPage() {
     !!captured.task.dueAt &&
     !captured.task.dueAt.includes("T23:59:00");
 
-  async function handleConfirmAppointment() {
-    const draft = buildDraft();
-    if (!draft) return;
+  function handleAppointmentWhenChange(dueAt: string) {
+    setCaptured((current) => (current ? { ...current, task: { ...current.task, dueAt } } : current));
+    setSaveError(null);
+  }
+
+  // 날짜도 모르는 약속은 날짜를 고르기 전까지 버튼을 숨긴다 — 안 그러면 "자동 배치"를 눌러
+  // 약속이 공부처럼 아무 빈 시간에나 들어가 버린다.
+  const isMissingAppointmentDate = captured?.task.category === "appointment" && !captured.task.dueAt;
+
+  // 약속 날짜는 아는데 시각을 모를 때("내일 약속 생겼어") — 그날을 통째로 비우는 선택지를 준다.
+  const appointmentDateOnly =
+    captured?.task.category === "appointment" && captured.task.dueAt && !hasExactAppointmentTime
+      ? captured.task.dueAt.slice(0, 10)
+      : null;
+
+  // 약속을 바로 저장하지 않고, 먼저 그 시간과 겹치는 공부가 있는지 본다. 없으면 그대로 저장하고,
+  // 있으면 "이렇게 옮길게요" 확인 화면으로 넘어간다 — 겹친 걸 나중에 캘린더에서 하나씩 고치지 않아도 된다.
+  async function handleConfirmAppointment(options?: { allDay?: boolean }) {
+    const baseDraft = buildDraft();
+    if (!baseDraft?.dueAt) return;
+
+    const draft: QuickTaskDraft = options?.allDay
+      ? { ...baseDraft, dueAt: allDayRange(baseDraft.dueAt.slice(0, 10)).startsAt, estimatedMinutes: ALL_DAY_MINUTES }
+      : baseDraft;
+    const range = {
+      startsAt: draft.dueAt!,
+      endsAt: addMinutesToIso(draft.dueAt!, draft.estimatedMinutes ?? currentMinutes()),
+    };
 
     setIsSaving(true);
     setSaveError(null);
     try {
       const supabase = createClient();
-      await confirmAppointment(supabase, draft);
+      const preview = await previewAppointmentRebalance(supabase, range);
+      if (preview.moves.length === 0 && preview.stuck.length === 0) {
+        await confirmAppointmentWithRebalance(supabase, draft, null);
+        router.push(HOME_ROUTE);
+        return;
+      }
+      setAppointmentDraft(draft);
+      setAppointmentPreview(preview);
+      setPhase("appointment-review");
+      setIsSaving(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
+      setIsSaving(false);
+    }
+  }
+
+  async function handleConfirmAppointmentReview(moveStudy: boolean) {
+    if (!appointmentDraft) return;
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await confirmAppointmentWithRebalance(supabase, appointmentDraft, moveStudy ? appointmentPreview : null);
       router.push(HOME_ROUTE);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
@@ -232,6 +309,119 @@ export default function QuickAddPage() {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
     }
+  }
+
+  if (phase === "appointment-review" && appointmentDraft && appointmentPreview) {
+    const isAllDay = appointmentDraft.estimatedMinutes === ALL_DAY_MINUTES;
+    const appointmentLabel = isAllDay
+      ? `${toDateLabel(appointmentDraft.dueAt!)} 하루 종일`
+      : `${toDateLabel(appointmentDraft.dueAt!)} ${toTimeRangeLabel(
+          appointmentDraft.dueAt!,
+          addMinutesToIso(appointmentDraft.dueAt!, appointmentDraft.estimatedMinutes ?? currentMinutes())
+        )}`;
+    const hasMoves = appointmentPreview.moves.length > 0;
+
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex items-start gap-3 px-4 pt-6">
+          <button
+            type="button"
+            onClick={() => setPhase("capture")}
+            aria-label="뒤로"
+            className="mt-1 text-slate-400 dark:text-slate-500"
+          >
+            <ChevronLeftIcon className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">공부 일정 미리 옮기기</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              약속 시간에 잡혀 있던 공부를 빈 시간으로 옮길게요
+            </p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="rounded-xl bg-violet-50 dark:bg-violet-500/10 px-4 py-3">
+            <p className="text-xs font-semibold text-violet-500 dark:text-violet-400">새 약속</p>
+            <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{appointmentDraft.title}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">{appointmentLabel}</p>
+          </div>
+
+          {hasMoves && (
+            <>
+              <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
+                옮길 공부 {appointmentPreview.moves.length}개
+              </p>
+              <div className="mt-2 flex flex-col gap-2">
+                {appointmentPreview.moves.map(({ block, placed }) => (
+                  <div key={block.id} className="rounded-xl border border-slate-100 dark:border-slate-800 p-4">
+                    <p className="text-base font-bold text-slate-900 dark:text-slate-50">
+                      {withCourseBracket(block.courseName, block.title)}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-400 line-through dark:text-slate-500">
+                      {toDateLabel(block.startsAt)} {toTimeRangeLabel(block.startsAt, block.endsAt)}
+                    </p>
+                    {placed.map((session) => (
+                      <p
+                        key={session.startsAt}
+                        className="text-sm font-semibold text-sky-600 dark:text-sky-400"
+                      >
+                        → {toDateLabel(session.startsAt)} {toTimeRangeLabel(session.startsAt, session.endsAt)}
+                      </p>
+                    ))}
+                    {showReasons && placed.length > 0 && placed[0].reasons.length > 0 && (
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        {placed[0].reasons.map((reason) => reason.description).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {appointmentPreview.stuck.length > 0 && (
+            <div className="mt-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+              <p className="font-semibold">빈 시간이 부족해서 못 옮긴 공부가 있어요</p>
+              {appointmentPreview.stuck.map((block) => (
+                <p key={block.id} className="mt-1">
+                  · {withCourseBracket(block.courseName, block.title)} ({toDateLabel(block.startsAt)}{" "}
+                  {toTimeRangeLabel(block.startsAt, block.endsAt)})
+                </p>
+              ))}
+              <p className="mt-1">원래 시간에 그대로 둘게요. 캘린더에서 직접 옮기거나 지워주세요.</p>
+            </div>
+          )}
+
+          {saveError && (
+            <div className="mt-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {saveError}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3 px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={() => handleConfirmAppointmentReview(true)}
+            disabled={isSaving}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+          >
+            {isSaving ? "저장 중..." : hasMoves ? "약속 추가하고 공부 옮기기" : "약속 추가하기"}
+          </button>
+          {hasMoves && (
+            <button
+              type="button"
+              onClick={() => handleConfirmAppointmentReview(false)}
+              disabled={isSaving}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
+            >
+              약속만 추가 (공부는 그대로)
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   if (phase === "manual-place" && captured) {
@@ -448,7 +638,10 @@ export default function QuickAddPage() {
                 request={toQuickTaskSummary(captured.task)}
                 onEdit={() => setIsEditing(true)}
               />
-              {captured.task.estimatedMinutes == null && (
+              {isAskingWhen && captured.task.category === "appointment" && (
+                <AppointmentWhenCard dueAt={captured.task.dueAt} onChange={handleAppointmentWhenChange} />
+              )}
+              {captured.task.estimatedMinutes == null && !isMissingAppointmentDate && (
                 <DurationChips value={duration} onChange={setDuration} />
               )}
 
@@ -463,14 +656,18 @@ export default function QuickAddPage() {
                 </div>
               )}
 
-              {hasExactAppointmentTime ? (
+              {isMissingAppointmentDate ? (
+                <p className="text-center text-sm text-slate-400 dark:text-slate-500">
+                  날짜를 고르면 그날 공부를 미리 옮겨드려요
+                </p>
+              ) : hasExactAppointmentTime ? (
                 <button
                   type="button"
-                  onClick={handleConfirmAppointment}
+                  onClick={() => handleConfirmAppointment()}
                   disabled={isSaving}
                   className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
                 >
-                  {isSaving ? "저장 중..." : "이 시간으로 약속 추가하기"}
+                  {isSaving ? "확인 중..." : "이 시간으로 약속 추가하기"}
                 </button>
               ) : captured.task.skipPlacement ? (
                 <button
@@ -483,6 +680,23 @@ export default function QuickAddPage() {
                 </button>
               ) : (
                 <>
+                  {appointmentDateOnly && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmAppointment({ allDay: true })}
+                        disabled={isSaving}
+                        className="w-full rounded-xl bg-violet-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                      >
+                        {isSaving
+                          ? "확인 중..."
+                          : `${toDateLabel(`${appointmentDateOnly}T12:00:00+09:00`)} 하루 비우고 공부 옮기기`}
+                      </button>
+                      <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">
+                        약속 시간을 알면 위에서 시각을 넣어주세요. 그 시간의 공부만 옮겨드려요.
+                      </p>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={runPlacementPreview}

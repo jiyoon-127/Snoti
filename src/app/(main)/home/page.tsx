@@ -28,6 +28,7 @@ import {
   type ClassCheckinSuppression,
 } from "@/lib/supabase/classCheckinDismissals";
 import { todayDateOnly } from "@/lib/scheduling/format";
+import { reportClientError } from "@/lib/errorReporting";
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
 const DEFAULT_USER_NAME = "사용자";
@@ -140,6 +141,7 @@ export default function HomePage() {
           setIsReady(true);
         }
       } catch (error) {
+        reportClientError("home", error);
         if (!cancelled) {
           // headerPromise가 아직 안 끝났을 수도 있어서(실패한 건 다른 요청일 수 있음)
           // userName이 비어 있으면 일단 기본값으로 채워서, 로딩이 끝나자마자 "null님"처럼

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { AppMark } from "@/components/ui/AppMark";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { ResendConfirmationButton } from "@/components/features/auth/ResendConfirmationButton";
+import { ConsentCheckbox } from "@/components/features/auth/ConsentCheckbox";
+import { newConsentRecord } from "@/lib/consent";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import { authCallbackUrl, rememberAuthFlow } from "@/lib/supabase/authEmails";
 import { createClient } from "@/lib/supabase/client";
@@ -26,6 +28,7 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
   const [avatarColor, setAvatarColor] = useState(DEFAULT_AVATAR_COLOR);
   const [email, setEmail] = useState(prefilledEmail ?? "");
   const [password, setPassword] = useState("");
+  const [hasConsented, setHasConsented] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -35,6 +38,10 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
 
     if (password.length < MIN_PASSWORD_LENGTH) {
       setError(`비밀번호는 ${MIN_PASSWORD_LENGTH}자 이상으로 입력해주세요.`);
+      return;
+    }
+    if (!hasConsented) {
+      setError("개인정보 수집·이용에 동의해야 가입할 수 있어요.");
       return;
     }
 
@@ -48,8 +55,13 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
         email: email.trim(),
         password,
         // 확인 메일 링크를 누르면 /auth/callback을 거쳐 바로 로그인된 채로 홈에 들어오게 한다.
+        // 동의 기록(privacy_consent)도 계정 정보에 같이 남긴다 — proxy.ts가 이걸 보고 동의 화면을 건너뛴다.
         options: {
-          data: { display_name: name.trim() || undefined, avatar_color: avatarColor },
+          data: {
+            display_name: name.trim() || undefined,
+            avatar_color: avatarColor,
+            privacy_consent: newConsentRecord(),
+          },
           emailRedirectTo: authCallbackUrl("signup"),
         },
       });
@@ -122,13 +134,15 @@ export default function SignupPage({ searchParams }: { searchParams: Promise<{ e
           className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
 
+        <ConsentCheckbox checked={hasConsented} onChange={setHasConsented} />
+
         {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
         {notice && <p className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
         {notice && <ResendConfirmationButton email={email.trim()} />}
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || !hasConsented}
           className="mt-1 w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
         >
           {isSubmitting ? "가입 중..." : "회원가입"}

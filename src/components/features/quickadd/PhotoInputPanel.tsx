@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CameraIcon, XIcon } from "@/components/ui/icons";
 import { resizeImageFile } from "@/lib/image/resizeImage";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
+import { reportClientError } from "@/lib/errorReporting";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_PHOTOS = 5;
@@ -93,6 +94,8 @@ export function PhotoInputPanel({
       }
       onCaptured(body as AnalyzedQuickTask, { source: "photo" });
     } catch (error) {
+      // 오류 문장만 기록한다 — 사진은 개인정보라 넘기지 않는다.
+      reportClientError("photo", error);
       setErrorMessage(error instanceof Error ? error.message : "분석 중 오류가 발생했어요.");
     } finally {
       setStatus("idle");

@@ -824,6 +824,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      client_errors: {
+        Row: {
+          id: string;
+          user_id: string;
+          source: string;
+          message: string;
+          page: string;
+          device: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          source: string;
+          message: string;
+          page: string;
+          device: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          source?: string;
+          message?: string;
+          page?: string;
+          device?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
