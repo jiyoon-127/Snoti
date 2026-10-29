@@ -29,18 +29,34 @@ export function isMissedStudyBlock(block: MovableStudyBlock, now: string): boole
   );
 }
 
-export async function countMissedStudyBlocks(supabase: TypedClient): Promise<number> {
+export interface MissedStudySummary {
+  id: string;
+  title: string;
+  courseName: string | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+// 홈 카드에 "어떤 과목의 어떤 공부"를 못 했는지 보여주려고 개수 대신 목록을 가져온다(오래된 것부터).
+export async function loadMissedStudyBlocks(supabase: TypedClient): Promise<MissedStudySummary[]> {
   const now = new Date();
   const since = new Date(now.getTime() - MISSED_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from("schedule_blocks")
-    .select("id", { count: "exact", head: true })
+    .select("id, title, starts_at, ends_at, courses(name)")
     .eq("tone", "study")
     .eq("status", "scheduled")
     .lte("ends_at", now.toISOString())
-    .gt("ends_at", since.toISOString());
+    .gt("ends_at", since.toISOString())
+    .order("starts_at", { ascending: true });
   if (error) throw new Error(error.message);
-  return count ?? 0;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    title: row.title,
+    courseName: (row.courses as { name: string } | null)?.name ?? null,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+  }));
 }
 
 export async function previewMissedRebalance(supabase: TypedClient): Promise<StudyBlockMovePreview> {
