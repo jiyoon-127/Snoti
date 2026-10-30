@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
-import { todayDateOnly, toMinutes } from "@/lib/scheduling/format";
+import { todayDateOnly, toDateOnly, toMinutes } from "@/lib/scheduling/format";
 import { computeUserStats, type CompletedBlockSample } from "@/lib/scheduling/computeUserStats";
 
 type TypedClient = SupabaseClient<Database>;
@@ -340,9 +340,13 @@ export async function loadScheduleBlockById(
 // 오늘 스트릭 기록을 남기고(이미 남아있으면 조용히 건너뜀), 완료 기록 기반 개인화 보정 계수를
 // 재계산한다 — completeScheduleBlock(기존 일정 완료)과 logAdHocStudyBlock(즉석 집중 기록) 둘 다
 // "공부를 완료 처리"하는 거라 이 뒷정리를 공유한다.
-async function markTodayActiveAndRecomputeStats(supabase: TypedClient, userId: string): Promise<void> {
+async function markTodayActiveAndRecomputeStats(
+  supabase: TypedClient,
+  userId: string,
+  activityDate: string = todayDateOnly()
+): Promise<void> {
   const { error: streakError } = await supabase.from("streak_activity").upsert(
-    { user_id: userId, activity_date: todayDateOnly() },
+    { user_id: userId, activity_date: activityDate },
     { onConflict: "user_id,activity_date", ignoreDuplicates: true }
   );
 
@@ -385,6 +389,34 @@ export async function completeScheduleBlock(
   }
 
   await markTodayActiveAndRecomputeStats(supabase, user.id);
+}
+
+// 스노티를 안 켜고 따로 공부했을 때 지난 공부 일정을 "완료"로 표시한다(홈 "못 한 공부" 카드, 일정 상세).
+// 실제로 얼마나 했는지는 모르니 계획한 시간만큼 한 걸로 기록하고, 스트릭은 오늘이 아니라 그 공부를
+// 하기로 했던 날짜에 남긴다.
+export async function completeScheduleBlockWithoutFocus(supabase: TypedClient, blockId: string): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data: block, error: loadError } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at")
+    .eq("id", blockId)
+    .single();
+  if (loadError) throw new Error(loadError.message);
+
+  const plannedMinutes = Math.round((Date.parse(block.ends_at) - Date.parse(block.starts_at)) / 60000);
+  const { error: updateError } = await supabase
+    .from("schedule_blocks")
+    .update({ status: "completed", actual_minutes: plannedMinutes })
+    .eq("id", blockId);
+  if (updateError) throw new Error(updateError.message);
+
+  await markTodayActiveAndRecomputeStats(supabase, user.id, toDateOnly(block.starts_at));
 }
 
 // "그냥 집중하기"(스톱워치)로 미리 짜여있던 일정 없이 즉흥적으로 집중한 뒤, 끝나고 나서 과목·

@@ -21,6 +21,7 @@ import {
   updateScheduleBlockTitle,
   updateScheduleBlockCourse,
   deleteScheduleBlockById,
+  completeScheduleBlockWithoutFocus,
   type UiScheduleBlock,
 } from "@/lib/supabase/scheduleBlocks";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
@@ -83,6 +84,9 @@ export default function ScheduleBlockDetailPage({
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savingLock, setSavingLock] = useState(false);
+  const [isCompleting, setIsCompleting] = useState(false);
+  // 화면을 연 시각 — 이미 시작한(지난) 공부에만 "완료" 버튼을 보여줄 때 쓴다.
+  const [openedAt] = useState(() => Date.now());
 
   // 이 일정에 연결된 과제(quickadd "과목 관련"으로 만든 경우 assignment_id가 붙어 있다) — 있으면
   // 시간뿐 아니라 과제 이름·마감일·마감 시각도 이 화면에서 바로 고칠 수 있게 한다.
@@ -366,6 +370,21 @@ export default function ScheduleBlockDetailPage({
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "저장하지 못했어요.");
       setIsSavingMove(false);
+    }
+  }
+
+  // 스노티를 안 켜고 따로 공부했을 때 — 지난 공부 일정을 계획한 시간만큼 한 걸로 완료 처리한다.
+  async function handleCompleteWithoutFocus() {
+    if (!block) return;
+    setIsCompleting(true);
+    setActionError(null);
+    try {
+      await completeScheduleBlockWithoutFocus(createClient(), block.id);
+      setBlock((current) => (current ? { ...current, status: "completed" } : current));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "완료로 표시하지 못했어요.");
+    } finally {
+      setIsCompleting(false);
     }
   }
 
@@ -750,7 +769,26 @@ export default function ScheduleBlockDetailPage({
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt, block.endsAt)}
               </p>
+              {block.tone === "study" && block.status === "completed" && (
+                <p className="mt-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">완료한 공부예요</p>
+              )}
             </div>
+
+            {block.tone === "study" && block.status !== "completed" && Date.parse(block.startsAt) <= openedAt && (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-100 p-4 dark:border-slate-800">
+                <p className="flex-1 text-sm text-slate-600 dark:text-slate-300">
+                  스노티 없이 따로 공부했다면 완료로 표시해주세요
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCompleteWithoutFocus}
+                  disabled={isCompleting}
+                  className="shrink-0 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {isCompleting ? "저장 중..." : "완료"}
+                </button>
+              </div>
+            )}
 
             {block.examKind && block.isAiPlaced && <label className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
               <input type="checkbox" checked={block.isLocked ?? false} disabled={savingLock} onChange={async (event) => {
