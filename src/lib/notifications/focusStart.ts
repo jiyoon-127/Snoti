@@ -2,7 +2,9 @@
 // 공부마다 보내면 너무 많아서, "흐름이 끊긴 뒤 다시 시작해야 할 때"만 보낸다:
 // - 그날 첫 공부, 또는 앞 공부가 끝나고 2시간 넘게 쉰 뒤의 공부
 // - 이미 시작했거나 끝낸 공부, 수면 시간 안의 공부는 건너뜀
-// - 하루 최대 3개
+// - 하루 개수는 사용자가 1·2·3개 중 고른다(기본 2개 — 아침 요약·저녁 알림까지 합쳐 하루 4개를 넘지 않게,
+//   Fitz et al., 2019 "하루 3번 묶음"이 가장 좋았다)
+// - 연속으로 무시할 때마다 하루 1개씩 줄이고(최소 1개), 한 번이라도 반응하면 고른 개수로 돌아간다
 // 보낸 알림을 3번 연속 무시하면(안 누르고, 시작 후 30분 안에 그 공부의 집중 모드도 안 열면)
 // 자동으로 끈다 — 사용자가 설정에서 다시 켜기 전까지는 안 보낸다.
 // Supabase 호출이 없는 순수 함수라 DB 없이 테스트할 수 있다.
@@ -12,7 +14,8 @@ import type { SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 // 크론이 5분마다 돌기 때문에, 앞으로 10분 안에 시작하는 공부를 잡으면 시작 5~10분 전에 알림이 간다.
 export const FOCUS_START_LOOKAHEAD_MINUTES = 10;
 export const FOCUS_START_GAP_MINUTES = 120;
-export const FOCUS_START_DAILY_LIMIT = 3;
+export const FOCUS_START_DEFAULT_DAILY_LIMIT = 2;
+export const FOCUS_START_DAILY_LIMIT_OPTIONS = [1, 2, 3] as const;
 export const FOCUS_START_GRACE_MINUTES = 30;
 export const FOCUS_START_IGNORE_LIMIT = 3;
 
@@ -50,11 +53,13 @@ export function pickFocusStartBlocks(input: {
   studyBlocks: FocusStudyBlock[];
   alreadyAlertedBlockIds: Set<string>;
   alertsSentToday: number;
+  // 오늘 보낼 수 있는 개수 — effectiveFocusStartDailyLimit으로 구한다.
+  dailyLimit?: number;
   sleep?: SleepSchedule | null;
 }): FocusStudyBlock[] {
   const now = Date.parse(input.now);
   const lookaheadEnd = now + FOCUS_START_LOOKAHEAD_MINUTES * MINUTE_MS;
-  let remaining = FOCUS_START_DAILY_LIMIT - input.alertsSentToday;
+  let remaining = (input.dailyLimit ?? FOCUS_START_DEFAULT_DAILY_LIMIT) - input.alertsSentToday;
 
   const due = input.studyBlocks
     .filter((block) => {
@@ -106,6 +111,23 @@ export function evaluateFocusStartAlert(input: {
   if (Date.parse(input.currentBlock.startsAt) !== Date.parse(input.blockStartsAtWhenSent)) return "void";
   if (input.actedAt || input.currentBlock.status !== "scheduled") return "acted";
   return "ignored";
+}
+
+// 가장 최근부터 연달아 무시한 횟수. 판단 전(pending)·판단에서 뺀(void) 알림은 건너뛴다.
+export function consecutiveIgnoredCount(outcomesNewestFirst: FocusStartOutcome[]): number {
+  let count = 0;
+  for (const outcome of outcomesNewestFirst) {
+    if (outcome === "acted") break;
+    if (outcome === "ignored") count += 1;
+  }
+  return count;
+}
+
+// 오늘 실제로 보낼 개수 — 사용자가 고른 개수에서 연속 무시 횟수만큼 줄인다(최소 1개).
+// 예: 2개를 골랐으면 1번 무시 → 1개, 3번 연속 무시 → 꺼짐(shouldAutoDisableFocusStart).
+// 한 번이라도 반응하면 연속 무시가 0이 되어 고른 개수로 돌아간다.
+export function effectiveFocusStartDailyLimit(chosenLimit: number, outcomesNewestFirst: FocusStartOutcome[]): number {
+  return Math.max(1, chosenLimit - consecutiveIgnoredCount(outcomesNewestFirst));
 }
 
 // 최근 판단 결과들(최신순)을 보고 자동으로 끌지 정한다. 아직 판단 전(pending)이거나 판단에서 뺀(void)

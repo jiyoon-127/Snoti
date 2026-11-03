@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  effectiveFocusStartDailyLimit,
   evaluateFocusStartAlert,
   pickFocusStartBlocks,
   shouldAutoDisableFocusStart,
+  FOCUS_START_DEFAULT_DAILY_LIMIT,
   FOCUS_START_GRACE_MINUTES,
   FOCUS_START_IGNORE_LIMIT,
   FOCUS_START_LOOKAHEAD_MINUTES,
@@ -19,6 +21,7 @@ export const runtime = "nodejs";
 // 이 용도로는 못 쓴다). 설정 방법은 docs/pilot-launch-checklist.md.
 // 한 번 돌 때마다: ① 지난 알림에 반응했는지 판단 ② 3번 연속 무시한 사람은 알림 끄기
 // ③ 곧 시작하는 공부 중 알림 보낼 것을 골라 notifications에 넣기(→ 웹훅이 푸시 발송).
+//    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
 const CRON_SECRET = process.env.CRON_SECRET;
 const MINUTE_MS = 60 * 1000;
 
@@ -113,7 +116,8 @@ export async function POST(request: Request) {
     const [{ data: profile }, { count: subscriptionCount }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("notify_focus_start, bedtime, wake_time")
+        // "*"로 읽는다 — 0042 마이그레이션 전이라 focus_start_daily_limit 칸이 없어도 에러 없이 기본값을 쓰게.
+        .select("*")
         .eq("id", userId)
         .maybeSingle(),
       supabase.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", userId),
@@ -122,7 +126,7 @@ export async function POST(request: Request) {
     if (!profile?.notify_focus_start || !subscriptionCount) continue;
 
     const { startIso, endIso } = kstDayRange(lookaheadEnd);
-    const [{ data: dayBlocks }, { count: alertsSentToday }] = await Promise.all([
+    const [{ data: dayBlocks }, { count: alertsSentToday }, { data: recentDecided }] = await Promise.all([
       supabase
         .from("schedule_blocks")
         .select("id, title, starts_at, ends_at, status, courses(name)")
@@ -135,6 +139,15 @@ export async function POST(request: Request) {
         .select("id", { count: "exact", head: true })
         .eq("user_id", userId)
         .gte("sent_at", todayStart),
+      // 연속 무시 횟수를 세려고 최근 판단된 알림을 가져온다(다시 켠 뒤 것만).
+      supabase
+        .from("focus_start_alerts")
+        .select("outcome")
+        .eq("user_id", userId)
+        .in("outcome", ["acted", "ignored"])
+        .gte("sent_at", profile.focus_start_enabled_at)
+        .order("sent_at", { ascending: false })
+        .limit(FOCUS_START_IGNORE_LIMIT),
     ]);
     const blocks = dayBlocks ?? [];
     if (blocks.length === 0) continue;
@@ -153,6 +166,10 @@ export async function POST(request: Request) {
       })),
       alreadyAlertedBlockIds: new Set((existingAlerts ?? []).map((row) => row.block_id)),
       alertsSentToday: alertsSentToday ?? 0,
+      dailyLimit: effectiveFocusStartDailyLimit(
+        profile.focus_start_daily_limit ?? FOCUS_START_DEFAULT_DAILY_LIMIT,
+        (recentDecided ?? []).map((row) => row.outcome as FocusStartOutcome)
+      ),
       sleep: { bedtime: profile.bedtime, wakeTime: profile.wake_time },
     });
 

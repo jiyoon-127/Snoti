@@ -17,10 +17,22 @@ export type TodaySummaryPayload = {
   tomorrowDue?: string[];
   // 3일 안에 마감인데 공부 일정이 하나도 안 잡힌 과제 수
   unplannedCount?: number;
+  // 전날 밤 9시 이후 온, 아직 안 읽은 친구 알림 수 (친구 알림은 따로 푸시하지 않고 여기에 묶는다)
+  friendCount?: number;
 };
 
 // daily_reminder(저녁 리마인더) — 어제까지 이어온 스트릭이 있으면 "오늘 하나만 하면 유지돼요"로 바꾼다.
-export type DailyReminderPayload = { streakDays: number };
+// friendCount: 그날 아침 8시 이후 온, 아직 안 읽은 친구 알림 수.
+// studyReminder가 false면 오늘 공부는 이미 했고 친구 소식만 묶어 보내는 경우다.
+export type DailyReminderPayload = { streakDays: number; friendCount?: number; studyReminder?: boolean };
+
+// 친구 알림(요청·수락)은 오는 즉시 푸시하지 않고 아침 요약·저녁 알림에 묶어서 알린다 —
+// 알림을 정해진 시간에 몰아 받은 그룹이 즉시 받은 그룹보다 집중·기분이 좋았다(Fitz et al., 2019).
+export const BATCHED_PUSH_TYPES: readonly NotificationType[] = ["friend_request", "friend_accepted"];
+
+function friendNote(friendCount: number | undefined): string | null {
+  return (friendCount ?? 0) > 0 ? `👋 친구 알림 ${friendCount}개` : null;
+}
 
 // focus_start(집중 시작 알림) — 누르면 그 공부의 집중 모드가 바로 열리도록 필요한 값을 담는다.
 export type FocusStartPayload = {
@@ -48,7 +60,9 @@ function todaySummaryMessage(payload: TodaySummaryPayload | null): string {
         : `⏰ ${tomorrowDue[0]} 외 ${tomorrowDue.length - 1}개 내일 마감`;
   const unplannedNote =
     (payload.unplannedCount ?? 0) > 0 ? `📌 공부 시간이 안 잡힌 과제 ${payload.unplannedCount}개` : null;
-  const notes = [dueNote, unplannedNote].filter((note): note is string => note !== null);
+  const notes = [dueNote, unplannedNote, friendNote(payload.friendCount)].filter(
+    (note): note is string => note !== null
+  );
   if (parts.length === 0) return notes.length > 0 ? notes.join(" · ") : "오늘은 등록된 일정이 없어요";
   return [`오늘 ${parts.join(", ")} 있어요`, ...notes].join(" · ");
 }
@@ -74,10 +88,14 @@ export function notificationMessage(
     case "friend_accepted":
       return `${name}님이 친구가 되었어요`;
     case "daily_reminder": {
-      const streakDays = (payload as DailyReminderPayload | null)?.streakDays ?? 0;
-      return streakDays > 0
-        ? `🔥 ${streakDays}일째 이어가는 중! 오늘 하나만 하면 유지돼요`
-        : "오늘 아직 집중을 시작하지 않았어요";
+      const reminder = (payload as DailyReminderPayload | null) ?? { streakDays: 0 };
+      const friends = friendNote(reminder.friendCount);
+      if (reminder.studyReminder === false) return friends ?? "오늘 소식을 확인해보세요";
+      const study =
+        reminder.streakDays > 0
+          ? `🔥 ${reminder.streakDays}일째 이어가는 중! 오늘 하나만 하면 유지돼요`
+          : "오늘 아직 집중을 시작하지 않았어요";
+      return friends ? `${study} · ${friends}` : study;
     }
     case "today_summary":
       return todaySummaryMessage((payload as TodaySummaryPayload | null) ?? null);

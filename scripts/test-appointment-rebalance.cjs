@@ -140,3 +140,19 @@ test("아침 요약에 공부 시간 없는 과제를 덧붙인다", () => {
     "📌 공부 시간이 안 잡힌 과제 1개"
   );
 });
+
+test("친구 알림은 아침·저녁 알림에 묶어서 보여준다", () => {
+  assert.equal(
+    notificationMessage("today_summary", null, { assignmentCount: 1, examCount: 0, classCount: 0, friendCount: 2 }),
+    "오늘 과제 1개 있어요 · 👋 친구 알림 2개"
+  );
+  assert.equal(
+    notificationMessage("daily_reminder", null, { streakDays: 3, friendCount: 1 }),
+    "🔥 3일째 이어가는 중! 오늘 하나만 하면 유지돼요 · 👋 친구 알림 1개"
+  );
+  assert.equal(
+    notificationMessage("daily_reminder", null, { streakDays: 3, friendCount: 1, studyReminder: false }),
+    "👋 친구 알림 1개"
+  );
+  assert.equal(notificationMessage("daily_reminder", null, { streakDays: 0 }), "오늘 아직 집중을 시작하지 않았어요");
+});

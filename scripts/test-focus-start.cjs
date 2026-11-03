@@ -47,9 +47,9 @@ test("10분 안에 시작하는 것만, 아직 안 한 것만, 이미 보낸 건
   assert.deepEqual(pick("13:52", day, { alreadyAlertedBlockIds: new Set(["a"]) }), []);
 });
 
-test("하루 최대 3개, 수면 시간 안이면 안 보낸다", () => {
-  assert.deepEqual(pick("19:52", day, { alertsSentToday: 3 }), []);
-  assert.deepEqual(pick("19:52", day, { alertsSentToday: 2 }), ["d"]);
+test("하루 최대 2개, 수면 시간 안이면 안 보낸다", () => {
+  assert.deepEqual(pick("19:52", day, { alertsSentToday: 2 }), []);
+  assert.deepEqual(pick("19:52", day, { alertsSentToday: 1 }), ["d"]);
   const sleep = { bedtime: "23:30", wakeTime: "07:30" };
   assert.equal(isDuringSleep(at("06:00"), sleep), true);
   assert.equal(isDuringSleep(at("23:45"), sleep), true);
@@ -86,4 +86,16 @@ test("알림 문구와 눌렀을 때 열리는 화면", () => {
     notificationMessage("today_summary", null, { assignmentCount: 0, examCount: 0, classCount: 3, tomorrowDue: ["신호및시스템 과제3", "확률 퀴즈"] }),
     "오늘 수업 3개 있어요 · ⏰ 신호및시스템 과제3 외 1개 내일 마감"
   );
+});
+
+test("연속 무시할 때마다 하루 개수를 1개씩 줄이고, 반응하면 돌아간다", () => {
+  const { effectiveFocusStartDailyLimit, consecutiveIgnoredCount } = require("../src/lib/notifications/focusStart.ts");
+  assert.equal(effectiveFocusStartDailyLimit(2, []), 2);
+  assert.equal(effectiveFocusStartDailyLimit(2, ["ignored"]), 1);
+  assert.equal(effectiveFocusStartDailyLimit(2, ["ignored", "ignored"]), 1); // 최소 1개
+  assert.equal(effectiveFocusStartDailyLimit(3, ["ignored", "ignored"]), 1);
+  assert.equal(effectiveFocusStartDailyLimit(3, ["ignored", "acted", "ignored"]), 2);
+  assert.equal(effectiveFocusStartDailyLimit(2, ["acted", "ignored", "ignored"]), 2); // 최근에 반응 → 원래대로
+  assert.equal(consecutiveIgnoredCount(["void", "ignored", "pending", "ignored", "acted"]), 2);
+  assert.deepEqual(pick("19:52", day, { alertsSentToday: 1, dailyLimit: 1 }), []);
 });

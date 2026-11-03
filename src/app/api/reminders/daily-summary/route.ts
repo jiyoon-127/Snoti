@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TodaySummaryPayload } from "@/lib/notifications/messageFor";
+import { countUnreadFriendNotifications } from "@/lib/notifications/friendDigest";
 
 export const runtime = "nodejs";
 
@@ -9,11 +10,13 @@ export const runtime = "nodejs";
 // 아침에 오늘 할 일을 한눈에 보여주는 알림으로 비슷한 역할을 하게 한다.
 // 마감 알림(기획안 9-f)은 알림 수를 늘리지 않으려고 따로 보내지 않고, 여기에 "⏰ ○○ 내일 마감"으로 합친다.
 // 3일 안에 마감인데 공부 일정이 하나도 없는 과제도 "📌 공부 시간이 안 잡힌 과제 N개"로 같이 알려준다.
+// 전날 밤 9시 이후 온 친구 알림도 따로 푸시하지 않고 "👋 친구 알림 N개"로 여기에 묶는다.
 const UNPLANNED_LOOKAHEAD_DAYS = 3;
 const CRON_SECRET = process.env.CRON_SECRET;
 
 function todayKstRange(): {
   todayIso: string;
+  yesterdayIso: string;
   tomorrowIso: string;
   unplannedUntilIso: string;
   startIso: string;
@@ -34,6 +37,7 @@ function todayKstRange(): {
   };
   return {
     todayIso,
+    yesterdayIso: daysLater(-1),
     tomorrowIso: daysLater(1),
     unplannedUntilIso: daysLater(UNPLANNED_LOOKAHEAD_DAYS),
     startIso: `${todayIso}T00:00:00+09:00`,
@@ -50,7 +54,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = createAdminClient();
-  const { todayIso, tomorrowIso, unplannedUntilIso, startIso, endIso } = todayKstRange();
+  const { todayIso, yesterdayIso, tomorrowIso, unplannedUntilIso, startIso, endIso } = todayKstRange();
 
   const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments] = await Promise.all([
     supabase.from("courses").select("user_id, midterm_date, final_date"),
@@ -135,6 +139,16 @@ export async function POST(request: Request) {
       const summary = summaryFor(userId);
       summary.unplannedCount = (summary.unplannedCount ?? 0) + 1;
     }
+  }
+
+  // 전날 저녁 알림(21:00) 이후 온 친구 알림.
+  try {
+    const friendCounts = await countUnreadFriendNotifications(supabase, `${yesterdayIso}T21:00:00+09:00`);
+    for (const [userId, friendCount] of friendCounts) {
+      summaryFor(userId).friendCount = friendCount;
+    }
+  } catch (friendError) {
+    return NextResponse.json({ error: (friendError as Error).message }, { status: 500 });
   }
 
   const alreadyNotifiedIds = new Set((alreadyNotified.data ?? []).map((row) => row.user_id));

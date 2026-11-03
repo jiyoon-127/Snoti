@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  BATCHED_PUSH_TYPES,
   notificationMessage,
   notificationUrl,
   type NotificationPayload,
@@ -52,6 +53,11 @@ export async function POST(request: Request) {
 
   if (!userId || !notificationType) {
     return NextResponse.json({ error: "invalid payload" }, { status: 400 });
+  }
+
+  // 친구 알림은 바로 푸시하지 않고 아침 요약·저녁 알림에 묶는다(friendDigest.ts) — 알림함에는 이미 남아 있다.
+  if (BATCHED_PUSH_TYPES.includes(notificationType)) {
+    return NextResponse.json({ skipped: "batched into morning/evening digest" });
   }
 
   const supabase = createAdminClient();

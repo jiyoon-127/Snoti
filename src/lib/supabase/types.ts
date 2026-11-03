@@ -26,6 +26,7 @@ export type Database = {
           notify_friends: boolean;
           focus_start_enabled_at: string;
           focus_start_auto_off_at: string | null;
+          focus_start_daily_limit: number;
         };
         Insert: {
           id: string;
@@ -45,6 +46,7 @@ export type Database = {
           notify_friends?: boolean;
           focus_start_enabled_at?: string;
           focus_start_auto_off_at?: string | null;
+          focus_start_daily_limit?: number;
         };
         Update: {
           id?: string;
@@ -64,6 +66,7 @@ export type Database = {
           notify_friends?: boolean;
           focus_start_enabled_at?: string;
           focus_start_auto_off_at?: string | null;
+          focus_start_daily_limit?: number;
         };
         Relationships: [];
       };

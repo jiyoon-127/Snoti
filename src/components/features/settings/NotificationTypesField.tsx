@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { createClient } from "@/lib/supabase/client";
+import { FOCUS_START_DAILY_LIMIT_OPTIONS } from "@/lib/notifications/focusStart";
 import {
   loadNotificationPreferences,
+  updateFocusStartDailyLimit,
   updateNotificationPreference,
   type NotificationPreferenceKey,
   type NotificationPreferences,
@@ -15,7 +17,7 @@ const ITEMS: { key: NotificationPreferenceKey; label: string; description: strin
   {
     key: "focusStart",
     label: "집중 시작 알림",
-    description: "그날 첫 공부, 또는 2시간 넘게 쉰 뒤의 공부 직전에 알려줘요 (하루 최대 3개)",
+    description: "그날 첫 공부, 또는 2시간 넘게 쉰 뒤의 공부 직전에 알려줘요",
   },
   {
     key: "morningSummary",
@@ -27,7 +29,7 @@ const ITEMS: { key: NotificationPreferenceKey; label: string; description: strin
     label: "저녁 스트릭 알림",
     description: "밤 9시까지 아무것도 안 했을 때만 알려줘요",
   },
-  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 알려줘요" },
+  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 아침 8시·밤 9시 알림에 모아서 알려줘요" },
 ];
 
 export function NotificationTypesField() {
@@ -59,6 +61,22 @@ export function NotificationTypesField() {
     }
   }
 
+  async function handleLimitChange(limit: number) {
+    if (!preferences) return;
+    const previous = preferences;
+    setPreferences({ ...preferences, focusStartDailyLimit: limit });
+    setError(null);
+    try {
+      await updateFocusStartDailyLimit(createClient(), limit);
+      // 연속 무시로 줄어든 개수는 새로 고른 값 기준으로 다시 계산되므로 다시 읽어온다.
+      const reloaded = await loadNotificationPreferences(createClient());
+      if (reloaded) setPreferences(reloaded);
+    } catch (err) {
+      setPreferences(previous);
+      setError(err instanceof Error ? err.message : "알림 개수를 바꾸지 못했어요.");
+    }
+  }
+
   if (!preferences) return null;
 
   return (
@@ -76,6 +94,33 @@ export function NotificationTypesField() {
               label={item.label}
             />
           </div>
+          {item.key === "focusStart" && preferences.focusStart && (
+            <div className="mt-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400">하루 최대</p>
+              <div className="mt-1 flex gap-2">
+                {FOCUS_START_DAILY_LIMIT_OPTIONS.map((limit) => (
+                  <button
+                    key={limit}
+                    type="button"
+                    onClick={() => handleLimitChange(limit)}
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-bold ${
+                      preferences.focusStartDailyLimit === limit
+                        ? "bg-sky-500 text-white"
+                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {limit}개{limit === 2 ? " (추천)" : ""}
+                  </button>
+                ))}
+              </div>
+              {preferences.focusStartCurrentLimit < preferences.focusStartDailyLimit && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                  최근 알림을 연달아 놓쳐서 지금은 하루 {preferences.focusStartCurrentLimit}개만 보내요. 알림에 한 번
+                  반응하면 다시 {preferences.focusStartDailyLimit}개로 돌아가요.
+                </p>
+              )}
+            </div>
+          )}
           {item.key === "focusStart" && !preferences.focusStart && preferences.focusStartAutoOffAt && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
               최근 집중 시작 알림을 3번 연속 놓쳐서 잠시 껐어요. 다시 받고 싶으면 켜주세요.
