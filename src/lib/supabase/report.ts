@@ -2,8 +2,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { loadStreakRecord, loadStreakInfo } from "@/lib/supabase/streak";
 import { loadPreviousSemester } from "@/lib/supabase/semesters";
-import { todayDateOnly, toHourKst, toDateOnly, weekdayIndexMonFirst } from "@/lib/scheduling/format";
+import { todayDateOnly, toDateOnly, weekdayIndexMonFirst } from "@/lib/scheduling/format";
 import type { FocusHeatmapDay, FocusHeatmapLevel, FocusHeatmapWeek } from "@/components/features/report/FocusHeatmap";
+import {
+  buildReportSummary,
+  computeDayPeriods,
+  computeStudyStats,
+  type DayPeriodStat,
+  type StudyStatBlock,
+  type StudyStats,
+} from "@/lib/report/studyStats";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -24,17 +32,22 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
 
 type StudyBlockRow = {
   starts_at: string;
+  ends_at: string;
   actual_minutes: number | null;
   status: "scheduled" | "completed" | "incomplete";
+  completion_method: "focus" | "manual" | "adhoc" | null;
+  course_id: string | null;
   courses: { name: string } | null;
+  rebalanced_at?: string | null;
+  replaced_by_rebalance?: boolean;
 };
 
-// 학기 기간(KST 날짜) 안에서 시작된 study 블록을 전부 가져온다 — 완료/미완료/진행예정 다 포함해서
-// 호출하는 쪽에서 필요에 맞게(완료율은 완료+미완료, 학습시간은 actual_minutes 있는 것만) 걸러 쓴다.
+// 기간(KST 날짜) 안에서 시작된 study 블록을 전부 가져온다 — 계산은 studyStats.ts가 한다.
+// 0044 마이그레이션 전이면 재조정 표시 칸 없이 다시 읽는다 — 리포트 화면이 깨지면 안 된다.
 async function loadStudyBlocksInRange(
   supabase: TypedClient,
   range: { startDate: string; endDate: string }
-): Promise<StudyBlockRow[]> {
+): Promise<StudyStatBlock[]> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -43,30 +56,71 @@ async function loadStudyBlocksInRange(
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  const { data, error } = await supabase
+  const from = `${range.startDate}T00:00:00+09:00`;
+  const until = `${addDaysIso(range.endDate, 1)}T00:00:00+09:00`;
+  const withTracking = await supabase
     .from("schedule_blocks")
-    .select("starts_at, actual_minutes, status, courses(name)")
+    .select(
+      "starts_at, ends_at, actual_minutes, status, completion_method, course_id, courses(name), rebalanced_at, replaced_by_rebalance"
+    )
     .eq("user_id", user.id)
     .eq("tone", "study")
-    .gte("starts_at", `${range.startDate}T00:00:00+09:00`)
-    .lte("starts_at", `${addDaysIso(range.endDate, 1)}T00:00:00+09:00`);
+    .gte("starts_at", from)
+    .lt("starts_at", until);
 
-  if (error) {
-    throw new Error(error.message);
+  let rows: StudyBlockRow[];
+  if (!withTracking.error) {
+    rows = (withTracking.data ?? []) as unknown as StudyBlockRow[];
+  } else {
+    const basic = await supabase
+      .from("schedule_blocks")
+      .select("starts_at, ends_at, actual_minutes, status, completion_method, course_id, courses(name)")
+      .eq("user_id", user.id)
+      .eq("tone", "study")
+      .gte("starts_at", from)
+      .lt("starts_at", until);
+    if (basic.error) throw new Error(basic.error.message);
+    rows = (basic.data ?? []) as unknown as StudyBlockRow[];
   }
 
-  return data ?? [];
+  return rows.map((row) => ({
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    status: row.status,
+    actualMinutes: row.actual_minutes,
+    completionMethod: row.completion_method,
+    rebalancedAt: row.rebalanced_at ?? null,
+    replacedByRebalance: row.replaced_by_rebalance ?? false,
+    courseId: row.course_id,
+    courseName: row.courses?.name ?? null,
+  }));
 }
 
-function sumActualMinutes(rows: StudyBlockRow[]): number {
-  return rows.reduce((sum, row) => sum + (row.actual_minutes ?? 0), 0);
-}
+// 리포트 끝의 "다음 행동" — 돌아보기가 행동으로 이어지게 한다(Li 외, 2010).
+export type ReportNextAction = { description: string; label: string; href: string };
 
-function completionRatePercentOf(rows: StudyBlockRow[]): number | null {
-  const decided = rows.filter((row) => row.status === "completed" || row.status === "incomplete");
-  if (decided.length === 0) return null;
-  const completed = decided.filter((row) => row.status === "completed").length;
-  return Math.round((completed / decided.length) * 100);
+// 가장 밀린 과목에서 마감이 가장 가까운 과제에 공부 시간을 잡게 한다. 남은 과제가 없으면 버튼을 안 띄운다.
+async function loadLaggingSubjectAction(
+  supabase: TypedClient,
+  stats: StudyStats
+): Promise<ReportNextAction | null> {
+  const lagging = stats.laggingSubject;
+  if (!lagging?.courseId) return null;
+  const { data } = await supabase
+    .from("assignments")
+    .select("id, title")
+    .eq("course_id", lagging.courseId)
+    .eq("is_completed", false)
+    .gte("due_date", todayDateOnly())
+    .order("due_date", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    description: `${lagging.courseName} · ${data.title}`,
+    label: "공부 시간 잡기",
+    href: `/assignments/${data.id}/place`,
+  };
 }
 
 // "OO년 O학기 · N일째" 형태의 헤더 문구 — 리포트 화면들(/report, /semester/report)에서 공통으로 쓴다.
@@ -84,15 +138,14 @@ export function semesterProgressLabel(semester: { startDate: string; endDate: st
   return `${year}년 ${term} · ${dayCount}일째`;
 }
 
-export type SubjectHours = { courseName: string; minutes: number };
-
 export type SemesterReport = {
+  stats: StudyStats;
+  summary: string;
+  nextAction: ReportNextAction | null;
   totalMinutes: number;
   dailyAverageMinutes: number;
   previousSemesterDeltaMinutes: number | null; // null이면 비교할 지난 학기 기록이 없음
-  subjectHours: SubjectHours[];
   maxStreakDays: number;
-  completionRatePercent: number | null; // null이면 완료/미완료로 마무리된 기록이 아직 없음
   durationCorrectionPercent: number | null; // null이면 개인화 보정 데이터(5건 미만)가 부족함
 };
 
@@ -120,28 +173,16 @@ export async function loadSemesterReport(
       .then(({ data }) => data),
   ]);
 
-  const resolvedBlocks = blocks.filter((row) => row.actual_minutes !== null);
-  const totalMinutes = sumActualMinutes(resolvedBlocks);
+  const stats = computeStudyStats(blocks, new Date());
 
   const today = todayDateOnly();
   const displayEnd = semester.endDate < today ? semester.endDate : today;
   const daysElapsed = Math.max(1, daysBetweenIso(semester.startDate, displayEnd) + 1);
-  const dailyAverageMinutes = Math.round(totalMinutes / daysElapsed);
-
-  const subjectTotals = new Map<string, number>();
-  for (const block of resolvedBlocks) {
-    const courseName = block.courses?.name ?? "기타";
-    subjectTotals.set(courseName, (subjectTotals.get(courseName) ?? 0) + (block.actual_minutes ?? 0));
-  }
-  const subjectHours = [...subjectTotals.entries()]
-    .map(([courseName, minutes]) => ({ courseName, minutes }))
-    .sort((a, b) => b.minutes - a.minutes);
 
   let previousSemesterDeltaMinutes: number | null = null;
   if (previousSemester) {
     const previousBlocks = await loadStudyBlocksInRange(supabase, previousSemester);
-    const previousTotal = sumActualMinutes(previousBlocks.filter((row) => row.actual_minutes !== null));
-    previousSemesterDeltaMinutes = totalMinutes - previousTotal;
+    previousSemesterDeltaMinutes = stats.studyMinutes - computeStudyStats(previousBlocks, new Date()).studyMinutes;
   }
 
   const durationCorrectionPercent =
@@ -150,23 +191,22 @@ export async function loadSemesterReport(
       : null;
 
   return {
-    totalMinutes,
-    dailyAverageMinutes,
+    stats,
+    summary: buildReportSummary(stats, "이번 학기"),
+    nextAction: await loadLaggingSubjectAction(supabase, stats),
+    totalMinutes: stats.studyMinutes,
+    dailyAverageMinutes: Math.round(stats.studyMinutes / daysElapsed),
     previousSemesterDeltaMinutes,
-    subjectHours,
     maxStreakDays: streakRecord.maxStreakDays,
-    completionRatePercent: completionRatePercentOf(blocks),
     durationCorrectionPercent,
   };
 }
 
-export type HourlyFocusBucket = { hour: number; count: number };
-
 export type FocusPattern = {
-  hourlyBuckets: HourlyFocusBucket[]; // 0~23시, 그 시간대에 시작된 "완료" study 블록 개수
-  bestHour: number | null; // 가장 많이 몰린 시간대 (표본 없으면 null)
-  completionRatePercent: number | null;
-  averageFocusMinutes: number | null; // 완료된 세션들의 평균 실제 소요시간
+  periods: DayPeriodStat[]; // 아침·오후·저녁·밤의 계획 대비 실행 비율
+  best: DayPeriodStat | null; // 계획이 충분한 구간 중 실행 비율이 가장 높은 곳 (없으면 null)
+  executionRate: number | null;
+  averageFocusMinutes: number | null; // 집중 모드로 끝낸 공부의 평균 실제 시간
 };
 
 export async function loadFocusPattern(
@@ -174,60 +214,68 @@ export async function loadFocusPattern(
   semester: { startDate: string; endDate: string }
 ): Promise<FocusPattern> {
   const blocks = await loadStudyBlocksInRange(supabase, semester);
-  const completed = blocks.filter((row) => row.status === "completed" && row.actual_minutes !== null);
+  const now = new Date();
+  const { periods, best } = computeDayPeriods(blocks, now);
 
-  const hourCounts = new Map<number, number>();
-  for (const block of completed) {
-    const hour = toHourKst(block.starts_at);
-    hourCounts.set(hour, (hourCounts.get(hour) ?? 0) + 1);
-  }
-
-  const hourlyBuckets: HourlyFocusBucket[] = Array.from({ length: 24 }, (_, hour) => ({
-    hour,
-    count: hourCounts.get(hour) ?? 0,
-  }));
-
-  let bestHour: number | null = null;
-  let bestCount = 0;
-  for (const bucket of hourlyBuckets) {
-    if (bucket.count > bestCount) {
-      bestHour = bucket.hour;
-      bestCount = bucket.count;
-    }
-  }
-
+  const focused = blocks.filter(
+    (block) => block.status === "completed" && block.actualMinutes !== null && block.completionMethod !== "manual"
+  );
   const averageFocusMinutes =
-    completed.length > 0 ? Math.round(sumActualMinutes(completed) / completed.length) : null;
+    focused.length > 0
+      ? Math.round(focused.reduce((sum, block) => sum + (block.actualMinutes ?? 0), 0) / focused.length)
+      : null;
 
   return {
-    hourlyBuckets,
-    bestHour,
-    completionRatePercent: completionRatePercentOf(blocks),
+    periods,
+    best,
+    executionRate: computeStudyStats(blocks, now).executionRate,
     averageFocusMinutes,
   };
 }
 
-export type ReportSummary = {
+export type WeeklyReport = {
+  rangeLabel: string; // "11/2 ~ 11/8"
+  stats: StudyStats;
+  summary: string;
+  nextAction: ReportNextAction | null;
   currentStreakDays: number;
   todayMinutes: number;
-  thisWeekMinutes: number;
+  // 지난주 같은 시점까지의 공부 시간 — 주 초반에 지난주 전체와 비교하면 공정하지 않아서.
+  previousWeekSamePointMinutes: number;
 };
 
-// `/report` 메인 화면용 — 학기와 무관하게 "오늘"/"이번 주"만 보는 상시 요약.
-export async function loadReportSummary(supabase: TypedClient): Promise<ReportSummary> {
+function shortDateLabel(dateIso: string): string {
+  return `${Number(dateIso.slice(5, 7))}/${Number(dateIso.slice(8, 10))}`;
+}
+
+// `/report` 메인 — 이번 주(월~일) 리포트.
+export async function loadWeeklyReport(supabase: TypedClient): Promise<WeeklyReport> {
+  const now = new Date();
   const today = todayDateOnly();
   const weekStart = addDaysIso(today, -weekdayIndexMonFirst(`${today}T00:00:00+09:00`));
+  const weekEnd = addDaysIso(weekStart, 6);
 
-  const [streakInfo, todayBlocks, weekBlocks] = await Promise.all([
+  const [streakInfo, blocks, previousBlocks] = await Promise.all([
     loadStreakInfo(supabase),
-    loadStudyBlocksInRange(supabase, { startDate: today, endDate: today }),
-    loadStudyBlocksInRange(supabase, { startDate: weekStart, endDate: today }),
+    loadStudyBlocksInRange(supabase, { startDate: weekStart, endDate: weekEnd }),
+    loadStudyBlocksInRange(supabase, { startDate: addDaysIso(weekStart, -7), endDate: addDaysIso(weekStart, -1) }),
   ]);
 
+  const stats = computeStudyStats(blocks, now);
+  const samePoint = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+  const previousSoFar = previousBlocks.filter((block) => Date.parse(block.startsAt) <= samePoint);
+
   return {
+    rangeLabel: `${shortDateLabel(weekStart)} ~ ${shortDateLabel(weekEnd)}`,
+    stats,
+    summary: buildReportSummary(stats, "이번 주"),
+    nextAction: await loadLaggingSubjectAction(supabase, stats),
     currentStreakDays: streakInfo.currentStreakDays,
-    todayMinutes: sumActualMinutes(todayBlocks.filter((row) => row.actual_minutes !== null)),
-    thisWeekMinutes: sumActualMinutes(weekBlocks.filter((row) => row.actual_minutes !== null)),
+    todayMinutes: computeStudyStats(
+      blocks.filter((block) => toDateOnly(block.startsAt) === today),
+      now
+    ).studyMinutes,
+    previousWeekSamePointMinutes: computeStudyStats(previousSoFar, now).studyMinutes,
   };
 }
 
@@ -240,12 +288,12 @@ export async function loadFocusHistory(
   semester: { startDate: string; endDate: string }
 ): Promise<FocusHistory> {
   const blocks = await loadStudyBlocksInRange(supabase, semester);
-  const completed = blocks.filter((row) => row.status === "completed" && row.actual_minutes !== null);
+  const completed = blocks.filter((row) => row.status === "completed" && row.actualMinutes !== null);
 
   const totals = new Map<string, number>();
   for (const block of completed) {
-    const date = toDateOnly(block.starts_at);
-    totals.set(date, (totals.get(date) ?? 0) + (block.actual_minutes ?? 0));
+    const date = toDateOnly(block.startsAt);
+    totals.set(date, (totals.get(date) ?? 0) + (block.actualMinutes ?? 0));
   }
 
   const days = [...totals.entries()]

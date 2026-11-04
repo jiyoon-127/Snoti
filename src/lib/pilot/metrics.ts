@@ -1,6 +1,7 @@
 // 파일럿 지표 계산(작업 명세서 #25) — README "측정하는 지표" 표의 4개 지표를 실제 숫자로 만든다.
 // DB 조회와 분리된 순수 함수라, 행 배열만 넘기면 어디서든(관리자 API, 테스트 스크립트) 같은 결과가 나온다.
 import { addDaysIso, toDateOnly } from "@/lib/scheduling/format";
+import { isPlanEvaluable, planAndExecutedOf } from "@/lib/report/studyStats";
 
 export type ExperimentGroup = "reasons_shown" | "reasons_hidden";
 
@@ -124,6 +125,7 @@ export type MeasurementBlock = {
   actualMinutes: number | null;
   completionMethod: "focus" | "manual" | "adhoc" | null;
   originallyAiPlaced: boolean;
+  replacedByRebalance?: boolean;
 };
 export type MeasurementEvent = {
   userId: string;
@@ -176,18 +178,6 @@ const ACCEPTED_CHOICES = new Set(["rebalanced", "manual", "moved_study", "moved"
 const REJECTED_CHOICES = new Set(["dismissed", "appointment_only", "kept", "skipped"]);
 const AI_EDIT_KINDS = new Set(["ai_block_moved", "ai_block_split", "ai_block_deleted"]);
 
-function plannedMinutesOf(block: MeasurementBlock): number {
-  return Math.max(Math.round((Date.parse(block.endsAt) - Date.parse(block.startsAt)) / 60000), 0);
-}
-
-// 이행에 해당하는 분: 완료는 min(실제, 예정)(실제가 없으면 예정만큼), 미완료는 min(실제, 예정), 예정 상태는 미기록.
-function executedMinutesOf(block: MeasurementBlock): number | null {
-  const planned = plannedMinutesOf(block);
-  if (block.status === "completed") return Math.min(block.actualMinutes ?? planned, planned);
-  if (block.status === "incomplete") return Math.min(block.actualMinutes ?? 0, planned);
-  return null;
-}
-
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -206,10 +196,8 @@ export function computeMeasurementMetrics(input: {
   now: Date;
 }): MeasurementMetrics {
   const { blocks, events, alerts, now } = input;
-  // 즉석 기록(adhoc)은 미리 계획한 공부가 아니라 이행률에서 뺀다. 아직 안 끝난 블록도 뺀다.
-  const ended = blocks.filter(
-    (block) => block.completionMethod !== "adhoc" && Date.parse(block.endsAt) <= now.getTime()
-  );
+  // 계산 정의는 리포트와 같다(studyStats.ts) — 즉석 기록과 아직 시간이 안 된 공부는 뺀다.
+  const ended = blocks.filter((block) => isPlanEvaluable(block, now.getTime()));
 
   // 1) 학습 이행률(분 기준)
   let planned = 0;
@@ -219,8 +207,7 @@ export function computeMeasurementMetrics(input: {
   const completedByMethod = { focus: 0, manual: 0, unknown: 0 };
   const perUser = new Map<string, { executed: number; recordedPlanned: number }>();
   for (const block of ended) {
-    const plannedMinutes = plannedMinutesOf(block);
-    const executedMinutes = executedMinutesOf(block);
+    const { planned: plannedMinutes, executed: executedMinutes } = planAndExecutedOf(block);
     planned += plannedMinutes;
     if (block.status === "completed") {
       if (block.completionMethod === "focus") completedByMethod.focus += 1;
@@ -279,11 +266,11 @@ export function computeMeasurementMetrics(input: {
   const acted = alerts.filter((alert) => alert.outcome === "acted").length;
   const ignored = alerts.filter((alert) => alert.outcome === "ignored").length;
   const alertedIds = new Set(alerts.map((alert) => alert.blockId));
-  const recordedEnded = ended.filter((block) => executedMinutesOf(block) !== null);
+  const recordedEnded = ended.filter((block) => planAndExecutedOf(block).executed !== null);
   const groupRate = (group: MeasurementBlock[]) =>
     rateOf(
-      group.reduce((sum, block) => sum + (executedMinutesOf(block) ?? 0), 0),
-      group.reduce((sum, block) => sum + plannedMinutesOf(block), 0)
+      group.reduce((sum, block) => sum + (planAndExecutedOf(block).executed ?? 0), 0),
+      group.reduce((sum, block) => sum + planAndExecutedOf(block).planned, 0)
     );
 
   return {

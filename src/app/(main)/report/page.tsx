@@ -2,25 +2,39 @@
 
 import { useEffect, useState } from "react";
 import { StreakCard } from "@/components/features/home/StreakCard";
-import { StatTile } from "@/components/features/schedule/StatTile";
 import { ReportEntryCard } from "@/components/features/report/ReportEntryCard";
+import {
+  NextActionCard,
+  RecoveryCard,
+  ReportSummaryCard,
+  StudyStatTiles,
+  SubjectProgressList,
+  UnrecordedNote,
+} from "@/components/features/report/ReportInsights";
 import { CalendarClockIcon, PieChartIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
-import { loadReportSummary, semesterProgressLabel, type ReportSummary } from "@/lib/supabase/report";
+import { loadWeeklyReport, semesterProgressLabel, type WeeklyReport } from "@/lib/supabase/report";
 import { formatMinutesEnglish } from "@/lib/duration";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 
-// `/report` — 리포트 메인 (스펙 #14)
+// `/report` — 리포트 메인. 이번 주 리포트를 보여주고, 바로 아래에서 학기 리포트로 들어간다.
+// 숫자 정의는 파일럿 지표와 같다(src/lib/report/studyStats.ts).
 const HISTORY_ROUTE = "/report/history";
 const SEMESTER_REPORT_ROUTE = "/semester/report";
 // 오늘 몇 분 집중해야 스트릭이 늘어나는지 알려주는 문구용 기본값 — home/page.tsx와 동일한 이유로 고정값 유지.
 const DEFAULT_MINUTES_TO_EXTEND = 25;
 
+function comparedToLastWeek(report: WeeklyReport): string | undefined {
+  const delta = report.stats.studyMinutes - report.previousWeekSamePointMinutes;
+  if (delta === 0) return undefined;
+  return `지난주 이맘때보다 ${delta > 0 ? "+" : "-"}${formatMinutesEnglish(Math.abs(delta))}`;
+}
+
 export default function ReportPage() {
   const [headerLabel, setHeaderLabel] = useState<string | null>(null);
-  const [summary, setSummary] = useState<ReportSummary | null>(null);
+  const [report, setReport] = useState<WeeklyReport | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,12 +45,12 @@ export default function ReportPage() {
         const supabase = createClient();
         const [semester, result] = await Promise.all([
           loadSemester(supabase),
-          loadReportSummary(supabase),
+          loadWeeklyReport(supabase),
         ]);
 
         if (cancelled) return;
         if (semester) setHeaderLabel(semesterProgressLabel(semester));
-        setSummary(result);
+        setReport(result);
       } catch (error) {
         if (!cancelled) {
           setLoadError(error instanceof Error ? error.message : "리포트를 불러오지 못했어요.");
@@ -50,7 +64,7 @@ export default function ReportPage() {
     };
   }, []);
 
-  if (summary === null && !loadError) {
+  if (report === null && !loadError) {
     return (
       <div className="flex h-full items-center justify-center">
         <Spinner />
@@ -75,31 +89,38 @@ export default function ReportPage() {
           </div>
         )}
 
-        {!loadError && summary && (
+        {!loadError && report && (
           <div className="flex flex-col gap-4">
             <StreakCard
-              streakDays={summary.currentStreakDays}
+              streakDays={report.currentStreakDays}
               minutesToExtend={DEFAULT_MINUTES_TO_EXTEND}
-              todayCompleted={summary.todayMinutes > 0}
+              todayCompleted={report.todayMinutes > 0}
             />
 
-            <div className="grid grid-cols-2 gap-3">
-              <StatTile label="오늘 집중시간" value={formatMinutesEnglish(summary.todayMinutes)} />
-              <StatTile label="이번주 집중시간" value={formatMinutesEnglish(summary.thisWeekMinutes)} />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">이번 주 리포트</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{report.rangeLabel}</p>
             </div>
 
+            <ReportSummaryCard summary={report.summary} />
+            <StudyStatTiles stats={report.stats} studyNote={comparedToLastWeek(report)} />
+            <UnrecordedNote count={report.stats.unrecordedCount} />
+            <RecoveryCard recovery={report.stats.recovery} />
+            <SubjectProgressList subjects={report.stats.subjects} />
+            {report.nextAction && <NextActionCard action={report.nextAction} />}
+
             <div className="flex flex-col gap-3">
-              <ReportEntryCard
-                icon={CalendarClockIcon}
-                title="집중 히스토리"
-                subtitle="날짜별로 얼마나 집중했는지 보기"
-                href={HISTORY_ROUTE}
-              />
               <ReportEntryCard
                 icon={PieChartIcon}
                 title="학기 리포트"
                 subtitle="한 학기 전체 통계와 학습 패턴 보기"
                 href={SEMESTER_REPORT_ROUTE}
+              />
+              <ReportEntryCard
+                icon={CalendarClockIcon}
+                title="공부 히스토리"
+                subtitle="날짜별로 얼마나 공부했는지 보기"
+                href={HISTORY_ROUTE}
               />
             </div>
           </div>

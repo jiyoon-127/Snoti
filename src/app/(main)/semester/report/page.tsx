@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SubjectHoursBar } from "@/components/features/report/SubjectHoursBar";
+import {
+  NextActionCard,
+  RecoveryCard,
+  ReportSummaryCard,
+  StudyStatTiles,
+  SubjectProgressList,
+  UnrecordedNote,
+} from "@/components/features/report/ReportInsights";
 import { StatTile } from "@/components/features/schedule/StatTile";
 import { SparkleIcon, ShareIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
@@ -16,20 +23,6 @@ import { captureAndShare } from "@/lib/shareImage";
 const PATTERN_ROUTE = "/semester/report/pattern";
 const TRANSCRIPT_ROUTE = "/semester/report/transcript";
 const SEMESTER_ROUTE = "/semester";
-
-// 과목별 막대 색을 순서대로 돌려쓴다 (과목 개수가 고정이 아니라서 미리 4개만 정해둘 수 없음).
-const SUBJECT_COLORS = [
-  { bg: "bg-rose-400", text: "text-rose-500 dark:text-rose-400" },
-  { bg: "bg-orange-400", text: "text-orange-500 dark:text-orange-400" },
-  { bg: "bg-violet-400", text: "text-violet-500 dark:text-violet-400" },
-  { bg: "bg-emerald-400", text: "text-emerald-500 dark:text-emerald-400" },
-  { bg: "bg-sky-400", text: "text-sky-500 dark:text-sky-400" },
-];
-
-function minutesToHoursLabel(minutes: number): string {
-  const hours = Math.round(minutes / 6) / 10; // 소수 첫째 자리까지
-  return Number.isInteger(hours) ? `${hours}` : hours.toFixed(1);
-}
 
 export default function SemesterReportPage() {
   const router = useRouter();
@@ -86,8 +79,6 @@ export default function SemesterReportPage() {
       cancelled = true;
     };
   }, []);
-
-  const maxSubjectMinutes = Math.max(1, ...(report?.subjectHours.map((s) => s.minutes) ?? [1]));
 
   if (!loadError && report === null && hasSemester !== false) {
     return (
@@ -148,7 +139,7 @@ export default function SemesterReportPage() {
               className="rounded-xl p-6 text-center"
               style={{ background: "linear-gradient(135deg, #dbeefe 0%, #dcfce7 100%)" }}
             >
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">총 학습 시간</p>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">총 공부 시간</p>
               <p className="mt-1 text-5xl font-bold text-slate-900 dark:text-slate-50">
                 {Math.round(report.totalMinutes / 60)}
                 <span className="text-2xl text-slate-600 dark:text-slate-300">시간</span>
@@ -162,47 +153,37 @@ export default function SemesterReportPage() {
               </p>
             </div>
 
-            <p className="mt-6 text-sm font-semibold text-slate-500 dark:text-slate-400">
-              과목별 학습 시간
-            </p>
-            <div className="mt-2 flex flex-col gap-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-              {report.subjectHours.length === 0 && (
-                <p className="text-sm text-slate-400 dark:text-slate-500">아직 학습 기록이 없어요</p>
-              )}
-              {report.subjectHours.map((subject, index) => {
-                const color = SUBJECT_COLORS[index % SUBJECT_COLORS.length];
-                return (
-                  <SubjectHoursBar
-                    key={subject.courseName}
-                    label={subject.courseName}
-                    hours={Number(minutesToHoursLabel(subject.minutes))}
-                    maxHours={Number(minutesToHoursLabel(maxSubjectMinutes))}
-                    colorClass={color.bg}
-                    textColorClass={color.text}
-                  />
-                );
-              })}
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <StatTile label="최대 스트릭" value={`${report.maxStreakDays}일 🔥`} />
-              <StatTile
-                label="완료율"
-                value={report.completionRatePercent !== null ? `${report.completionRatePercent}%` : "-"}
-              />
-            </div>
-
-            {report.durationCorrectionPercent !== null && report.durationCorrectionPercent !== 0 && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
-                <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
-                예상보다 평균{" "}
-                <span className="font-bold">
-                  {Math.abs(report.durationCorrectionPercent)}%{" "}
-                  {report.durationCorrectionPercent > 0 ? "더" : "덜"}
-                </span>{" "}
-                걸렸어요. 다음 학기에 반영
+            <div className="mt-4 flex flex-col gap-4">
+              <ReportSummaryCard summary={report.summary} />
+              <StudyStatTiles stats={report.stats} />
+              <UnrecordedNote count={report.stats.unrecordedCount} />
+              <RecoveryCard recovery={report.stats.recovery} />
+              <SubjectProgressList subjects={report.stats.subjects} />
+              <div className="grid grid-cols-2 gap-3">
+                <StatTile label="최대 스트릭" value={`${report.maxStreakDays}일 🔥`} />
               </div>
-            )}
+
+              {report.durationCorrectionPercent !== null && report.durationCorrectionPercent !== 0 && (
+                <div className="flex items-center gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                  <SparkleIcon className="h-4 w-4 shrink-0 text-sky-400" />
+                  <p>
+                    공부가 예상보다 평균{" "}
+                    <span className="font-bold">
+                      {Math.abs(report.durationCorrectionPercent)}%{" "}
+                      {report.durationCorrectionPercent > 0 ? "더" : "덜"}
+                    </span>{" "}
+                    걸렸어요. 새로 잡는 공부 시간에 반영하고 있어요.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 다음 행동 버튼은 공유 이미지에 들어가지 않게 캡처 영역 밖에 둔다. */}
+        {!loadError && report?.nextAction && (
+          <div className="mt-4">
+            <NextActionCard action={report.nextAction} />
           </div>
         )}
       </div>

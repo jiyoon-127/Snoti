@@ -102,6 +102,31 @@ export async function saveScheduleBlocks(
   }
 }
 
+// 재조정으로 만든 공부를 저장한다 — 리포트가 "다시 배치한 공부 중 실제로 한 것"을 셀 수 있게 표시를 남긴다(0044).
+// 마이그레이션 전이라 칸이 없으면 표시만 빼고 저장한다 — 재배치 자체가 막히면 안 된다.
+export async function saveRebalancedBlocks(supabase: TypedClient, blocks: ScheduleBlockInsert[]): Promise<void> {
+  if (blocks.length === 0) return;
+  const rebalancedAt = new Date().toISOString();
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .insert(blocks.map((block) => ({ ...block, rebalanced_at: rebalancedAt })));
+  if (!error) return;
+  if (!error.message.includes("rebalanced_at")) throw new Error(error.message);
+  await saveScheduleBlocks(supabase, blocks);
+}
+
+// 재조정으로 시간이 옮겨진 공부에 표시를 남긴다. 측정용 표시라 실패해도 재배치는 그대로 둔다.
+export async function markBlocksRebalanced(supabase: TypedClient, blockIds: string[]): Promise<void> {
+  if (blockIds.length === 0) return;
+  await supabase.from("schedule_blocks").update({ rebalanced_at: new Date().toISOString() }).in("id", blockIds);
+}
+
+// 새 공부로 다시 배치되어 대체된 원래 공부에 표시를 남긴다 — 이행률에서 예정 시간이 이중으로 세어지지 않게.
+export async function markBlocksReplaced(supabase: TypedClient, blockIds: string[]): Promise<void> {
+  if (blockIds.length === 0) return;
+  await supabase.from("schedule_blocks").update({ replaced_by_rebalance: true }).in("id", blockIds);
+}
+
 // 과목 상세 화면에서 수업 시간을 나중에 추가/수정했을 때 쓴다 — generateClassBlocks는
 // saveCourses(최초 저장) 시점에만 한 번 호출되기 때문에, 그 이후 수업 시간을 바꿔도 실제
 // 캘린더 일정(class 톤 schedule_blocks)은 저절로 안 바뀐다. 이 함수가 그 과목의 기존 수업

@@ -228,6 +228,8 @@ export type Database = {
           routine_id: string | null;
           completion_method: "focus" | "manual" | "adhoc" | null;
           originally_ai_placed: boolean;
+          rebalanced_at: string | null;
+          replaced_by_rebalance: boolean;
           created_at: string;
         };
         Insert: {
@@ -257,6 +259,8 @@ export type Database = {
           routine_id?: string | null;
           completion_method?: "focus" | "manual" | "adhoc" | null;
           originally_ai_placed?: boolean;
+          rebalanced_at?: string | null;
+          replaced_by_rebalance?: boolean;
           created_at?: string;
         };
         Update: {
@@ -286,6 +290,8 @@ export type Database = {
           routine_id?: string | null;
           completion_method?: "focus" | "manual" | "adhoc" | null;
           originally_ai_placed?: boolean;
+          rebalanced_at?: string | null;
+          replaced_by_rebalance?: boolean;
           created_at?: string;
         };
         Relationships: [

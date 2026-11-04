@@ -18,7 +18,7 @@ import {
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 import { formatMinutesEnglish } from "@/lib/duration";
 
-// `/report/history` — 집중 히스토리 (스펙 #14)
+// `/report/history` — 공부 히스토리 (스펙 #14)
 const BACK_ROUTE = "/report";
 
 export default function FocusHistoryPage() {
@@ -100,7 +100,7 @@ export default function FocusHistoryPage() {
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">집중 히스토리</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">공부 히스토리</h1>
           {headerLabel && (
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{headerLabel}</p>
           )}

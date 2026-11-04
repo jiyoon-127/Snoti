@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { markBlocksRebalanced, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { maybeCreateAssignmentForQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
 import { addMinutesToIso } from "@/lib/scheduling/format";
 import { logPilotEvent } from "@/lib/supabase/pilotEvents";
@@ -79,6 +79,7 @@ export async function confirmRebalanceManual(
     .eq("id", input.originalBlockId)
     .eq("user_id", user.id);
   if (error) throw new Error(error.message);
+  await markBlocksRebalanced(supabase, [input.originalBlockId]);
 }
 
 // 일정 상세 화면의 "나눠서 하기" — 통째로 하나였던 공부 시간을 사용자가 고른 여러 시간으로 쪼갠다.

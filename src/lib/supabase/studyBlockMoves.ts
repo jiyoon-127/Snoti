@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { PlacedBlock, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 import type { AppointmentRebalancePlan, RebalanceCandidateBlock } from "@/lib/scheduling/appointmentRebalance";
-import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { markBlocksRebalanced, markBlocksReplaced, saveRebalancedBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 
@@ -152,7 +152,11 @@ export async function applyMovesInPlace(supabase: TypedClient, moves: StudyBlock
     if (error) throw new Error(error.message);
     extraInserts.push(...rest.map((extra) => extraInsert(userId, block, extra)));
   }
-  if (extraInserts.length > 0) await saveScheduleBlocks(supabase, extraInserts);
+  await saveRebalancedBlocks(supabase, extraInserts);
+  await markBlocksRebalanced(
+    supabase,
+    moves.filter(({ placed }) => placed.length > 0).map(({ block }) => block.id)
+  );
 }
 
 // 이미 지나간(못 한) 공부를 옮길 때: 원래 행은 "미완료"로 남기고(리포트·실행률 기록) 새 시간에 새로 만든다
@@ -160,5 +164,9 @@ export async function applyMovesInPlace(supabase: TypedClient, moves: StudyBlock
 export async function applyMovesAsNewBlocks(supabase: TypedClient, moves: StudyBlockMove[]): Promise<void> {
   const userId = await requireUserId(supabase);
   const inserts = moves.flatMap(({ block, placed }) => placed.map((each) => extraInsert(userId, block, each)));
-  if (inserts.length > 0) await saveScheduleBlocks(supabase, inserts);
+  await saveRebalancedBlocks(supabase, inserts);
+  await markBlocksReplaced(
+    supabase,
+    moves.filter(({ placed }) => placed.length > 0).map(({ block }) => block.id)
+  );
 }

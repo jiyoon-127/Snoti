@@ -8,7 +8,8 @@ import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUpload
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadFocusPattern, type FocusPattern } from "@/lib/supabase/report";
-import { loadProfile } from "@/lib/supabase/profile";
+import { loadProfile, updatePreferences, type Profile } from "@/lib/supabase/profile";
+import { MIN_BLOCKS_FOR_BEST_PERIOD, type DayPeriodKey } from "@/lib/report/studyStats";
 import { formatMinutesEnglish } from "@/lib/duration";
 
 // `/semester/report/pattern` — 학습 패턴 분석 (ui_designs/22_pattern.png)
@@ -16,21 +17,25 @@ const DEFAULT_USER_NAME = "하루";
 const REPORT_ROUTE = "/semester/report";
 const SEMESTER_ROUTE = "/semester";
 const NEXT_SEMESTER_ROUTE = "/semester/upload";
-const CHART_HEIGHT_PX = 140;
-// 실제 공부 시간대는 대부분 이 범위 안이라, 새벽 시간까지 다 보여주면 대부분 빈 막대만 늘어난다.
-const CHART_START_HOUR = 6;
-const CHART_END_HOUR = 23;
+// 실행 비율이 가장 좋았던 구간을 선호 시간대로 추가할 때 쓰는 시간 (밤은 수면 시간과 겹쳐 제안하지 않는다).
+const PERIOD_WINDOWS: Partial<Record<DayPeriodKey, { startTime: string; endTime: string; label: string }>> = {
+  morning: { startTime: "08:00", endTime: "12:00", label: "8~12시" },
+  afternoon: { startTime: "13:00", endTime: "18:00", label: "13~18시" },
+  evening: { startTime: "18:00", endTime: "23:00", label: "18~23시" },
+};
 
-function hourLabelKorean(hour: number): string {
-  const period = hour < 12 ? "오전" : "오후";
-  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
-  return `${period} ${displayHour}시`;
+function percentLabel(rate: number | null): string {
+  return rate === null ? "-" : `${Math.round(rate * 100)}%`;
 }
 
 export default function StudyPatternPage() {
   const router = useRouter();
   const { setIsNewSemester } = useSyllabusUpload();
   const [userName, setUserName] = useState(DEFAULT_USER_NAME);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [isAddingWindow, setIsAddingWindow] = useState(false);
+  const [addedWindow, setAddedWindow] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [pattern, setPattern] = useState<FocusPattern | null>(null);
   const [hasSemester, setHasSemester] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -41,13 +46,14 @@ export default function StudyPatternPage() {
     async function load() {
       try {
         const supabase = createClient();
-        const [semester, profile] = await Promise.all([
+        const [semester, loadedProfile] = await Promise.all([
           loadSemester(supabase),
           loadProfile(supabase),
         ]);
 
         if (cancelled) return;
-        if (profile?.displayName) setUserName(profile.displayName);
+        if (loadedProfile?.displayName) setUserName(loadedProfile.displayName);
+        setProfile(loadedProfile);
 
         if (!semester) {
           setHasSemester(false);
@@ -77,11 +83,36 @@ export default function StudyPatternPage() {
     router.push(NEXT_SEMESTER_ROUTE);
   }
 
-  const visibleBuckets =
-    pattern?.hourlyBuckets.filter(
-      (bucket) => bucket.hour >= CHART_START_HOUR && bucket.hour <= CHART_END_HOUR
-    ) ?? [];
-  const maxCount = Math.max(1, ...visibleBuckets.map((bucket) => bucket.count));
+  const bestWindow = pattern?.best ? PERIOD_WINDOWS[pattern.best.key] : undefined;
+  const alreadyPreferred =
+    bestWindow !== undefined &&
+    (profile?.preferredWindows ?? []).some(
+      (window) =>
+        window.weekday === null && window.startTime <= bestWindow.startTime && window.endTime >= bestWindow.endTime
+    );
+
+  // 돌아본 결과를 바로 다음 배치에 쓰게 한다(Li 외, 2010) — 사용자가 눌러야만 추가된다.
+  async function handleAddWindow() {
+    if (!profile || !bestWindow) return;
+    setIsAddingWindow(true);
+    setAddError(null);
+    try {
+      const preferredWindows = [
+        ...profile.preferredWindows,
+        { weekday: null, startTime: bestWindow.startTime, endTime: bestWindow.endTime },
+      ];
+      await updatePreferences(createClient(), {
+        preferredWindows,
+        preferredDailyMaxMinutes: profile.preferredDailyMaxMinutes,
+      });
+      setProfile({ ...profile, preferredWindows });
+      setAddedWindow(true);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : "선호 시간대를 추가하지 못했어요.");
+    } finally {
+      setIsAddingWindow(false);
+    }
+  }
 
   if (!loadError && pattern === null && hasSemester !== false) {
     return (
@@ -125,68 +156,78 @@ export default function StudyPatternPage() {
 
         {!loadError && pattern && (
           <>
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 집중도</p>
-            <div className="mt-2 rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-              <div className="flex items-end gap-1" style={{ height: CHART_HEIGHT_PX }}>
-                {visibleBuckets.map((bucket) => {
-                  const isBest = bucket.hour === pattern.bestHour;
-                  const heightPercent = (bucket.count / maxCount) * 100;
-                  return (
-                    <div key={bucket.hour} className="flex flex-1 flex-col items-center">
-                      <div
-                        className={
-                          isBest
-                            ? "w-full rounded-md bg-sky-400"
-                            : "w-full rounded-md bg-sky-100 dark:bg-sky-500/15"
-                        }
-                        style={{ height: `${Math.max(2, heightPercent)}%` }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-2 flex gap-1">
-                {visibleBuckets.map((bucket) => (
-                  <span
-                    key={bucket.hour}
-                    className={
-                      bucket.hour === pattern.bestHour
-                        ? "flex-1 text-center text-xs font-bold text-sky-600 dark:text-sky-400"
-                        : "flex-1 text-center text-xs text-slate-400 dark:text-slate-500"
-                    }
-                  >
-                    {bucket.hour}
-                  </span>
-                ))}
-              </div>
+            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 계획 실행</p>
+            <div className="mt-2 flex flex-col gap-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+              {pattern.periods.map((period) => (
+                <div key={period.key}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span
+                      className={
+                        period.key === pattern.best?.key
+                          ? "font-bold text-sky-600 dark:text-sky-400"
+                          : "text-slate-700 dark:text-slate-200"
+                      }
+                    >
+                      {period.label}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {period.plannedBlocks > 0
+                        ? `${percentLabel(period.rate)} · 공부 ${period.plannedBlocks}개`
+                        : "기록 없음"}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                    <div
+                      className={
+                        period.key === pattern.best?.key ? "h-2 rounded-full bg-sky-500" : "h-2 rounded-full bg-sky-300"
+                      }
+                      style={{ width: `${Math.round((period.rate ?? 0) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
 
-            <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-4">
+            <div className="mt-4 rounded-xl bg-sky-50 p-4 dark:bg-sky-500/10">
               <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400">
                 <SparkleIcon className="h-4 w-4" />
                 학습 패턴 분석
               </p>
               <p className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-50">
-                {pattern.bestHour !== null
-                  ? `가장 집중이 잘 된 시간대 · ${hourLabelKorean(pattern.bestHour)}대`
-                  : "아직 데이터가 부족해요"}
+                {pattern.best
+                  ? `계획대로 가장 잘 된 시간대 · ${pattern.best.label} (${percentLabel(pattern.best.rate)})`
+                  : "시간대를 비교하기엔 아직 기록이 적어요"}
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {pattern.completionRatePercent !== null
-                  ? `완료율 ${pattern.completionRatePercent}%`
-                  : "완료 기록 없음"}
+                {pattern.best
+                  ? `계획 실행 ${percentLabel(pattern.executionRate)}`
+                  : `시간대마다 공부 기록이 ${MIN_BLOCKS_FOR_BEST_PERIOD}개 이상 쌓이면 비교해 드려요`}
                 {pattern.averageFocusMinutes !== null &&
                   ` · 평균 집중 ${formatMinutesEnglish(pattern.averageFocusMinutes)}`}
               </p>
             </div>
 
-            {pattern.bestHour !== null && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-                💡 다음 학기엔{" "}
-                <span className="font-bold">{hourLabelKorean(pattern.bestHour)}대</span>에
-                우선 배치해보면 좋아요
+            {pattern.best && bestWindow && !alreadyPreferred && !addedWindow && (
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-100 p-4 dark:border-slate-800">
+                <p className="min-w-0 flex-1 text-sm text-slate-700 dark:text-slate-200">
+                  {pattern.best.label}({bestWindow.label})에 공부를 먼저 잡아 볼까요?
+                </p>
+                <button
+                  type="button"
+                  onClick={handleAddWindow}
+                  disabled={isAddingWindow}
+                  className="shrink-0 rounded-lg bg-sky-500 px-3 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {isAddingWindow ? "추가 중..." : "선호 시간대에 추가"}
+                </button>
               </div>
             )}
+            {addedWindow && (
+              <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                선호 시간대에 추가했어요. 앞으로 새로 잡는 공부에 반영돼요.
+              </p>
+            )}
+            {addError && <p className="mt-4 text-sm text-rose-600 dark:text-rose-400">{addError}</p>}
           </>
         )}
       </div>

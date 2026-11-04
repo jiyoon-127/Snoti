@@ -86,7 +86,7 @@ export async function POST(request: Request) {
         fetchAll((from, to) =>
           admin
             .from("schedule_blocks")
-            .select("id, user_id, starts_at, ends_at, status, actual_minutes, completion_method, originally_ai_placed")
+            .select("id, user_id, starts_at, ends_at, status, actual_minutes, completion_method, originally_ai_placed, replaced_by_rebalance")
             .eq("tone", "study")
             .order("id")
             .range(from, to)
@@ -110,6 +110,7 @@ export async function POST(request: Request) {
             actualMinutes: row.actual_minutes,
             completionMethod: row.completion_method,
             originallyAiPlaced: row.originally_ai_placed,
+            replacedByRebalance: row.replaced_by_rebalance,
           })),
         events: events
           .filter((row) => userIds.has(row.user_id))
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
       });
     } catch (error) {
       measurementError =
-        error instanceof Error ? `측정 보완 지표를 계산하지 못했어요 (0043 마이그레이션 확인): ${error.message}` : null;
+        error instanceof Error ? `측정 보완 지표를 계산하지 못했어요 (0043·0044 마이그레이션 확인): ${error.message}` : null;
     }
 
     return NextResponse.json({ metrics, measurement, measurementError, since });

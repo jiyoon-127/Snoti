@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
-import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
+import { markBlocksRebalanced, markBlocksReplaced, saveRebalancedBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 import { todayDateOnly } from "@/lib/scheduling/format";
@@ -126,7 +126,8 @@ export async function confirmRebalance(
     placement_reasons: block.reasons,
   }));
 
-  await saveScheduleBlocks(supabase, inserts);
+  await saveRebalancedBlocks(supabase, inserts);
+  await markBlocksReplaced(supabase, [input.originalBlockId]);
 }
 
 // 캘린더 "일정이 겹쳐요" → 재배치 확정: 겹친 공부는 아직 안 한 공부라 기록으로 남길 필요가 없다.
@@ -155,8 +156,9 @@ export async function confirmConflictRebalance(
     .single();
   if (error) throw new Error(error.message);
 
+  await markBlocksRebalanced(supabase, [input.originalBlockId]);
   if (rest.length > 0) {
-    await saveScheduleBlocks(
+    await saveRebalancedBlocks(
       supabase,
       rest.map((block) => ({
         user_id: user.id,

@@ -86,8 +86,8 @@ function MeasurementSection({ measurement }: { measurement: MeasurementMetrics }
     <div className="mt-8">
       <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">측정 보완 지표</h2>
       <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-        시간이 지난 공부 블록 기준. 즉석 집중 기록은 미리 계획한 공부가 아니라 뺐다. 다시 배치된 공부는 원래 블록과
-        새 블록을 각각 센다.
+        시간이 지난 공부 블록 기준. 즉석 집중 기록은 미리 계획한 공부가 아니라 뺐다. 다시 배치되어 대체된 공부는
+        실제로 한 만큼만 계획으로 센다(리포트와 같은 계산).
       </p>
 
       <h3 className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">학습 이행률 (분 기준)</h3>
