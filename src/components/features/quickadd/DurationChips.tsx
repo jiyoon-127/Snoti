@@ -16,19 +16,34 @@ export const DURATION_MINUTES: Record<Exclude<DurationValue, "custom">, number> 
 
 const OPTIONS = DURATION_OPTIONS;
 
+// 고른 칩과 직접 입력 칸의 값을 분으로 바꾼다. 아직 안 골랐거나 입력이 비어 있으면 null — 임의의 값으로
+// 채우지 않고, 고를 때까지 다음 단계로 넘어가지 않게 한다.
+export function durationToMinutes(duration: DurationValue | null, customMinutes: string): number | null {
+  if (duration === null) return null;
+  if (duration === "custom") {
+    const parsed = Number(customMinutes);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+  }
+  return DURATION_MINUTES[duration];
+}
+
 export function DurationChips({
   value,
   onChange,
+  customMinutes,
+  onCustomMinutesChange,
 }: {
-  value: DurationValue;
+  value: DurationValue | null;
   onChange: (next: DurationValue) => void;
+  customMinutes: string;
+  onCustomMinutesChange: (next: string) => void;
 }) {
   return (
     <div className="rounded-xl border border-slate-100 dark:border-slate-800 p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-500">
         ✨ 한 가지만 더
       </p>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">예상 소요 시간이 비어 있어요.</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">얼마나 걸릴까요?</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {OPTIONS.map((option) => {
           const selected = option.value === value;
@@ -48,6 +63,18 @@ export function DurationChips({
           );
         })}
       </div>
+      {value === "custom" && (
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={customMinutes}
+          onChange={(event) => onCustomMinutesChange(event.target.value)}
+          placeholder="분 단위로 입력"
+          aria-label="예상 소요 시간(분)"
+          className="mt-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+        />
+      )}
     </div>
   );
 }

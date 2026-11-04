@@ -13,7 +13,7 @@ import { MIN_BLOCKS_FOR_BEST_PERIOD, type DayPeriodKey } from "@/lib/report/stud
 import { formatMinutesEnglish } from "@/lib/duration";
 
 // `/semester/report/pattern` — 학습 패턴 분석 (ui_designs/22_pattern.png)
-const DEFAULT_USER_NAME = "하루";
+const DEFAULT_USER_NAME = "사용자";
 const REPORT_ROUTE = "/semester/report";
 const SEMESTER_ROUTE = "/semester";
 const NEXT_SEMESTER_ROUTE = "/semester/upload";

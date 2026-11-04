@@ -8,7 +8,7 @@ import { VoiceInputPanel } from "@/components/features/quickadd/VoiceInputPanel"
 import { PhotoInputPanel } from "@/components/features/quickadd/PhotoInputPanel";
 import { ManualInputPanel } from "@/components/features/quickadd/ManualInputPanel";
 import { ParsedFieldsCard } from "@/components/features/quickadd/ParsedFieldsCard";
-import { DurationChips, DURATION_MINUTES, type DurationValue } from "@/components/features/quickadd/DurationChips";
+import { DurationChips, durationToMinutes, type DurationValue } from "@/components/features/quickadd/DurationChips";
 import { SplitTimelineCard } from "@/components/features/quickadd/SplitTimelineCard";
 import { AppointmentWhenCard } from "@/components/features/quickadd/AppointmentWhenCard";
 import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quickadd/toParsedRequest";
@@ -44,7 +44,6 @@ import {
 // `/ai` — 빠른 입력 (ui_designs/10_voice_input.png, 11_split.png)
 const HOME_ROUTE = "/home";
 
-const DEFAULT_DURATION: Exclude<DurationValue, "custom"> = 2;
 const ALL_DAY_MINUTES = 24 * 60;
 
 // 언제인지(날짜나 시각) 말하지 않은 약속이면 결과 카드 아래에서 되묻는다.
@@ -70,7 +69,8 @@ export default function QuickAddPage() {
   // "언제 약속이에요?" 카드를 띄울지 — 인식 직후에 정하고, 날짜·시각을 고르는 동안엔 계속 띄워둔다
   // (시각을 넣자마자 카드가 사라지면 고치기 어렵다).
   const [isAskingWhen, setIsAskingWhen] = useState(false);
-  const [duration, setDuration] = useState<DurationValue>(DEFAULT_DURATION);
+  const [duration, setDuration] = useState<DurationValue | null>(null);
+  const [customDurationMinutes, setCustomDurationMinutes] = useState("");
   const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
   const [isPlacing, setIsPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
@@ -104,7 +104,8 @@ export default function QuickAddPage() {
     setIsAskingWhen(needsAppointmentWhen(task));
     // 예상 소요시간이 이미 있으면(직접 입력, 또는 음성/사진에서 언급된 경우) 그 값을 그대로 쓰고
     // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
-    setDuration(DEFAULT_DURATION);
+    setDuration(null);
+    setCustomDurationMinutes("");
     setPlaceError(null);
     setIsEditing(false);
   }
@@ -114,17 +115,22 @@ export default function QuickAddPage() {
   function handleEditSubmit(task: AnalyzedQuickTask) {
     setCaptured((current) => (current ? { ...current, task } : { task, source: "manual" }));
     setIsAskingWhen(needsAppointmentWhen(task));
-    setDuration(DEFAULT_DURATION);
+    setDuration(null);
+    setCustomDurationMinutes("");
     setPlaceError(null);
     setIsEditing(false);
   }
 
   // 예상 소요시간이 이미 채워져 있으면(직접 입력 폼, 또는 AI가 음성/사진에서 추출) 그 정확한 값을 쓰고,
-  // 비어 있을 때만 follow-up 칩(duration state)으로 고른 값을 쓴다.
-  function currentMinutes(): number {
+  // 비어 있을 때만 follow-up 칩으로 고른 값을 쓴다. 아직 안 골랐으면 null — 임의의 값으로 채우지 않는다.
+  function selectedMinutes(): number | null {
     if (captured?.task.estimatedMinutes != null) return captured.task.estimatedMinutes;
-    if (duration === "custom") return DURATION_MINUTES[DEFAULT_DURATION];
-    return DURATION_MINUTES[duration];
+    return durationToMinutes(duration, customDurationMinutes);
+  }
+
+  // 시간이 필요한 화면은 시간을 고른 뒤에만 열리므로(아래 needsDurationChoice) 여기서는 값이 있다.
+  function currentMinutes(): number {
+    return selectedMinutes() ?? 0;
   }
 
   function buildDraft(): QuickTaskDraft | null {
@@ -134,7 +140,7 @@ export default function QuickAddPage() {
       category: captured.task.category,
       courseId: captured.task.courseId,
       dueAt: captured.task.dueAt,
-      estimatedMinutes: currentMinutes(),
+      estimatedMinutes: selectedMinutes(),
       prefersSplit: captured.task.prefersSplit,
       skipPlacement: captured.task.skipPlacement ?? false,
       source: captured.source,
@@ -193,6 +199,9 @@ export default function QuickAddPage() {
       setIsSaving(false);
     }
   }
+
+  // 시간을 말하지 않았으면 고를 때까지 다음 단계로 못 간다("과제만 등록"과 "하루 비우기"는 시간이 필요 없다).
+  const needsDurationChoice = Boolean(captured) && !captured?.task.skipPlacement && selectedMinutes() === null;
 
   // 약속인데 시각까지 정해진 경우(23:59는 "시각 모름" 기본값이라 제외) — 빈 시간을 찾을 필요 없이
   // 그 시각 그대로 바로 확정한다.
@@ -648,8 +657,13 @@ export default function QuickAddPage() {
               {isAskingWhen && captured.task.category === "appointment" && (
                 <AppointmentWhenCard dueAt={captured.task.dueAt} onChange={handleAppointmentWhenChange} />
               )}
-              {captured.task.estimatedMinutes == null && !isMissingAppointmentDate && (
-                <DurationChips value={duration} onChange={setDuration} />
+              {captured.task.estimatedMinutes == null && !isMissingAppointmentDate && !captured.task.skipPlacement && (
+                <DurationChips
+                  value={duration}
+                  onChange={setDuration}
+                  customMinutes={customDurationMinutes}
+                  onCustomMinutesChange={setCustomDurationMinutes}
+                />
               )}
 
               {placeError && (
@@ -671,7 +685,7 @@ export default function QuickAddPage() {
                 <button
                   type="button"
                   onClick={() => handleConfirmAppointment()}
-                  disabled={isSaving}
+                  disabled={isSaving || needsDurationChoice}
                   className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
                 >
                   {isSaving ? "확인 중..." : "이 시간으로 약속 추가하기"}
@@ -707,7 +721,7 @@ export default function QuickAddPage() {
                   <button
                     type="button"
                     onClick={runPlacementPreview}
-                    disabled={isPlacing}
+                    disabled={isPlacing || needsDurationChoice}
                     className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
                   >
                     {isPlacing ? "배치 계산 중..." : "자동 배치 결과 보기 →"}
@@ -715,7 +729,8 @@ export default function QuickAddPage() {
                   <button
                     type="button"
                     onClick={openManualPlace}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300"
+                    disabled={needsDurationChoice}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
                   >
                     내가 직접 시간 고르기
                   </button>

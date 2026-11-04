@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
-import { DURATION_OPTIONS, DURATION_MINUTES, type DurationValue } from "@/components/features/quickadd/DurationChips";
+import { DURATION_OPTIONS, DURATION_MINUTES, durationToMinutes, type DurationValue } from "@/components/features/quickadd/DurationChips";
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 
-const DEFAULT_DURATION: Exclude<DurationValue, "custom"> = 2;
 
 type EntryKind = "course" | "appointment";
 
@@ -20,9 +19,9 @@ function splitDueAt(dueAt: string | null): { date: string; time: string } {
 }
 
 // estimatedMinutes(분)를 DurationChips 칩 값으로 되돌린다 — 1/2/3시간에 정확히 맞으면 그 칩을
-// 선택된 채로, 아니면 "직접"을 고르고 그 분 값을 채워둔다.
-function splitDuration(minutes: number | null): { duration: DurationValue; customMinutes: string } {
-  if (minutes == null) return { duration: DEFAULT_DURATION, customMinutes: "" };
+// 선택된 채로, 아니면 "직접"을 고르고 그 분 값을 채워둔다. 값이 없으면 아무것도 선택하지 않는다.
+function splitDuration(minutes: number | null): { duration: DurationValue | null; customMinutes: string } {
+  if (minutes == null) return { duration: null, customMinutes: "" };
   const matched = (Object.entries(DURATION_MINUTES) as [string, number][]).find(([, m]) => m === minutes);
   if (matched) return { duration: Number(matched[0]) as DurationValue, customMinutes: "" };
   return { duration: "custom", customMinutes: String(minutes) };
@@ -54,7 +53,7 @@ export function ManualInputPanel({
   // "수행 방식"에서 "배치 안 함"을 고르면, 과제만 등록되고 공부 시간은 전혀 자동 배치되지 않는다
   // — 나중에 직접 캘린더에서 시간을 잡고 싶을 때 쓴다.
   const [skipPlacement, setSkipPlacement] = useState(initialTask?.skipPlacement ?? false);
-  const [duration, setDuration] = useState<DurationValue>(initialDuration.duration);
+  const [duration, setDuration] = useState<DurationValue | null>(initialDuration.duration);
   const [customMinutes, setCustomMinutes] = useState(initialDuration.customMinutes);
 
   useEffect(() => {
@@ -74,13 +73,9 @@ export function ManualInputPanel({
     };
   }, []);
 
-  function resolveMinutes(): number {
-    if (duration === "custom") {
-      const parsed = Number(customMinutes);
-      return Number.isFinite(parsed) && parsed > 0 ? parsed : DURATION_MINUTES[DEFAULT_DURATION];
-    }
-    return DURATION_MINUTES[duration];
-  }
+  const selectedMinutes = durationToMinutes(duration, customMinutes);
+  // "배치 안 함"은 공부 시간을 안 잡으니 예상 시간을 묻지 않는다.
+  const isSkippingPlacement = kind === "course" && skipPlacement;
 
   // 약속은 "마감"이 아니라 "그 시각에 있는 일"이라, 날짜만이 아니라 실제 시각까지 넘긴다.
   // 시각을 안 정했으면(약속인데 몇 시인지 모르는 경우) 예전처럼 23:59로 넘겨서, 뒷단에서
@@ -103,7 +98,7 @@ export function ManualInputPanel({
       courseNameGuess: selectedCourse?.name ?? null,
       courseId: selectedCourse?.id ?? null,
       dueAt: resolveDueAt(),
-      estimatedMinutes: resolveMinutes(),
+      estimatedMinutes: selectedMinutes,
       prefersSplit: kind === "course" && !skipPlacement && splitCount > 1,
       skipPlacement: kind === "course" && skipPlacement,
       mockMode: false,
@@ -291,7 +286,7 @@ export function ManualInputPanel({
 
       <button
         type="button"
-        disabled={!subject.trim()}
+        disabled={!subject.trim() || (!isSkippingPlacement && selectedMinutes === null)}
         onClick={handleSubmit}
         className="mt-1 w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500"
       >

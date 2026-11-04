@@ -19,10 +19,7 @@ import { loadProfile, updatePreferredClassDurationMinutes } from "@/lib/supabase
 const UPLOAD_ROUTE = "/semester/upload";
 const NEXT_ROUTE = "/semester/schedule-preview";
 
-// 아직 학기 시작/종료일을 입력받는 별도 화면이 없어서, 확정 화면에 최소 구현으로 끼워 넣는다.
-// 기본값은 2026학년도 1학기 통상적인 기간으로 미리 채워두고 사용자가 고칠 수 있게 한다.
-const DEFAULT_SEMESTER_START = "2026-03-02";
-const DEFAULT_SEMESTER_END = "2026-06-19";
+// 학기 시작/종료일은 이 확정 화면에서 입력받는다.
 const MIDTERM_SUBSTITUTE_TITLE = "중간고사 대체 과제";
 const FINAL_SUBSTITUTE_TITLE = "기말고사 대체 과제";
 
@@ -36,8 +33,9 @@ export default function SyllabusReviewPage() {
   } = useSyllabusUpload();
   const [courses, setCourses] = useState<Course[]>(contextCourses ?? []);
   const [courseIndex, setCourseIndex] = useState(0);
-  const [semesterStart, setSemesterStart] = useState(DEFAULT_SEMESTER_START);
-  const [semesterEnd, setSemesterEnd] = useState(DEFAULT_SEMESTER_END);
+  // 학기 날짜는 미리 채우지 않는다 — 예전엔 봄학기 날짜가 들어 있어서, 못 보고 넘어가면 일정이 엉뚱한 기간에 만들어졌다.
+  const [semesterStart, setSemesterStart] = useState("");
+  const [semesterEnd, setSemesterEnd] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [classDurationMinutes, setClassDurationMinutes] = useState(75);
@@ -66,8 +64,8 @@ export default function SyllabusReviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 이미 등록된 학기가 있으면(예: 강의계획서를 여러 번 업로드하는 경우) 하드코딩된 기본값 대신 그 값을 채운다.
-  // 단, "다음 학기 시작하기"로 들어온 경우엔 지난 학기 날짜를 그대로 채우면 안 되니 기본값을 유지한다.
+  // 이미 등록된 학기가 있으면(예: 강의계획서를 여러 번 업로드하는 경우) 그 값을 채운다.
+  // 단, "다음 학기 시작하기"로 들어온 경우엔 지난 학기 날짜를 그대로 채우면 안 되니 비워 둔다.
   useEffect(() => {
     if (isNewSemester) return;
     let cancelled = false;
@@ -81,7 +79,7 @@ export default function SyllabusReviewPage() {
           setSemesterEnd(semester.endDate);
         }
       } catch {
-        // 불러오기 실패해도 기본값을 그대로 쓰면 되니 조용히 무시한다
+        // 불러오기 실패해도 사용자가 직접 입력하면 되니 조용히 무시한다
       }
     }
 
@@ -127,6 +125,11 @@ export default function SyllabusReviewPage() {
 
     if (!isLastCourse) {
       setCourseIndex((index) => index + 1);
+      return;
+    }
+
+    if (!semesterStart || !semesterEnd || semesterStart >= semesterEnd) {
+      setSaveError("학기 시작일과 종료일을 입력해주세요. 종료일은 시작일보다 뒤여야 해요.");
       return;
     }
 

@@ -28,7 +28,7 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
 `.env.local`에 있는 값이 Vercel(Production)에도 다 있는지 확인해요:
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `NOTIFICATIONS_WEBHOOK_SECRET`, `ADMIN_FEEDBACK_PASSWORD`, `CRON_SECRET`
 
-- [ ] Production에 `MOCK_AI=false`가 **정확히 들어가 있어야** 해요 — 이 값이 없거나 다른 값이면 가짜 AI 모드가 켜져서 강의계획서·빠른 입력 분석이 가짜 결과를 돌려줘요 (`src/lib/gemini.ts`)
+- [ ] Production에 `MOCK_AI=true`가 **없어야** 해요 — 이 값이 `true`일 때만 가짜 AI 모드가 켜져서 강의계획서·빠른 입력 분석이 가짜 결과를 돌려줘요 (`src/lib/gemini.ts`). `MOCK_AI=false`는 그대로 둬도 괜찮아요
 
 ## 3. 배치 이유 표시 (배포 후)
 

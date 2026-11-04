@@ -268,7 +268,7 @@ export function VoiceInputPanel({
         <textarea
           value={fallbackText}
           onChange={(event) => setFallbackText(event.target.value)}
-          placeholder="예: 심리학 발표 준비, 이번 주 금요일까지, 2시간 정도"
+          placeholder="예: 무슨 일인지, 언제까지인지, 얼마나 걸릴지"
           rows={3}
           className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
         />
@@ -348,7 +348,7 @@ export function VoiceInputPanel({
           <>
             <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">누르고 있는 동안 말하기</span>
             <span className="text-xs text-slate-400 dark:text-slate-500">
-              예: &ldquo;신호및시스템 과제 다음 주 금요일까지, 3시간 정도&rdquo;
+              예: &ldquo;(과목) 과제 다음 주 금요일까지, 3시간 정도&rdquo;
             </span>
           </>
         )}

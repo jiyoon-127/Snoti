@@ -4,11 +4,9 @@ import { useRouter } from "next/navigation";
 
 export function StreakCard({
   streakDays,
-  minutesToExtend,
   todayCompleted = false,
 }: {
   streakDays: number;
-  minutesToExtend: number;
   todayCompleted?: boolean;
 }) {
   const router = useRouter();
@@ -26,7 +24,7 @@ export function StreakCard({
           <p className="text-sm text-emerald-600 dark:text-emerald-400">
             {todayCompleted
               ? "오늘 학습을 완료했어요 🔥"
-              : `오늘 ${minutesToExtend}분 집중하면 ${streakDays + 1}일째`}
+              : `오늘 공부 하나를 끝내면 ${streakDays + 1}일째`}
           </p>
         </div>
       </div>

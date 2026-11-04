@@ -117,3 +117,16 @@ test("요약 문구는 과제 중심이고 회복을 말한다", () => {
   );
   assert.equal(buildReportSummary(computeStudyStats([], now), "이번 주"), "이번 주 아직 끝난 공부 일정이 없어요.");
 });
+
+test("학기 이름은 모든 화면에서 같은 규칙이고, 직접 정한 이름이 우선이다", () => {
+  const { semesterProgressLabel } = require("../src/lib/supabase/report.ts");
+  const { effectiveSemesterLabel } = require("../src/lib/supabase/semesters.ts");
+  // 8월 말 개강 — 리포트가 "1학기"로 보여주던 경우
+  const fall = { startDate: "2026-08-31", endDate: "2026-12-18" };
+  assert.equal(effectiveSemesterLabel(fall), "2026년 2학기");
+  assert.match(semesterProgressLabel(fall), /^2026년 2학기 · \d+일째$/);
+  assert.equal(effectiveSemesterLabel({ startDate: "2026-02-26" }), "2026년 1학기");
+  const named = { ...fall, customLabel: "2026 가을" };
+  assert.equal(effectiveSemesterLabel(named), "2026 가을");
+  assert.match(semesterProgressLabel(named), /^2026 가을 · \d+일째$/);
+});

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { computeGpa } from "@/lib/grades";
+import { effectiveSemesterLabel } from "@/lib/supabase/semesters";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -36,20 +37,12 @@ function fallsWithinSemester(createdAt: string, startDate: string, endDate: stri
   return created >= start && created <= end;
 }
 
-// 한국 대학 학사일정 기준 구분 — 3~6월은 1학기, 7~8월은 여름학기(계절학기), 9~12월은 2학기,
-// 1~2월은 겨울학기(계절학기).
-function semesterLabel(startDate: string): string {
-  const [year, month] = startDate.split("-").map(Number);
-  const season = month <= 2 ? "겨울학기" : month <= 6 ? "1학기" : month <= 8 ? "여름학기" : "2학기";
-  return `${year}년 ${season}`;
-}
-
 export async function loadTranscript(supabase: TypedClient): Promise<Transcript> {
   const [{ data: semesterRows, error: semestersError }, { data: courseRows, error: coursesError }] =
     await Promise.all([
       supabase
         .from("semesters")
-        .select("id, start_date, end_date")
+        .select("id, start_date, end_date, custom_label")
         .order("start_date", { ascending: false }),
       supabase
         .from("courses")
@@ -78,7 +71,8 @@ export async function loadTranscript(supabase: TypedClient): Promise<Transcript>
 
     return {
       semesterId: semester.id,
-      label: semesterLabel(semester.start_date),
+      // 학기 탭과 같은 이름 — 계절학기는 학기 설정에서 이름을 직접 정하면 그대로 보인다.
+      label: effectiveSemesterLabel({ startDate: semester.start_date, customLabel: semester.custom_label }),
       courses,
       gpa,
       totalCredits,

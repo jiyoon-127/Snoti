@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { loadStreakRecord, loadStreakInfo } from "@/lib/supabase/streak";
-import { loadPreviousSemester } from "@/lib/supabase/semesters";
+import { effectiveSemesterLabel, loadPreviousSemester } from "@/lib/supabase/semesters";
 import { todayDateOnly, toDateOnly, weekdayIndexMonFirst } from "@/lib/scheduling/format";
 import type { FocusHeatmapDay, FocusHeatmapLevel, FocusHeatmapWeek } from "@/components/features/report/FocusHeatmap";
 import {
@@ -124,18 +124,18 @@ async function loadLaggingSubjectAction(
 }
 
 // "OO년 O학기 · N일째" 형태의 헤더 문구 — 리포트 화면들(/report, /semester/report)에서 공통으로 쓴다.
-// 한국 학기 관행(3~8월=1학기, 9~2월=2학기)으로 대략 라벨을 만든다 — 실제 "학기명"을 따로 저장하진 않기 때문.
-export function semesterProgressLabel(semester: { startDate: string; endDate: string }): string {
-  const year = Number(semester.startDate.slice(0, 4));
-  const month = Number(semester.startDate.slice(5, 7));
-  const term = month >= 3 && month <= 8 ? "1학기" : "2학기";
-
+// 학기 이름은 학기 탭과 같은 함수로 만든다 — 직접 정한 이름이 있으면 그걸, 없으면 시작일로 계산한 이름을 쓴다.
+export function semesterProgressLabel(semester: {
+  startDate: string;
+  endDate: string;
+  customLabel?: string | null;
+}): string {
   const today = todayDateOnly();
   const displayDay =
     today < semester.startDate ? semester.startDate : today > semester.endDate ? semester.endDate : today;
   const dayCount = daysBetweenIso(semester.startDate, displayDay) + 1;
 
-  return `${year}년 ${term} · ${dayCount}일째`;
+  return `${effectiveSemesterLabel(semester)} · ${dayCount}일째`;
 }
 
 export type SemesterReport = {

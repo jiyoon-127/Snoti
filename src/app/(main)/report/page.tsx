@@ -23,8 +23,6 @@ import { Spinner } from "@/components/ui/Spinner";
 // 숫자 정의는 파일럿 지표와 같다(src/lib/report/studyStats.ts).
 const HISTORY_ROUTE = "/report/history";
 const SEMESTER_REPORT_ROUTE = "/semester/report";
-// 오늘 몇 분 집중해야 스트릭이 늘어나는지 알려주는 문구용 기본값 — home/page.tsx와 동일한 이유로 고정값 유지.
-const DEFAULT_MINUTES_TO_EXTEND = 25;
 
 function comparedToLastWeek(report: WeeklyReport): string | undefined {
   const delta = report.stats.studyMinutes - report.previousWeekSamePointMinutes;
@@ -93,7 +91,6 @@ export default function ReportPage() {
           <div className="flex flex-col gap-4">
             <StreakCard
               streakDays={report.currentStreakDays}
-              minutesToExtend={DEFAULT_MINUTES_TO_EXTEND}
               todayCompleted={report.todayMinutes > 0}
             />
 
