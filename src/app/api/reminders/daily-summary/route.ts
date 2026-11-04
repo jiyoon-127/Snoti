@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/serverSecrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TodaySummaryPayload } from "@/lib/notifications/messageFor";
 import { countUnreadFriendNotifications } from "@/lib/notifications/friendDigest";
@@ -12,7 +13,6 @@ export const runtime = "nodejs";
 // 3일 안에 마감인데 공부 일정이 하나도 없는 과제도 "📌 공부 시간이 안 잡힌 과제 N개"로 같이 알려준다.
 // 전날 밤 9시 이후 온 친구 알림도 따로 푸시하지 않고 "👋 친구 알림 N개"로 여기에 묶는다.
 const UNPLANNED_LOOKAHEAD_DAYS = 3;
-const CRON_SECRET = process.env.CRON_SECRET;
 
 function todayKstRange(): {
   todayIso: string;
@@ -46,11 +46,8 @@ function todayKstRange(): {
 }
 
 export async function POST(request: Request) {
-  if (CRON_SECRET) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  if (!isCronRequest(request)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const supabase = createAdminClient();

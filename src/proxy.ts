@@ -1,6 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasCurrentConsent } from "@/lib/consent";
+
+// 로그인하지 않은 사람에게만 필요한 화면들 — 이미 로그인했으면 홈으로 보낸다.
+const SIGNED_OUT_ONLY_PATHS = ["/", "/walkthrough", "/login", "/signup"];
 
 // 모든 요청 전에 실행된다 (구 middleware.ts — Next.js 16부터 proxy.ts로 이름이 바뀜).
 // 1) 세션 토큰이 만료 직전이면 여기서 갱신해서 쿠키에 다시 써준다.
@@ -52,7 +56,25 @@ export async function proxy(request: NextRequest) {
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+  // 신호가 약해서 Supabase에 못 물어본 것과 진짜 로그인이 안 된 것을 구분한다 — 이걸 구분하지 않으면
+  // 휴대폰에서 네트워크가 잠깐 끊길 때마다 로그인 화면으로 튕겨서 로그인이 풀린 것처럼 보인다.
+  const isAuthCheckUnavailable = !user && isAuthRetryableFetchError(authError);
+
+  // 세션이 갱신됐으면 새 토큰이 response 쿠키에 들어 있다. 다른 화면으로 보낼 때 이걸 옮겨 담지 않으면 새
+  // 토큰을 잃고, 다음 요청이 이미 쓴 옛 토큰으로 갱신을 시도하다 진짜로 로그아웃될 수 있다.
+  function redirectKeepingSession(path: string) {
+    const redirect = NextResponse.redirect(new URL(path, request.url));
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
+  }
+
+  // 앱 아이콘을 누르면 항상 `/`로 시작한다. 이미 로그인했으면 스플래시·소개·로그인 화면을 거치지 않고 바로 홈으로
+  // 보낸다 — 예전엔 세션이 살아 있어도 매번 로그인 화면이 나와서 로그인이 풀린 것처럼 보였다.
+  if (user && SIGNED_OUT_ONLY_PATHS.includes(request.nextUrl.pathname)) {
+    return redirectKeepingSession("/home");
+  }
 
   // 로그인 전에도 보여야 하는 화면들 — /login 자체는 당연하고, 스플래시(`/`)·기능 소개
   // 워크스루(`/walkthrough`)도 "처음 온 사람이 튜토리얼을 보고 나서 로그인 화면으로" 흐름이
@@ -81,8 +103,8 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/auth/callback") ||
     CRON_PATHS.includes(request.nextUrl.pathname);
 
-  if (!user && !isPublicPath) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  if (!user && !isPublicPath && !isAuthCheckUnavailable) {
+    return redirectKeepingSession("/login");
   }
 
   // 로그인은 됐는데 개인정보 동의 기록이 없으면(구글 로그인으로 처음 왔거나, 동의서가 생기기 전에
@@ -97,7 +119,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/auth") ||
     isPublicPath;
   if (user && !isConsentExempt && !hasCurrentConsent(user.user_metadata)) {
-    return NextResponse.redirect(new URL("/consent", request.url));
+    return redirectKeepingSession("/consent");
   }
 
   return response;

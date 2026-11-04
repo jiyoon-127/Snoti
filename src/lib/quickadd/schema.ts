@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const QuickTaskSchema = z.object({
+const QuickTaskItemSchema = z.object({
   title: z.string().describe("할 일 제목 (간결하게)"),
   category: z
     .enum(["course", "club", "appointment", "other"])
@@ -24,6 +24,12 @@ export const QuickTaskSchema = z.object({
   prefersSplit: z
     .boolean()
     .describe("사용자가 나눠서 하고 싶다고 명시했으면 true, 아니면 false"),
+});
+
+// 한 번에 할 일을 여러 개 말한 경우 — 첫 번째는 바깥 필드에, 나머지는 otherTasks에 담는다.
+// 예전엔 하나만 받아서 나머지가 조용히 사라졌다.
+export const QuickTaskSchema = QuickTaskItemSchema.extend({
+  otherTasks: z.array(QuickTaskItemSchema).optional(),
 });
 
 export type QuickTask = z.infer<typeof QuickTaskSchema>;

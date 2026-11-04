@@ -64,6 +64,9 @@ export default function QuickAddPage() {
   const [phase, setPhase] = useState<"capture" | "result" | "manual-place" | "appointment-review">("capture");
   const [activeMethod, setActiveMethod] = useState<QuickAddMethod>("voice");
   const [captured, setCaptured] = useState<CapturedTask | null>(null);
+  // 한 번에 할 일을 여러 개 말했을 때 아직 확인하지 않은 나머지 — 지금 것을 저장하거나 건너뛰면 다음 것을 보여준다.
+  const [pendingTasks, setPendingTasks] = useState<CapturedTask[]>([]);
+  const [taskCount, setTaskCount] = useState(1);
   // 음성/사진 인식이 틀렸을 때(예: 과목명을 잘못 알아들음) 바로 고칠 수 있게 하는 수정 모드.
   const [isEditing, setIsEditing] = useState(false);
   // "언제 약속이에요?" 카드를 띄울지 — 인식 직후에 정하고, 날짜·시각을 고르는 동안엔 계속 띄워둔다
@@ -91,6 +94,8 @@ export default function QuickAddPage() {
   function handleChangeMethod(method: QuickAddMethod) {
     setActiveMethod(method);
     setCaptured(null);
+    setPendingTasks([]);
+    setTaskCount(1);
     setParsedRequest(null);
     setPlaceError(null);
     setIsEditing(false);
@@ -100,14 +105,39 @@ export default function QuickAddPage() {
     task: AnalyzedQuickTask,
     meta: { source: "voice" | "photo" | "manual"; transcript?: string }
   ) {
-    setCaptured({ task, source: meta.source, transcript: meta.transcript });
-    setIsAskingWhen(needsAppointmentWhen(task));
+    const others = task.otherTasks ?? [];
+    setPendingTasks(others.map((other) => ({ task: other, source: meta.source, transcript: meta.transcript })));
+    setTaskCount(others.length + 1);
+    showTask({ task, source: meta.source, transcript: meta.transcript });
+  }
+
+  function showTask(next: CapturedTask) {
+    setCaptured(next);
+    setIsAskingWhen(needsAppointmentWhen(next.task));
     // 예상 소요시간이 이미 있으면(직접 입력, 또는 음성/사진에서 언급된 경우) 그 값을 그대로 쓰고
     // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
     setDuration(null);
     setCustomDurationMinutes("");
     setPlaceError(null);
     setIsEditing(false);
+  }
+
+  // 지금 일정을 저장했거나 건너뛴 뒤 — 남은 할 일이 있으면 그걸 보여주고, 없으면 홈으로 간다.
+  function finishTask() {
+    const [next, ...rest] = pendingTasks;
+    if (!next) {
+      router.push(HOME_ROUTE);
+      return;
+    }
+    setPendingTasks(rest);
+    showTask(next);
+    setPhase("capture");
+    setParsedRequest(null);
+    setAppointmentDraft(null);
+    setAppointmentPreview(null);
+    setManualStartsAt(null);
+    setIsSaving(false);
+    setSaveError(null);
   }
 
   // "수정" 폼(ManualInputPanel)에서 다시 제출됐을 때 — 원래 인식 출처(voice/photo)는 그대로 두고
@@ -159,7 +189,7 @@ export default function QuickAddPage() {
     try {
       const supabase = createClient();
       await confirmQuickTask(supabase, draft);
-      router.push(HOME_ROUTE);
+      finishTask();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -193,7 +223,7 @@ export default function QuickAddPage() {
     try {
       const supabase = createClient();
       await confirmQuickTask(supabase, draft);
-      router.push(HOME_ROUTE);
+      finishTask();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -246,7 +276,7 @@ export default function QuickAddPage() {
       const preview = await previewAppointmentRebalance(supabase, range);
       if (preview.moves.length === 0 && preview.stuck.length === 0) {
         await confirmAppointmentWithRebalance(supabase, draft, null);
-        router.push(HOME_ROUTE);
+        finishTask();
         return;
       }
       setAppointmentDraft(draft);
@@ -273,7 +303,7 @@ export default function QuickAddPage() {
         moveStudy ? "moved_study" : "appointment_only",
         appointmentPreview?.moves.length ?? 0
       );
-      router.push(HOME_ROUTE);
+      finishTask();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -320,7 +350,7 @@ export default function QuickAddPage() {
     try {
       const supabase = createClient();
       await confirmQuickTaskManual(supabase, draft, manualStartsAt);
-      router.push(HOME_ROUTE);
+      finishTask();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -625,6 +655,27 @@ export default function QuickAddPage() {
           )}
           {!captured && activeMethod === "manual" && (
             <ManualInputPanel onSubmit={handleCaptured} />
+          )}
+
+          {captured && taskCount > 1 && (
+            <div className="rounded-xl bg-amber-50 p-4 dark:bg-amber-500/10">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                할 일이 {taskCount}개 있어요 · {taskCount - pendingTasks.length}번째 확인 중
+              </p>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                {pendingTasks.length > 0
+                  ? `다음: ${pendingTasks[0].task.title}. 이 화면을 닫으면 아직 확인하지 않은 일정은 저장되지 않아요.`
+                  : "마지막 일정이에요."}
+              </p>
+              <button
+                type="button"
+                onClick={finishTask}
+                disabled={isSaving || isPlacing}
+                className="mt-2 text-sm font-semibold text-amber-700 underline disabled:opacity-60 dark:text-amber-300"
+              >
+                이 일정은 건너뛰기
+              </button>
+            </div>
           )}
 
           {captured?.transcript && activeMethod === "voice" && (

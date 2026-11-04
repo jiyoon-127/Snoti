@@ -35,44 +35,55 @@ ${courseNames.map((name) => `- ${name}`).join("\n")}
 - dueAt은 반드시 ISO 8601 datetime(YYYY-MM-DDTHH:mm:ss) 형식으로 쓰세요. 시간이 언급되지 않았다면 23:59:00으로 설정하세요.
 - 마감일이나 시간 정보가 전혀 없으면 dueAt은 null로 남기세요. 추측해서 지어내지 마세요.
 - "약속 생겼어", "일정 생겼는데 재배치해줘", "친구 만나", "병원 가" 처럼 정해진 때에 다른 일이 생겼다는 말이면 category는 appointment입니다. 이때 dueAt은 약속이 "시작하는" 시각, estimatedMinutes는 약속 길이(분)예요. "6시부터 9시까지"면 180처럼 끝 시각으로 계산하고, 길이를 모르면 null. 시각을 말하지 않았으면("내일 약속") dueAt은 그날 23:59로 두세요. "저녁"처럼 시각이 막연하면 저녁=18:00, 점심=12:00, 오후=14:00, 아침=09:00으로 잡으세요.
-- 약속의 title은 "재배치해줘" 같은 요청 말은 빼고 약속 자체만 간단히 쓰세요 (예: "친구 약속").${courseSection}`;
+- 약속의 title은 "재배치해줘" 같은 요청 말은 빼고 약속 자체만 간단히 쓰세요 (예: "친구 약속").
+- 입력에 서로 다른 할 일이 둘 이상 있으면(예: "A 과제는 금요일까지고 B 퀴즈는 월요일이야", 사진 속 공지에 마감이 여러 개) 가장 먼저 나온 것을 바깥 필드에, 나머지를 각각 otherTasks에 넣으세요. 어떤 할 일도 빠뜨리지 마세요. 할 일이 하나면 otherTasks는 빈 배열입니다. 한 할 일의 세부 내용(분량, 준비물 등)을 따로 나누지는 마세요.${courseSection}`;
 }
 
 // Gemini의 responseSchema는 Zod가 아니라 이 OpenAPI 서브셋 형식을 따로 받는다 —
 // QuickTaskSchema(zod)와 필드가 정확히 같은 모양으로 손으로 맞춰뒀다.
+const TASK_PROPERTIES: NonNullable<Schema["properties"]> = {
+  title: { type: Type.STRING, description: "할 일 제목 (간결하게)" },
+  category: {
+    type: Type.STRING,
+    format: "enum",
+    enum: ["course", "club", "appointment", "other"],
+    description:
+      "course=과목 관련 과제, club=동아리/학회 활동, appointment=약속/개인 일정, other=그 외",
+  },
+  courseNameGuess: {
+    type: Type.STRING,
+    nullable: true,
+    description: "과목명으로 추정되면 채움, 아니면 null",
+  },
+  dueAt: {
+    type: Type.STRING,
+    nullable: true,
+    description:
+      "ISO 8601 datetime(YYYY-MM-DDTHH:mm:ss). 시간 언급 없으면 그날 23:59로. 마감일 언급이 전혀 없으면 null",
+  },
+  estimatedMinutes: {
+    type: Type.NUMBER,
+    nullable: true,
+    description: "작업에 필요한 예상 시간(분). 언급 없으면 null",
+  },
+  prefersSplit: {
+    type: Type.BOOLEAN,
+    description: "사용자가 나눠서 하고 싶다고 명시했으면 true, 아니면 false",
+  },
+};
+const TASK_REQUIRED = ["title", "category", "courseNameGuess", "dueAt", "estimatedMinutes", "prefersSplit"];
+
 const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
-    title: { type: Type.STRING, description: "할 일 제목 (간결하게)" },
-    category: {
-      type: Type.STRING,
-      format: "enum",
-      enum: ["course", "club", "appointment", "other"],
-      description:
-        "course=과목 관련 과제, club=동아리/학회 활동, appointment=약속/개인 일정, other=그 외",
-    },
-    courseNameGuess: {
-      type: Type.STRING,
-      nullable: true,
-      description: "과목명으로 추정되면 채움, 아니면 null",
-    },
-    dueAt: {
-      type: Type.STRING,
-      nullable: true,
-      description:
-        "ISO 8601 datetime(YYYY-MM-DDTHH:mm:ss). 시간 언급 없으면 그날 23:59로. 마감일 언급이 전혀 없으면 null",
-    },
-    estimatedMinutes: {
-      type: Type.NUMBER,
-      nullable: true,
-      description: "작업에 필요한 예상 시간(분). 언급 없으면 null",
-    },
-    prefersSplit: {
-      type: Type.BOOLEAN,
-      description: "사용자가 나눠서 하고 싶다고 명시했으면 true, 아니면 false",
+    ...TASK_PROPERTIES,
+    otherTasks: {
+      type: Type.ARRAY,
+      description: "입력에 있는 나머지 할 일들. 할 일이 하나면 빈 배열",
+      items: { type: Type.OBJECT, properties: TASK_PROPERTIES, required: TASK_REQUIRED },
     },
   },
-  required: ["title", "category", "courseNameGuess", "dueAt", "estimatedMinutes", "prefersSplit"],
+  required: [...TASK_REQUIRED, "otherTasks"],
 };
 
 // 음성일 때만 "받아쓴 문장"을 같이 돌려받는다 — 결과 화면에 "이렇게 들었어요"로 보여주고,

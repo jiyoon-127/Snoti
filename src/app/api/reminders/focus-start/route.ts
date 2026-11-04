@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/serverSecrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   effectiveFocusStartDailyLimit,
@@ -22,7 +23,6 @@ export const runtime = "nodejs";
 // 한 번 돌 때마다: ① 지난 알림에 반응했는지 판단 ② 5번 연속 무시한 사람은 알림 끄기
 // ③ 곧 시작하는 공부 중 알림 보낼 것을 골라 notifications에 넣기(→ 웹훅이 푸시 발송).
 //    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
-const CRON_SECRET = process.env.CRON_SECRET;
 const MINUTE_MS = 60 * 1000;
 
 function kstDayRange(iso: string): { startIso: string; endIso: string } {
@@ -35,11 +35,8 @@ function minutesBetween(startsAt: string, endsAt: string): number {
 }
 
 export async function POST(request: Request) {
-  if (CRON_SECRET) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  if (!isCronRequest(request)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const supabase = createAdminClient();

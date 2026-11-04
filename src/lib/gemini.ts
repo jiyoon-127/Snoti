@@ -12,29 +12,49 @@ export const AI_MODEL = "gemini-3.6-flash";
 // 그래서 명시적으로 켤 때만 동작한다 — 설정이 빠지면 가짜 데이터 대신 오류가 난다.
 export const AI_MOCK_MODE = process.env.MOCK_AI === "true";
 
-// Gemini가 잠깐 붐비거나(503) 무료 요금제의 분당 호출 한도에 걸리면(429) 바로 실패하는데,
-// 대부분 1~2초 뒤에 다시 하면 된다 — 사용자에게 "AI가 바빠요"를 보여주기 전에 한 번만 조용히
-// 다시 시도한다. 여러 번 반복하면 라우트 제한 시간(maxDuration)을 넘길 수 있어서 한 번만.
-const RETRY_DELAY_MS = 1500;
-const RETRYABLE_STATUS_CODES = [429, 500, 503];
+// Gemini가 붐비거나(503) 무료 요금제 한도에 걸리면(429) 바로 실패한다. 무료 요금제 한도는 모델마다 따로고
+// (2026-11 측정: gemini-3.5-flash는 하루 20회), 혼잡할 때는 응답에 90초가 걸리기도 했다. 그래서 같은 모델을
+// 다시 부르는 대신 시간 제한을 두고 다른 모델로 넘어간다. 대체 모델은 실제 호출로 응답을 확인한 것들이다 —
+// gemini-2.5-flash처럼 목록에 있어도 새 사용자에게는 막힌(404) 모델이 있다.
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const RETRY_DELAY_MS = 500;
+// 빠른 입력 기본값 — 라우트 제한 시간(35초) 안에 세 모델을 다 시도할 수 있게 잡았다. Gemini가 받는 최소값은 10초다.
+const DEFAULT_ATTEMPT_TIMEOUTS_MS = [12000, 10000, 10000];
+const RETRYABLE_STATUS_CODES = [404, 429, 500, 503];
 
 function isRetryableGeminiError(error: unknown): boolean {
   const status = (error as { status?: unknown })?.status;
   if (typeof status === "number") return RETRYABLE_STATUS_CODES.includes(status);
+  const name = (error as { name?: unknown })?.name;
+  if (name === "AbortError" || name === "TimeoutError") return true;
   const message = error instanceof Error ? error.message : "";
-  return /RESOURCE_EXHAUSTED|UNAVAILABLE|"code":(429|500|503)/.test(message);
+  return /RESOURCE_EXHAUSTED|UNAVAILABLE|NOT_FOUND|aborted|timed? ?out|"code":(404|429|500|503)/i.test(message);
 }
 
 export async function generateContentWithRetry(
-  params: Parameters<typeof genAI.models.generateContent>[0]
+  params: Parameters<typeof genAI.models.generateContent>[0],
+  attemptTimeoutsMs: number[] = DEFAULT_ATTEMPT_TIMEOUTS_MS
 ): ReturnType<typeof genAI.models.generateContent> {
-  try {
-    return await genAI.models.generateContent(params);
-  } catch (error) {
-    if (!isRetryableGeminiError(error)) throw error;
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return genAI.models.generateContent(params);
+  const models = [params.model, ...FALLBACK_MODELS.filter((model) => model !== params.model)];
+  let lastError: unknown;
+  for (const [index, model] of models.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    try {
+      const timeout = attemptTimeoutsMs[index] ?? attemptTimeoutsMs[attemptTimeoutsMs.length - 1];
+      const response = await genAI.models.generateContent({
+        ...params,
+        model,
+        config: { ...params.config, httpOptions: { ...params.config?.httpOptions, timeout } },
+      });
+      if (index > 0) console.warn(`[Snoti] 대체 모델 ${model}로 응답했어요`);
+      return response;
+    } catch (error) {
+      if (!isRetryableGeminiError(error)) throw error;
+      lastError = error;
+      console.warn(`[Snoti] ${model} 호출 실패 (${(error as { status?: unknown })?.status ?? "시간 초과"})`);
+    }
   }
+  throw lastError;
 }
 
 if (AI_MOCK_MODE) {

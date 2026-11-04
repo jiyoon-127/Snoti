@@ -21,12 +21,29 @@ export type AnalyzedSyllabusCourse = {
 // 자주 나오는 패턴만 한국어 안내 문구로 바꾼다.
 function describeAnalysisError(raw: string): string {
   if (/RESOURCE_EXHAUSTED|429|quota/i.test(raw)) {
-    return "AI 사용량 한도를 초과했어요. 잠시 후(보통 1분 이내) 다시 시도해주세요.";
+    // 무료 요금제의 하루 한도일 수 있어 "1분 뒤"라고 약속하지 않는다 — 기다리지 않아도 되는 길을 알려준다.
+    return "지금 AI 사용량이 다 찼어요. 나중에 다시 시도하거나, 학기 설정에서 과목을 직접 입력해주세요.";
   }
-  if (/UNAVAILABLE|503|high demand|overloaded/i.test(raw)) {
+  if (/UNAVAILABLE|503|high demand|overloaded|aborted|timed? ?out/i.test(raw)) {
     return "지금 AI 서버가 혼잡해요. 잠시 후 다시 시도해주세요.";
   }
   return "강의계획서를 분석하지 못했어요. 잠시 후 다시 시도해주세요.";
+}
+
+// 무료 요금제의 분당 호출 한도에 걸리지 않게, 한꺼번에 보내지 않고 동시에 이만큼씩만 분석한다.
+const MAX_CONCURRENT_ANALYSES = 3;
+
+async function mapWithLimit<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await work(items[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
 const FALLBACK_COURSE: SyllabusCourse = {
@@ -94,8 +111,10 @@ export async function POST(request: Request) {
     cursor += size;
   }
 
-  const results = await Promise.all(
-    fileGroups.map(async (group): Promise<AnalyzedSyllabusCourse> => {
+  const results = await mapWithLimit(
+    fileGroups,
+    MAX_CONCURRENT_ANALYSES,
+    async (group): Promise<AnalyzedSyllabusCourse> => {
       const sourceFileName = group.map((file) => file.name).join(", ");
       try {
         const groupFiles = await Promise.all(
@@ -121,7 +140,7 @@ export async function POST(request: Request) {
           errorMessage: describeAnalysisError(rawMessage),
         };
       }
-    })
+    }
   );
 
   return NextResponse.json({ courses: results, mockMode: AI_MOCK_MODE });

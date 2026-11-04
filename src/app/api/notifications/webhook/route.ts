@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isValidSecret } from "@/lib/serverSecrets";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -34,11 +35,8 @@ type NotificationWebhookPayload = {
 };
 
 export async function POST(request: Request) {
-  if (WEBHOOK_SECRET) {
-    const headerSecret = request.headers.get("x-webhook-secret");
-    if (headerSecret !== WEBHOOK_SECRET) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  if (!isValidSecret(request.headers.get("x-webhook-secret"), WEBHOOK_SECRET)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   // VAPID 키가 아직 없으면(설정 전) 조용히 건너뛴다 — 인앱 알림함엔 이미 기록이 남아있고,

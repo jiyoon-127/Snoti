@@ -100,3 +100,25 @@ test("연속 무시할 때마다 하루 개수를 1개씩 줄이고, 반응하�
   assert.equal(consecutiveIgnoredCount(["void", "ignored", "pending", "ignored", "acted"]), 2);
   assert.deepEqual(pick("19:52", day, { alertsSentToday: 1, dailyLimit: 1 }), []);
 });
+
+test("서버 전용 주소는 비밀번호가 설정되지 않았으면 거부한다", () => {
+  const { isValidSecret, isCronRequest } = require("../src/lib/serverSecrets.ts");
+  assert.equal(isValidSecret("abc", "abc"), true);
+  assert.equal(isValidSecret("wrong", "abc"), false);
+  assert.equal(isValidSecret(null, "abc"), false);
+  assert.equal(isValidSecret(null, undefined), false);
+  assert.equal(isValidSecret("", ""), false);
+  assert.equal(isValidSecret("abc", undefined), false);
+
+  const withAuth = (value) => new Request("http://x", { headers: value ? { authorization: value } : {} });
+  const saved = process.env.CRON_SECRET;
+  delete process.env.CRON_SECRET;
+  assert.equal(isCronRequest(withAuth(null)), false);
+  assert.equal(isCronRequest(withAuth("Bearer undefined")), false);
+  process.env.CRON_SECRET = "s3cret";
+  assert.equal(isCronRequest(withAuth("Bearer s3cret")), true);
+  assert.equal(isCronRequest(withAuth("Bearer nope")), false);
+  assert.equal(isCronRequest(withAuth(null)), false);
+  if (saved === undefined) delete process.env.CRON_SECRET;
+  else process.env.CRON_SECRET = saved;
+});

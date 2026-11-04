@@ -5,6 +5,9 @@ import { AI_MOCK_MODE, generateContentWithRetry, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
 
+// 문서가 커서 빠른 입력보다 오래 기다린다 — 라우트 제한 시간(60초) 안에 세 모델을 다 시도할 수 있게 잡았다.
+const ATTEMPT_TIMEOUTS_MS = [28000, 14000, 14000];
+
 const SYSTEM_PROMPT = `당신은 한국 대학교 강의계획서(Syllabus)에서 구조화된 정보를 추출하는 도우미입니다.
 주어진 문서(PDF 또는 사진)를 읽고 과목명, 교수명, 중간/기말고사 날짜, 과제 목록, 평가 비율, 수업 요일과 시간을 추출하세요.
 
@@ -221,7 +224,7 @@ export async function extractSyllabusCourse({
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA,
     },
-  });
+  }, ATTEMPT_TIMEOUTS_MS);
 
   const text = response.text;
   if (!text) {

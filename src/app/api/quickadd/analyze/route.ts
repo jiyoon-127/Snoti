@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import type { QuickTask } from "@/lib/quickadd/schema";
 import { AI_MOCK_MODE } from "@/lib/gemini";
 import { extractQuickTask } from "@/lib/quickadd/extract";
 import { createClient } from "@/lib/supabase/server";
 import { matchCourseIdByName } from "@/lib/scheduling/courseNameMatch";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 35;
 
 const MAX_BASE64_LENGTH = 20 * 1024 * 1024 * 1.4; // base64는 원본보다 약 33% 커지므로 넉넉하게 잡음(최대 20MB 원본 기준)
 // 녹음은 화면에서 최대 30초로 끊는다 — 30초 opus/aac는 수백 KB라 5MB면 넉넉하다.
@@ -26,6 +27,8 @@ export type AnalyzedQuickTask = {
   // 음성으로 입력했을 때만 — AI가 녹음에서 받아쓴 문장 ("이렇게 들었어요" 표시용).
   transcript?: string;
   mockMode: boolean;
+  // 한 번에 여러 개를 말했을 때 나머지 할 일 — 화면에서 하나씩 확인한다.
+  otherTasks?: AnalyzedQuickTask[];
 };
 
 // AI가 만든 dueAt에 시간대 표시가 없으면 한국 시간(KST)로 간주해서 +09:00을 붙인다.
@@ -102,26 +105,31 @@ export async function POST(request: Request) {
             courseNames
           );
 
-    const result: AnalyzedQuickTask = {
-      transcript: quickTask.transcript,
-      title: quickTask.title,
-      category: quickTask.category,
-      courseNameGuess: quickTask.courseNameGuess,
-      courseId: matchCourseIdByName(quickTask.courseNameGuess, courses ?? []),
-      dueAt: normalizeDueAt(quickTask.dueAt),
-      estimatedMinutes: quickTask.estimatedMinutes,
-      prefersSplit: quickTask.prefersSplit,
+    const toAnalyzed = (task: QuickTask): AnalyzedQuickTask => ({
+      title: task.title,
+      category: task.category,
+      courseNameGuess: task.courseNameGuess,
+      courseId: matchCourseIdByName(task.courseNameGuess, courses ?? []),
+      dueAt: normalizeDueAt(task.dueAt),
+      estimatedMinutes: task.estimatedMinutes,
+      prefersSplit: task.prefersSplit,
       mockMode: AI_MOCK_MODE,
+    });
+
+    const result: AnalyzedQuickTask = {
+      ...toAnalyzed(quickTask),
+      transcript: quickTask.transcript,
+      otherTasks: (quickTask.otherTasks ?? []).map(toAnalyzed),
     };
 
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    // Gemini가 붐비거나(503) 무료 요금제의 분당 호출 한도를 넘으면(429) 영어 JSON 에러가 통째로
-    // 오는데, 그대로 보여주면 사용자가 알아볼 수 없어서 바꿔준다.
-    if (/RESOURCE_EXHAUSTED|"code":429|UNAVAILABLE|"code":503/.test(message)) {
+    // 모든 모델이 붐비거나(503) 무료 요금제 한도를 넘거나(429) 응답이 너무 느리면 영어 에러가 통째로 온다.
+    // 하루 한도일 수도 있어 "1분 뒤"라고 약속하지 않고, 기다리지 않아도 되는 길을 알려준다.
+    if (/RESOURCE_EXHAUSTED|"code":429|UNAVAILABLE|"code":503|"code":404|aborted|timed? ?out/i.test(message)) {
       return NextResponse.json(
-        { error: "AI가 잠깐 바빠요. 1분쯤 뒤에 다시 시도해주세요." },
+        { error: "지금 AI를 쓸 수 없어요. 조금 뒤에 다시 시도하거나 \"직접 입력\"으로 넣어주세요." },
         { status: 503 }
       );
     }

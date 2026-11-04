@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/serverSecrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateStreakDays } from "@/lib/supabase/streak";
 import type { DailyReminderPayload } from "@/lib/notifications/messageFor";
@@ -13,7 +14,6 @@ export const runtime = "nodejs";
 // 그날 아침 8시 이후 온 친구 알림도 여기에 "👋 친구 알림 N개"로 묶는다 — 공부 리마인더를 안 보내는
 // 날이라도 친구 소식이 있으면 그것만 담아 하나 보낸다.
 // 사용자 세션이 없는 서버-서버 호출이라 service role 클라이언트가 필요하다.
-const CRON_SECRET = process.env.CRON_SECRET;
 const STREAK_LOOKBACK_DAYS = 60;
 
 function todayKstDateOnly(): string {
@@ -36,11 +36,8 @@ function addDaysIso(dateIso: string, days: number): string {
 // Vercel Cron은 항상 GET으로 호출한다(auto-sync/route.ts와 같은 패턴) — POST는 그대로 두고
 // GET에서 같은 로직을 타도록 별칭을 추가한다.
 export async function POST(request: Request) {
-  if (CRON_SECRET) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  if (!isCronRequest(request)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const supabase = createAdminClient();

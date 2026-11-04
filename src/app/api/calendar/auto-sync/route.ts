@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/serverSecrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseIcsCalendar } from "@/lib/scheduling/ics";
 import { syncIcsEventsIntoScheduleBlocks } from "@/lib/scheduling/syncCalendarImport";
@@ -10,14 +11,10 @@ export const runtime = "nodejs";
 // 옵트인 원칙: 이 라우트가 있어도, 아무도 토글을 켜지 않으면 아무 캘린더도 건드리지 않는다.
 // Vercel Cron은 GET으로 호출하므로 GET을 기본으로 두고, 다른 스케줄러(Supabase pg_cron 등)를
 // 위해 POST도 같이 열어둔다.
-const CRON_SECRET = process.env.CRON_SECRET;
 
 async function runAutoSync(request: Request): Promise<Response> {
-  if (CRON_SECRET) {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  if (!isCronRequest(request)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const supabase = createAdminClient();
