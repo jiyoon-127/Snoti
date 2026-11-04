@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 
 // 집중 시작 알림 — Supabase pg_cron이 5분마다 호출한다 (Vercel 무료 플랜 크론은 하루 1번만 돼서
 // 이 용도로는 못 쓴다). 설정 방법은 docs/pilot-launch-checklist.md.
-// 한 번 돌 때마다: ① 지난 알림에 반응했는지 판단 ② 3번 연속 무시한 사람은 알림 끄기
+// 한 번 돌 때마다: ① 지난 알림에 반응했는지 판단 ② 5번 연속 무시한 사람은 알림 끄기
 // ③ 곧 시작하는 공부 중 알림 보낼 것을 골라 notifications에 넣기(→ 웹훅이 푸시 발송).
 //    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
 const CRON_SECRET = process.env.CRON_SECRET;
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (outcome === "ignored") usersWithNewIgnore.add(alert.user_id);
   }
 
-  // ② 이번에 무시가 생긴 사람만, 최근 3번이 모두 무시인지 본다 (다시 켠 뒤에 보낸 알림만 센다).
+  // ② 이번에 무시가 생긴 사람만, 최근 5번이 모두 무시인지 본다 (다시 켠 뒤에 보낸 알림만 센다).
   let autoDisabled = 0;
   for (const userId of usersWithNewIgnore) {
     const { data: profile } = await supabase

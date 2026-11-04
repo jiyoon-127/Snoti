@@ -5,7 +5,7 @@
 // - 하루 개수는 사용자가 1·2·3개 중 고른다(기본 2개 — 아침 요약·저녁 알림까지 합쳐 하루 4개를 넘지 않게,
 //   Fitz et al., 2019 "하루 3번 묶음"이 가장 좋았다)
 // - 연속으로 무시할 때마다 하루 1개씩 줄이고(최소 1개), 한 번이라도 반응하면 고른 개수로 돌아간다
-// 보낸 알림을 3번 연속 무시하면(안 누르고, 시작 후 30분 안에 그 공부의 집중 모드도 안 열면)
+// 보낸 알림을 5번 연속 무시하면(안 누르고, 시작 후 30분 안에 그 공부의 집중 모드도 안 열면)
 // 자동으로 끈다 — 사용자가 설정에서 다시 켜기 전까지는 안 보낸다.
 // Supabase 호출이 없는 순수 함수라 DB 없이 테스트할 수 있다.
 
@@ -17,7 +17,10 @@ export const FOCUS_START_GAP_MINUTES = 120;
 export const FOCUS_START_DEFAULT_DAILY_LIMIT = 2;
 export const FOCUS_START_DAILY_LIMIT_OPTIONS = [1, 2, 3] as const;
 export const FOCUS_START_GRACE_MINUTES = 30;
-export const FOCUS_START_IGNORE_LIMIT = 3;
+// 3번이 아니라 5번인 이유: 반응 확률별 시뮬레이션(2주, 2만 회)에서 3번이면 60% 반응하는 사용자도 63%가
+// 꺼졌다. 5번이면 거의 안 보는 사람(반응 20%)은 91% 꺼지고 대체로 반응하는 사람(60%)은 11%만 꺼진다.
+// 무시가 시작되면 이미 하루 1개로 줄어 있어서, 5번 연속 무시 ≈ 4~5일 동안 하루 1개씩 받은 셈이다.
+export const FOCUS_START_IGNORE_LIMIT = 5;
 
 const MINUTE_MS = 60 * 1000;
 
@@ -124,7 +127,7 @@ export function consecutiveIgnoredCount(outcomesNewestFirst: FocusStartOutcome[]
 }
 
 // 오늘 실제로 보낼 개수 — 사용자가 고른 개수에서 연속 무시 횟수만큼 줄인다(최소 1개).
-// 예: 2개를 골랐으면 1번 무시 → 1개, 3번 연속 무시 → 꺼짐(shouldAutoDisableFocusStart).
+// 예: 2개를 골랐으면 1번 무시 → 1개, 5번 연속 무시 → 꺼짐(shouldAutoDisableFocusStart).
 // 한 번이라도 반응하면 연속 무시가 0이 되어 고른 개수로 돌아간다.
 export function effectiveFocusStartDailyLimit(chosenLimit: number, outcomesNewestFirst: FocusStartOutcome[]): number {
   return Math.max(1, chosenLimit - consecutiveIgnoredCount(outcomesNewestFirst));

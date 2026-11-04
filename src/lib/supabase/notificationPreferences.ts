@@ -16,7 +16,7 @@ export type NotificationPreferences = {
   morningSummary: boolean;
   eveningReminder: boolean;
   friends: boolean;
-  // 집중 시작 알림을 3번 연속 무시해서 자동으로 꺼진 시각 — 설정 화면에서 이유를 알려준다.
+  // 집중 시작 알림을 5번 연속 무시해서 자동으로 꺼진 시각 — 설정 화면에서 이유를 알려준다.
   focusStartAutoOffAt: string | null;
   // 사용자가 고른 집중 시작 알림 하루 개수(1·2·3)
   focusStartDailyLimit: number;
@@ -93,7 +93,7 @@ export async function updateNotificationPreference(
 ): Promise<void> {
   const userId = await requireUserId(supabase);
   const update: Database["public"]["Tables"]["profiles"]["Update"] = { [COLUMN_BY_KEY[key]]: enabled };
-  // 집중 시작 알림을 다시 켜면 "무시 3번"을 처음부터 다시 센다.
+  // 집중 시작 알림을 다시 켜면 "무시 5번"을 처음부터 다시 센다.
   if (key === "focusStart" && enabled) {
     update.focus_start_enabled_at = new Date().toISOString();
     update.focus_start_auto_off_at = null;

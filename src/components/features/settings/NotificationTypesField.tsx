@@ -123,7 +123,7 @@ export function NotificationTypesField() {
           )}
           {item.key === "focusStart" && !preferences.focusStart && preferences.focusStartAutoOffAt && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-              최근 집중 시작 알림을 3번 연속 놓쳐서 잠시 껐어요. 다시 받고 싶으면 켜주세요.
+              최근 집중 시작 알림을 5번 연속 놓쳐서 잠시 껐어요. 다시 받고 싶으면 켜주세요.
             </p>
           )}
         </div>

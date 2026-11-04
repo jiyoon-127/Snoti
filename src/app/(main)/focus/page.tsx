@@ -61,7 +61,7 @@ export default function FocusPage({
   const isStopwatch = params.mode === "stopwatch";
   const isFromAlert = params.from === "alert";
 
-  // 이 공부에 집중 시작 알림을 보냈었다면 "반응함"으로 기록한다 — 3번 연속 반응이 없으면 그 알림을
+  // 이 공부에 집중 시작 알림을 보냈었다면 "반응함"으로 기록한다 — 5번 연속 반응이 없으면 그 알림을
   // 자동으로 끄는데(focus-start 크론), 알림을 안 누르고 앱에서 직접 들어와도 반응한 것으로 친다.
   useEffect(() => {
     if (!blockId) return;

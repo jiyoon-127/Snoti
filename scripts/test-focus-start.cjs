@@ -68,11 +68,12 @@ test("시작 30분 뒤에 판단: 집중 모드를 열었거나 기록했으면 
   assert.equal(evaluateFocusStartAlert({ ...base, now: at("14:35"), currentBlock: null }), "void");
 });
 
-test("판단된 최근 3개가 모두 무시면 끈다", () => {
-  assert.equal(shouldAutoDisableFocusStart(["ignored", "ignored", "ignored"]), true);
-  assert.equal(shouldAutoDisableFocusStart(["ignored", "void", "ignored", "pending", "ignored"]), true);
-  assert.equal(shouldAutoDisableFocusStart(["ignored", "acted", "ignored", "ignored"]), false);
-  assert.equal(shouldAutoDisableFocusStart(["ignored", "ignored"]), false);
+test("판단된 최근 5개가 모두 무시면 끈다", () => {
+  const five = ["ignored", "ignored", "ignored", "ignored", "ignored"];
+  assert.equal(shouldAutoDisableFocusStart(five), true);
+  assert.equal(shouldAutoDisableFocusStart(["ignored", "void", "ignored", "pending", "ignored", "ignored", "ignored"]), true);
+  assert.equal(shouldAutoDisableFocusStart(["ignored", "ignored", "ignored", "ignored", "acted", "ignored"]), false);
+  assert.equal(shouldAutoDisableFocusStart(["ignored", "ignored", "ignored"]), false); // 예전 기준(3번)으로는 껐을 경우
 });
 
 test("알림 문구와 눌렀을 때 열리는 화면", () => {
