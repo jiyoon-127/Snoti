@@ -3,10 +3,36 @@ import type { Database } from "@/lib/supabase/types";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 import { todayDateOnly, toDateOnly, toMinutes } from "@/lib/scheduling/format";
 import { computeUserStats, type CompletedBlockSample } from "@/lib/scheduling/computeUserStats";
+import { logPilotEvent } from "@/lib/supabase/pilotEvents";
 
 type TypedClient = SupabaseClient<Database>;
 type ScheduleBlockInsert = Database["public"]["Tables"]["schedule_blocks"]["Insert"];
 type ScheduleBlockRow = Database["public"]["Tables"]["schedule_blocks"]["Row"];
+type ScheduleBlockUpdate = Database["public"]["Tables"]["schedule_blocks"]["Update"];
+type CompletionMethod = NonNullable<ScheduleBlockRow["completion_method"]>;
+
+// 완료·미완료를 기록할 때 "어떻게 기록했는지"(집중 모드 / 앱 없이 완료 / 즉석 기록)도 남긴다 — 파일럿의
+// 학습 이행률에서 둘을 나눠 보고, 즉석 기록은 미리 계획한 공부가 아니라 분모에서 빼기 위함(0043).
+// 0043 마이그레이션 전이라 그 칸이 없으면 칸만 빼고 다시 저장한다 — 완료 기록 자체가 막히면 안 된다.
+function isMissingCompletionMethodColumn(message: string): boolean {
+  return message.includes("completion_method");
+}
+
+async function updateStudyResult(
+  supabase: TypedClient,
+  blockId: string,
+  update: ScheduleBlockUpdate,
+  method: CompletionMethod
+): Promise<void> {
+  const first = await supabase
+    .from("schedule_blocks")
+    .update({ ...update, completion_method: method })
+    .eq("id", blockId);
+  if (!first.error) return;
+  if (!isMissingCompletionMethodColumn(first.error.message)) throw new Error(first.error.message);
+  const { error } = await supabase.from("schedule_blocks").update(update).eq("id", blockId);
+  if (error) throw new Error(error.message);
+}
 
 export type ClassBlockCourseInput = {
   courseId: string;
@@ -371,14 +397,7 @@ export async function completeScheduleBlock(
   blockId: string,
   actualMinutes: number
 ): Promise<void> {
-  const { error: updateError } = await supabase
-    .from("schedule_blocks")
-    .update({ status: "completed", actual_minutes: actualMinutes })
-    .eq("id", blockId);
-
-  if (updateError) {
-    throw new Error(updateError.message);
-  }
+  await updateStudyResult(supabase, blockId, { status: "completed", actual_minutes: actualMinutes }, "focus");
 
   const {
     data: { user },
@@ -410,11 +429,7 @@ export async function completeScheduleBlockWithoutFocus(supabase: TypedClient, b
   if (loadError) throw new Error(loadError.message);
 
   const plannedMinutes = Math.round((Date.parse(block.ends_at) - Date.parse(block.starts_at)) / 60000);
-  const { error: updateError } = await supabase
-    .from("schedule_blocks")
-    .update({ status: "completed", actual_minutes: plannedMinutes })
-    .eq("id", blockId);
-  if (updateError) throw new Error(updateError.message);
+  await updateStudyResult(supabase, blockId, { status: "completed", actual_minutes: plannedMinutes }, "manual");
 
   await markTodayActiveAndRecomputeStats(supabase, user.id, toDateOnly(block.starts_at));
 }
@@ -441,22 +456,26 @@ export async function logAdHocStudyBlock(
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
-  const { data, error } = await supabase
+  const row: ScheduleBlockInsert = {
+    user_id: user.id,
+    course_id: input.courseId,
+    assignment_id: input.assignmentId,
+    title: input.title,
+    tone: "study",
+    starts_at: input.startsAt,
+    ends_at: input.endsAt,
+    is_ai_placed: false,
+    status: "completed",
+    actual_minutes: input.actualMinutes,
+  };
+  let { data, error } = await supabase
     .from("schedule_blocks")
-    .insert({
-      user_id: user.id,
-      course_id: input.courseId,
-      assignment_id: input.assignmentId,
-      title: input.title,
-      tone: "study",
-      starts_at: input.startsAt,
-      ends_at: input.endsAt,
-      is_ai_placed: false,
-      status: "completed",
-      actual_minutes: input.actualMinutes,
-    })
+    .insert({ ...row, completion_method: "adhoc" })
     .select("id")
     .single();
+  if (error && isMissingCompletionMethodColumn(error.message)) {
+    ({ data, error } = await supabase.from("schedule_blocks").insert(row).select("id").single());
+  }
 
   if (error || !data) {
     throw new Error(error?.message ?? "집중 기록을 저장하지 못했어요.");
@@ -525,14 +544,7 @@ export async function markScheduleBlockIncomplete(
   blockId: string,
   actualMinutes: number
 ): Promise<void> {
-  const { error } = await supabase
-    .from("schedule_blocks")
-    .update({ status: "incomplete", actual_minutes: actualMinutes })
-    .eq("id", blockId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  await updateStudyResult(supabase, blockId, { status: "incomplete", actual_minutes: actualMinutes }, "focus");
 }
 
 // 캘린더에서 일정을 탭해 "시간 바꾸기"로 새 시간을 고르면 쓴다. 사용자가 직접 고른 시간이므로
@@ -542,6 +554,13 @@ export async function moveScheduleBlock(
   blockId: string,
   next: { startsAt: string; endsAt: string }
 ): Promise<void> {
+  // AI가 배치한 공부를 직접 옮겼으면 "추천을 고친 것"으로 기록한다(파일럿 AI 추천 수용률).
+  const { data: before } = await supabase
+    .from("schedule_blocks")
+    .select("is_ai_placed, tone")
+    .eq("id", blockId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("schedule_blocks")
     .update({
@@ -555,6 +574,9 @@ export async function moveScheduleBlock(
   if (error) {
     throw new Error(error.message);
   }
+  if (before?.is_ai_placed && before.tone === "study") {
+    await logPilotEvent(supabase, "ai_block_moved", { blockId });
+  }
 }
 
 // AI 재계산에서 제외할 일정을 사용자가 직접 고정한다.
@@ -565,9 +587,19 @@ export async function setScheduleBlockLocked(supabase: TypedClient, blockId: str
 
 // 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
 export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
+  // AI가 배치한 공부를 지웠으면 기록한다 — 행이 사라지므로 언제 만들어진 추천이었는지도 같이 남긴다.
+  const { data: before } = await supabase
+    .from("schedule_blocks")
+    .select("is_ai_placed, tone, created_at")
+    .eq("id", blockId)
+    .maybeSingle();
+
   const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId);
   if (error) {
     throw new Error(error.message);
+  }
+  if (before?.is_ai_placed && before.tone === "study") {
+    await logPilotEvent(supabase, "ai_block_deleted", { blockId, detail: { createdAt: before.created_at } });
   }
 }
 

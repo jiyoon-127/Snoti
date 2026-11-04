@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { TARGETS, type PilotMetrics, type Ratio } from "@/lib/pilot/metrics";
+import { TARGETS, type MeasurementMetrics, type PilotMetrics, type Ratio } from "@/lib/pilot/metrics";
 
 // `/admin/metrics` — 파일럿 지표 백오피스(작업 명세서 #25). README "측정하는 지표" 표의 4개 지표를
 // 실제 데이터로 보여준다. 피드백 백오피스와 같은 팀 비밀번호로 들어온다.
@@ -50,6 +50,122 @@ function MetricCard({
   );
 }
 
+const TRIGGER_LABELS: Record<string, string> = {
+  missed: "못 한 공부",
+  appointment: "약속 생김(사전)",
+  deadline_change: "마감 변경",
+  conflict: "일정 겹침",
+  incomplete: "집중 모드 미완료",
+};
+const CHOICE_LABELS: Record<string, string> = {
+  rebalanced: "다시 배치",
+  manual: "직접 시간 골라 옮김",
+  moved_study: "공부 옮김",
+  moved: "마감 전으로 옮김",
+  dismissed: "그냥 두기",
+  appointment_only: "약속만 추가",
+  kept: "그대로 두기",
+  skipped: "닫음(안 옮김)",
+  completed: "앱 없이 완료",
+};
+
+function SmallStat({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+      <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">{value}</p>
+      {note && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{note}</p>}
+    </div>
+  );
+}
+
+// 검증 계획 2·6절의 측정 보완 지표(0043). 목표 판정 없이 값만 보여준다 — 해석은 분석 단계에서 한다.
+function MeasurementSection({ measurement }: { measurement: MeasurementMetrics }) {
+  const { studyExecution: execution, aiAcceptance, rebalance, alerts } = measurement;
+  return (
+    <div className="mt-8">
+      <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">측정 보완 지표</h2>
+      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+        시간이 지난 공부 블록 기준. 즉석 집중 기록은 미리 계획한 공부가 아니라 뺐다. 다시 배치된 공부는 원래 블록과
+        새 블록을 각각 센다.
+      </p>
+
+      <h3 className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">학습 이행률 (분 기준)</h3>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <SmallStat
+          label="이행률 (미기록 제외)"
+          value={percent(execution.recordedRate)}
+          note={`${execution.executedMinutes} / ${execution.plannedMinutes - execution.unrecordedMinutes}분`}
+        />
+        <SmallStat label="이행률 (미기록 = 안 함)" value={percent(execution.overallRate)} note="보수적인 값" />
+        <SmallStat
+          label="미기록 비율"
+          value={percent(execution.unrecordedShare)}
+          note={`${execution.unrecordedMinutes}분이 아무 표시 없이 지나감`}
+        />
+        <SmallStat label="사용자별 이행률 중앙값" value={percent(execution.userMedianRate)} />
+        <SmallStat label="집중 모드 완료만 센 이행률" value={percent(execution.focusOnlyRate)} note="앱 없이 완료는 자기보고" />
+        <SmallStat
+          label="완료 방식"
+          value={`${execution.completedByMethod.focus} / ${execution.completedByMethod.manual}`}
+          note={`집중 모드 / 앱 없이 완료${
+            execution.completedByMethod.unknown > 0 ? ` · 구분 전 ${execution.completedByMethod.unknown}` : ""
+          }`}
+        />
+      </div>
+
+      <h3 className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">AI 추천 수용률</h3>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <SmallStat
+          label="원안 그대로 둔 비율"
+          value={percent(aiAcceptance.rate)}
+          note={`${aiAcceptance.numerator} / ${aiAcceptance.denominator}블록`}
+        />
+        <SmallStat
+          label="직접 고친 블록"
+          value={`${aiAcceptance.denominator - aiAcceptance.numerator}개`}
+          note={`옮김 ${aiAcceptance.moved} · 나눔 ${aiAcceptance.split} · 지움 ${aiAcceptance.deleted}`}
+        />
+      </div>
+
+      <h3 className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">재조정 선택</h3>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <SmallStat
+          label="재조정 수락률"
+          value={percent(rebalance.acceptance.rate)}
+          note={`${rebalance.acceptance.numerator} / ${rebalance.acceptance.denominator}회 (앱 없이 완료 제외)`}
+        />
+      </div>
+      {Object.keys(rebalance.byTrigger).length > 0 && (
+        <div className="mt-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-sm">
+          {Object.entries(rebalance.byTrigger).map(([trigger, choices]) => (
+            <p key={trigger} className="text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">{TRIGGER_LABELS[trigger] ?? trigger}</span>{" "}
+              {Object.entries(choices)
+                .map(([choice, count]) => `${CHOICE_LABELS[choice] ?? choice} ${count}`)
+                .join(" · ")}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <h3 className="mt-4 text-sm font-semibold text-slate-600 dark:text-slate-300">집중 시작 알림</h3>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <SmallStat
+          label="반응률"
+          value={percent(alerts.responseRate.rate)}
+          note={`${alerts.responseRate.numerator} / ${alerts.responseRate.denominator}건`}
+        />
+        <SmallStat
+          label="이행률: 알림 간 / 안 간 블록"
+          value={`${percent(alerts.alertedBlocksRate)} / ${percent(alerts.notAlertedBlocksRate)}`}
+          note="관찰 비교 — 인과로 보지 않는다"
+        />
+      </div>
+    </div>
+  );
+}
+
 function ratioDetail(ratio: Ratio, unit: string): string {
   return `${ratio.numerator} / ${ratio.denominator}${unit}`;
 }
@@ -62,6 +178,8 @@ export default function AdminMetricsPage() {
   const [password, setPassword] = useState("");
   const [since, setSince] = useState("");
   const [metrics, setMetrics] = useState<PilotMetrics | null>(null);
+  const [measurement, setMeasurement] = useState<MeasurementMetrics | null>(null);
+  const [measurementError, setMeasurementError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,6 +198,8 @@ export default function AdminMetricsPage() {
         throw new Error(body?.error ?? "불러오지 못했어요.");
       }
       setMetrics(body.metrics);
+      setMeasurement(body.measurement ?? null);
+      setMeasurementError(body.measurementError ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "불러오지 못했어요.");
     } finally {
@@ -178,6 +298,9 @@ export default function AdminMetricsPage() {
           isMet={meets(calendarIntegrationRate.rate, TARGETS.calendarIntegrationRate)}
         />
       </div>
+
+      {measurement && <MeasurementSection measurement={measurement} />}
+      {measurementError && <p className="mt-6 text-sm text-amber-600 dark:text-amber-400">{measurementError}</p>}
     </div>
   );
 }

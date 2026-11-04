@@ -15,9 +15,10 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
      exists(select 1 from information_schema.columns where table_name='profiles' and column_name='bedtime') as m0039,
      exists(select 1 from information_schema.tables where table_name='client_errors') as m0040,
      exists(select 1 from information_schema.tables where table_name='focus_start_alerts') as m0041,
-     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='focus_start_daily_limit') as m0042;
+     exists(select 1 from information_schema.columns where table_name='profiles' and column_name='focus_start_daily_limit') as m0042,
+     exists(select 1 from information_schema.tables where table_name='pilot_events') as m0043;
    ```
-2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql` → `0041_notification_preferences.sql` → `0042_focus_start_daily_limit.sql`)
+2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql` → `0041_notification_preferences.sql` → `0042_focus_start_daily_limit.sql` → `0043_pilot_measurement.sql`)
    - 0037 이전 것 중에 `false`가 있으면, 그 번호부터 차례로 실행해요
 3. 같은 파일을 두 번 실행하면 "이미 있음" 에러가 나요 — 1번 확인을 꼭 먼저 하세요
 

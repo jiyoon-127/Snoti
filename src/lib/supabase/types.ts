@@ -226,6 +226,8 @@ export type Database = {
           external_starts_at: string | null;
           external_ends_at: string | null;
           routine_id: string | null;
+          completion_method: "focus" | "manual" | "adhoc" | null;
+          originally_ai_placed: boolean;
           created_at: string;
         };
         Insert: {
@@ -253,6 +255,8 @@ export type Database = {
           external_starts_at?: string | null;
           external_ends_at?: string | null;
           routine_id?: string | null;
+          completion_method?: "focus" | "manual" | "adhoc" | null;
+          originally_ai_placed?: boolean;
           created_at?: string;
         };
         Update: {
@@ -280,6 +284,8 @@ export type Database = {
           external_starts_at?: string | null;
           external_ends_at?: string | null;
           routine_id?: string | null;
+          completion_method?: "focus" | "manual" | "adhoc" | null;
+          originally_ai_placed?: boolean;
           created_at?: string;
         };
         Relationships: [
@@ -871,6 +877,33 @@ export type Database = {
           message?: string;
           page?: string;
           device?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      pilot_events: {
+        Row: {
+          id: string;
+          user_id: string;
+          kind: string;
+          block_id: string | null;
+          detail: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          kind: string;
+          block_id?: string | null;
+          detail?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          kind?: string;
+          block_id?: string | null;
+          detail?: Json;
           created_at?: string;
         };
         Relationships: [];

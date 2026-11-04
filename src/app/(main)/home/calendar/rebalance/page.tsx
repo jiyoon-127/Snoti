@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { SparkleIcon, CheckIcon, ChevronLeftIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import { loadScheduleBlockById, loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { previewRebalance, confirmConflictRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
 import { confirmRebalanceManual } from "@/lib/supabase/manualPlacement";
@@ -141,6 +142,7 @@ export default function CalendarRebalancePage({
         originalBlockId: blockId,
         placed: placement.placed,
       });
+      await logRebalanceChoice(supabase, "conflict", "rebalanced");
       router.push(RESOLVED_CALENDAR_ROUTE);
     } catch (error) {
       setConfirmError(
@@ -194,6 +196,7 @@ export default function CalendarRebalancePage({
         startsAt: manualStartsAt,
         endsAt: addMinutesToIso(manualStartsAt, toMinutes(original.startsAt, original.endsAt)),
       });
+      await logRebalanceChoice(supabase, "conflict", "manual");
       router.push(RESOLVED_CALENDAR_ROUTE);
     } catch (error) {
       setConfirmError(error instanceof Error ? error.message : "저장하지 못했어요.");

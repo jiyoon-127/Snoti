@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 import { SparkleIcon, XIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import { previewRebalance, confirmRebalance, type RebalancePlacement } from "@/lib/supabase/rebalance";
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 
@@ -101,6 +102,7 @@ export default function FocusIncompletePage({
     try {
       const supabase = createClient();
       await confirmRebalance(supabase, { originalBlockId: blockId, placed: placement.placed });
+      await logRebalanceChoice(supabase, "incomplete", "rebalanced");
       setIsDone(true);
       router.push(HOME_ROUTE);
     } catch (error) {
@@ -120,7 +122,13 @@ export default function FocusIncompletePage({
         </div>
         <button
           type="button"
-          onClick={() => router.push(HOME_ROUTE)}
+          onClick={() => {
+            // 다시 배치할 곳이 있었는데 닫았으면 "안 옮김"으로 기록한다.
+            if (placement && placement.placed.length > 0) {
+              void logRebalanceChoice(createClient(), "incomplete", "skipped");
+            }
+            router.push(HOME_ROUTE);
+          }}
           aria-label="닫기"
           className="text-slate-300 dark:text-slate-600"
         >

@@ -112,3 +112,198 @@ export function computePilotMetrics(input: {
     calendarIntegrationRate: ratio(nonCourse, pilotQuickTasks.length),
   };
 }
+
+// ───────────── 파일럿 측정 보완 지표 (검증 계획 2·6절, 마이그레이션 0043) ─────────────
+
+export type MeasurementBlock = {
+  id: string;
+  userId: string;
+  startsAt: string;
+  endsAt: string;
+  status: "scheduled" | "completed" | "incomplete";
+  actualMinutes: number | null;
+  completionMethod: "focus" | "manual" | "adhoc" | null;
+  originallyAiPlaced: boolean;
+};
+export type MeasurementEvent = {
+  userId: string;
+  kind: string;
+  blockId: string | null;
+  detail: { trigger?: string; choice?: string; count?: number };
+};
+export type MeasurementAlert = { blockId: string; outcome: "pending" | "acted" | "ignored" | "void" };
+
+export type StudyExecution = {
+  plannedMinutes: number;
+  executedMinutes: number;
+  unrecordedMinutes: number;
+  // 실제 수행 분 ÷ 기록된 예정 분 (미기록 블록은 분모에서 뺀다 — "안 함"과 "기록 안 함"을 섞지 않으려고)
+  recordedRate: number | null;
+  // 실제 수행 분 ÷ 전체 예정 분 (미기록을 "안 함"으로 보는 보수적 값)
+  overallRate: number | null;
+  // 미기록 예정 분 ÷ 전체 예정 분
+  unrecordedShare: number | null;
+  // 집중 모드로 완료한 분만 센 이행률 (앱 없이 "완료"는 자기보고라 따로 본다)
+  focusOnlyRate: number | null;
+  // 사용자별 recordedRate의 중앙값 — 열성 사용자 한두 명이 평균을 끌어올리지 않게
+  userMedianRate: number | null;
+  completedByMethod: { focus: number; manual: number; unknown: number };
+};
+
+export type AiAcceptance = Ratio & { moved: number; split: number; deleted: number };
+
+export type RebalanceChoices = {
+  // trigger → choice → 횟수
+  byTrigger: Record<string, Record<string, number>>;
+  // 받아들인 선택 ÷ (받아들임 + 거절). "완료(앱 없이 했음)"는 재조정 판단이 아니라 뺀다.
+  acceptance: Ratio;
+};
+
+export type AlertEffect = {
+  responseRate: Ratio;
+  alertedBlocksRate: number | null;
+  notAlertedBlocksRate: number | null;
+};
+
+export type MeasurementMetrics = {
+  studyExecution: StudyExecution;
+  aiAcceptance: AiAcceptance;
+  rebalance: RebalanceChoices;
+  alerts: AlertEffect;
+};
+
+const ACCEPTED_CHOICES = new Set(["rebalanced", "manual", "moved_study", "moved"]);
+const REJECTED_CHOICES = new Set(["dismissed", "appointment_only", "kept", "skipped"]);
+const AI_EDIT_KINDS = new Set(["ai_block_moved", "ai_block_split", "ai_block_deleted"]);
+
+function plannedMinutesOf(block: MeasurementBlock): number {
+  return Math.max(Math.round((Date.parse(block.endsAt) - Date.parse(block.startsAt)) / 60000), 0);
+}
+
+// 이행에 해당하는 분: 완료는 min(실제, 예정)(실제가 없으면 예정만큼), 미완료는 min(실제, 예정), 예정 상태는 미기록.
+function executedMinutesOf(block: MeasurementBlock): number | null {
+  const planned = plannedMinutesOf(block);
+  if (block.status === "completed") return Math.min(block.actualMinutes ?? planned, planned);
+  if (block.status === "incomplete") return Math.min(block.actualMinutes ?? 0, planned);
+  return null;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function rateOf(numerator: number, denominator: number): number | null {
+  return denominator > 0 ? numerator / denominator : null;
+}
+
+export function computeMeasurementMetrics(input: {
+  blocks: MeasurementBlock[]; // 파일럿 참가자의 study 블록 전부
+  events: MeasurementEvent[];
+  alerts: MeasurementAlert[];
+  now: Date;
+}): MeasurementMetrics {
+  const { blocks, events, alerts, now } = input;
+  // 즉석 기록(adhoc)은 미리 계획한 공부가 아니라 이행률에서 뺀다. 아직 안 끝난 블록도 뺀다.
+  const ended = blocks.filter(
+    (block) => block.completionMethod !== "adhoc" && Date.parse(block.endsAt) <= now.getTime()
+  );
+
+  // 1) 학습 이행률(분 기준)
+  let planned = 0;
+  let executed = 0;
+  let unrecorded = 0;
+  let focusExecuted = 0;
+  const completedByMethod = { focus: 0, manual: 0, unknown: 0 };
+  const perUser = new Map<string, { executed: number; recordedPlanned: number }>();
+  for (const block of ended) {
+    const plannedMinutes = plannedMinutesOf(block);
+    const executedMinutes = executedMinutesOf(block);
+    planned += plannedMinutes;
+    if (block.status === "completed") {
+      if (block.completionMethod === "focus") completedByMethod.focus += 1;
+      else if (block.completionMethod === "manual") completedByMethod.manual += 1;
+      else completedByMethod.unknown += 1;
+    }
+    if (executedMinutes === null) {
+      unrecorded += plannedMinutes;
+      continue;
+    }
+    executed += executedMinutes;
+    if (block.completionMethod !== "manual") focusExecuted += executedMinutes;
+    const user = perUser.get(block.userId) ?? { executed: 0, recordedPlanned: 0 };
+    user.executed += executedMinutes;
+    user.recordedPlanned += plannedMinutes;
+    perUser.set(block.userId, user);
+  }
+  const recordedPlanned = planned - unrecorded;
+  const userRates = [...perUser.values()]
+    .filter((user) => user.recordedPlanned > 0)
+    .map((user) => user.executed / user.recordedPlanned);
+
+  // 2) AI 추천 수용률 — 처음 AI가 배치한 블록 중 사용자가 직접 옮기기/나누기/지우기를 하지 않은 비율.
+  // 나누기·지우기는 원래 행이 사라지므로, 지금 남아 있지 않은 블록은 기록(이벤트)으로 분모에 더한다.
+  const aiBlockIds = new Set(blocks.filter((block) => block.originallyAiPlaced).map((block) => block.id));
+  const editedIds = new Set<string>();
+  const editCounts = { moved: 0, split: 0, deleted: 0 };
+  for (const event of events) {
+    if (!AI_EDIT_KINDS.has(event.kind) || !event.blockId) continue;
+    if (editedIds.has(event.blockId)) continue;
+    // 옮긴 블록은 행이 남아 있으니, 처음부터 AI가 배치한 블록일 때만 센다(재배치로 나중에 AI 표시가 붙은 블록 제외).
+    if (event.kind === "ai_block_moved" && !aiBlockIds.has(event.blockId)) continue;
+    editedIds.add(event.blockId);
+    if (event.kind === "ai_block_moved") editCounts.moved += 1;
+    if (event.kind === "ai_block_split") editCounts.split += 1;
+    if (event.kind === "ai_block_deleted") editCounts.deleted += 1;
+  }
+  const goneEdited = [...editedIds].filter((id) => !aiBlockIds.has(id)).length;
+  const aiTotal = aiBlockIds.size + goneEdited;
+
+  // 3) 재조정 선택
+  const byTrigger: Record<string, Record<string, number>> = {};
+  let accepted = 0;
+  let rejected = 0;
+  for (const event of events) {
+    if (event.kind !== "rebalance_choice") continue;
+    const trigger = event.detail.trigger ?? "unknown";
+    const choice = event.detail.choice ?? "unknown";
+    byTrigger[trigger] = byTrigger[trigger] ?? {};
+    byTrigger[trigger][choice] = (byTrigger[trigger][choice] ?? 0) + 1;
+    if (ACCEPTED_CHOICES.has(choice)) accepted += 1;
+    if (REJECTED_CHOICES.has(choice)) rejected += 1;
+  }
+
+  // 4) 알림 — 반응률, 알림이 간 블록과 안 간 블록의 이행률(관찰 비교라 인과로 보지 않는다)
+  const acted = alerts.filter((alert) => alert.outcome === "acted").length;
+  const ignored = alerts.filter((alert) => alert.outcome === "ignored").length;
+  const alertedIds = new Set(alerts.map((alert) => alert.blockId));
+  const recordedEnded = ended.filter((block) => executedMinutesOf(block) !== null);
+  const groupRate = (group: MeasurementBlock[]) =>
+    rateOf(
+      group.reduce((sum, block) => sum + (executedMinutesOf(block) ?? 0), 0),
+      group.reduce((sum, block) => sum + plannedMinutesOf(block), 0)
+    );
+
+  return {
+    studyExecution: {
+      plannedMinutes: planned,
+      executedMinutes: executed,
+      unrecordedMinutes: unrecorded,
+      recordedRate: rateOf(executed, recordedPlanned),
+      overallRate: rateOf(executed, planned),
+      unrecordedShare: rateOf(unrecorded, planned),
+      focusOnlyRate: rateOf(focusExecuted, recordedPlanned),
+      userMedianRate: median(userRates),
+      completedByMethod,
+    },
+    aiAcceptance: { ...ratio(aiTotal - editedIds.size, aiTotal), ...editCounts },
+    rebalance: { byTrigger, acceptance: ratio(accepted, accepted + rejected) },
+    alerts: {
+      responseRate: ratio(acted, acted + ignored),
+      alertedBlocksRate: groupRate(recordedEnded.filter((block) => alertedIds.has(block.id))),
+      notAlertedBlocksRate: groupRate(recordedEnded.filter((block) => !alertedIds.has(block.id))),
+    },
+  };
+}

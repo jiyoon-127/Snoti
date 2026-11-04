@@ -6,6 +6,7 @@ import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { ChevronLeftIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import { previewMissedRebalance, confirmMissedRebalance } from "@/lib/supabase/missedStudy";
 import type { StudyBlockMovePreview } from "@/lib/supabase/studyBlockMoves";
 import { toDateLabel, toTimeRangeLabel, withCourseBracket } from "@/lib/scheduling/format";
@@ -40,7 +41,9 @@ export default function MissedStudyPage() {
     setIsSaving(true);
     setError(null);
     try {
-      await confirmMissedRebalance(createClient(), preview);
+      const supabase = createClient();
+      await confirmMissedRebalance(supabase, preview);
+      await logRebalanceChoice(supabase, "missed", "rebalanced", preview.moves.length);
       router.push(HOME_ROUTE);
     } catch (err) {
       setError(err instanceof Error ? err.message : "저장하지 못했어요.");

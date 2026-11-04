@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { computePilotMetrics, type MetricsUser } from "@/lib/pilot/metrics";
+import { computeMeasurementMetrics, computePilotMetrics, type MetricsUser } from "@/lib/pilot/metrics";
 
 export const runtime = "nodejs";
 
@@ -78,7 +78,58 @@ export async function POST(request: Request) {
       now: new Date(),
     });
 
-    return NextResponse.json({ metrics, since });
+    // 측정 보완 지표(0043) — 마이그레이션 전이면 칸이 없어 실패하므로, 기존 지표는 그대로 보여주고 이것만 비운다.
+    let measurement = null;
+    let measurementError: string | null = null;
+    try {
+      const [studyBlocks, events, alerts] = await Promise.all([
+        fetchAll((from, to) =>
+          admin
+            .from("schedule_blocks")
+            .select("id, user_id, starts_at, ends_at, status, actual_minutes, completion_method, originally_ai_placed")
+            .eq("tone", "study")
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll((from, to) =>
+          admin.from("pilot_events").select("user_id, kind, block_id, detail").order("id").range(from, to)
+        ),
+        fetchAll((from, to) =>
+          admin.from("focus_start_alerts").select("user_id, block_id, outcome").order("id").range(from, to)
+        ),
+      ]);
+      measurement = computeMeasurementMetrics({
+        blocks: studyBlocks
+          .filter((row) => userIds.has(row.user_id))
+          .map((row) => ({
+            id: row.id,
+            userId: row.user_id,
+            startsAt: row.starts_at,
+            endsAt: row.ends_at,
+            status: row.status,
+            actualMinutes: row.actual_minutes,
+            completionMethod: row.completion_method,
+            originallyAiPlaced: row.originally_ai_placed,
+          })),
+        events: events
+          .filter((row) => userIds.has(row.user_id))
+          .map((row) => ({
+            userId: row.user_id,
+            kind: row.kind,
+            blockId: row.block_id,
+            detail: (row.detail ?? {}) as { trigger?: string; choice?: string; count?: number },
+          })),
+        alerts: alerts
+          .filter((row) => userIds.has(row.user_id))
+          .map((row) => ({ blockId: row.block_id, outcome: row.outcome as "pending" | "acted" | "ignored" | "void" })),
+        now: new Date(),
+      });
+    } catch (error) {
+      measurementError =
+        error instanceof Error ? `측정 보완 지표를 계산하지 못했어요 (0043 마이그레이션 확인): ${error.message}` : null;
+    }
+
+    return NextResponse.json({ metrics, measurement, measurementError, since });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "지표를 계산하지 못했어요." },

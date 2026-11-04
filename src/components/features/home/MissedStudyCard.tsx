@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import {
   dismissMissedStudyBlocks,
   loadMissedStudyBlocks,
@@ -40,7 +41,9 @@ export function MissedStudyCard() {
     setCompletingId(blockId);
     setError(null);
     try {
-      await completeScheduleBlockWithoutFocus(createClient(), blockId);
+      const supabase = createClient();
+      await completeScheduleBlockWithoutFocus(supabase, blockId);
+      await logRebalanceChoice(supabase, "missed", "completed");
       setBlocks((current) => current.filter((block) => block.id !== blockId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "완료로 표시하지 못했어요.");
@@ -53,10 +56,12 @@ export function MissedStudyCard() {
     setIsDismissing(true);
     setError(null);
     try {
+      const supabase = createClient();
       await dismissMissedStudyBlocks(
-        createClient(),
+        supabase,
         blocks.map((block) => block.id)
       );
+      await logRebalanceChoice(supabase, "missed", "dismissed", blocks.length);
       setBlocks([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "처리하지 못했어요.");

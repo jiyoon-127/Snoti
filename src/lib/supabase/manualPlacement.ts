@@ -3,6 +3,7 @@ import type { Database } from "@/lib/supabase/types";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { maybeCreateAssignmentForQuickTask, type QuickTaskDraft } from "@/lib/supabase/quickTasks";
 import { addMinutesToIso } from "@/lib/scheduling/format";
+import { logPilotEvent } from "@/lib/supabase/pilotEvents";
 
 type TypedClient = SupabaseClient<Database>;
 type QuickTaskInsert = Database["public"]["Tables"]["quick_tasks"]["Insert"];
@@ -134,5 +135,12 @@ export async function splitScheduleBlock(
     .eq("user_id", user.id);
   if (deleteError) {
     throw new Error(deleteError.message);
+  }
+  // AI가 배치한 공부를 직접 나눴으면 "추천을 고친 것"으로 기록한다(파일럿 AI 추천 수용률).
+  if (original.is_ai_placed && original.tone === "study") {
+    await logPilotEvent(supabase, "ai_block_split", {
+      blockId: original.id,
+      detail: { createdAt: original.created_at, sessions: input.sessions.length },
+    });
   }
 }

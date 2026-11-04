@@ -9,6 +9,7 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { DateEditableField } from "@/components/features/syllabus/DateEditableField";
 import type { AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import {
   loadAssignmentDetail,
   updateAssignmentById,
@@ -165,6 +166,7 @@ export default function AssignmentDetailPage({
     try {
       const supabase = createClient();
       const { movedCount, leftCount } = await moveAssignmentBlocksBeforeDeadline(supabase, assignmentId);
+      await logRebalanceChoice(supabase, "deadline_change", "moved", movedCount);
       setStudyBlocks(await loadAssignmentStudyBlocks(supabase, assignmentId));
       setLateCount(0);
       setMoveResult(
@@ -293,7 +295,10 @@ export default function AssignmentDetailPage({
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
-                onClick={() => setLateCount(0)}
+                onClick={() => {
+                  void logRebalanceChoice(createClient(), "deadline_change", "kept", lateCount);
+                  setLateCount(0);
+                }}
                 disabled={isMovingLate}
                 className="flex-1 rounded-lg bg-white py-2 text-sm font-bold text-slate-500 disabled:opacity-60 dark:bg-slate-800 dark:text-slate-300"
               >

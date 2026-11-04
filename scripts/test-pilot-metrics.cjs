@@ -138,3 +138,72 @@ test("동의 기록 — 현재 버전에 동의했을 때만 통과", () => {
   assert.equal(hasCurrentConsent({}), false);
   assert.equal(hasCurrentConsent(null), false);
 });
+
+const { computeMeasurementMetrics } = require("../src/lib/pilot/metrics.ts");
+// 11/19 하루, 60분짜리 공부 블록들
+const mb = (id, userId, hour, status, actualMinutes, completionMethod, originallyAiPlaced = true) => ({
+  id, userId, status, actualMinutes, completionMethod, originallyAiPlaced,
+  startsAt: `2026-11-19T${String(hour).padStart(2, "0")}:00:00+09:00`,
+  endsAt: `2026-11-19T${String(hour + 1).padStart(2, "0")}:00:00+09:00`,
+});
+
+test("학습 이행률은 분 기준, 미기록과 미완료를 나누고 즉석 기록은 뺀다", () => {
+  const { studyExecution: e } = computeMeasurementMetrics({
+    blocks: [
+      mb("1", "a", 9, "completed", 90, "focus"), // 더 했어도 60분까지만
+      mb("2", "a", 11, "incomplete", 30, "focus"), // 30분
+      mb("3", "a", 13, "completed", 60, "manual"), // 앱 없이 완료 60분
+      mb("4", "a", 15, "scheduled", null, null), // 미기록
+      mb("5", "a", 17, "completed", 40, "adhoc", false), // 즉석 기록 — 제외
+      { ...mb("6", "a", 9, "scheduled", null, null), startsAt: "2026-11-21T09:00:00+09:00", endsAt: "2026-11-21T10:00:00+09:00" }, // 아직 안 끝남
+    ],
+    events: [],
+    alerts: [],
+    now,
+  });
+  assert.equal(e.plannedMinutes, 240);
+  assert.equal(e.executedMinutes, 150);
+  assert.equal(e.unrecordedMinutes, 60);
+  assert.equal(e.recordedRate, 150 / 180);
+  assert.equal(e.overallRate, 150 / 240);
+  assert.equal(e.focusOnlyRate, 90 / 180);
+  assert.deepEqual(e.completedByMethod, { focus: 1, manual: 1, unknown: 0 });
+});
+
+test("AI 추천 수용률: 직접 옮기기·나누기·지우기 한 블록을 빼고, 사라진 블록은 기록으로 분모에 더한다", () => {
+  const { aiAcceptance: a } = computeMeasurementMetrics({
+    blocks: [
+      mb("1", "a", 9, "completed", 60, "focus"),
+      mb("2", "a", 11, "completed", 60, "focus"),
+      mb("3", "a", 13, "completed", 60, "focus"),
+      mb("9", "a", 15, "completed", 60, "focus", false), // 사용자가 만든 블록 — 분모 아님
+    ],
+    events: [
+      { userId: "a", kind: "ai_block_moved", blockId: "1", detail: {} },
+      { userId: "a", kind: "ai_block_moved", blockId: "1", detail: {} }, // 같은 블록 두 번 → 한 번
+      { userId: "a", kind: "ai_block_split", blockId: "gone1", detail: {} }, // 나뉘어 사라진 AI 블록
+      { userId: "a", kind: "ai_block_deleted", blockId: "gone2", detail: {} },
+      { userId: "a", kind: "ai_block_moved", blockId: "9", detail: {} }, // 처음엔 AI가 아니었던 블록 — 제외
+    ],
+    alerts: [],
+    now,
+  });
+  assert.equal(a.denominator, 5);
+  assert.equal(a.numerator, 2);
+  assert.deepEqual([a.moved, a.split, a.deleted], [1, 1, 1]);
+});
+
+test("재조정 수락률은 받아들임 ÷ (받아들임 + 거절), 앱 없이 완료는 뺀다 · 알림 반응률", () => {
+  const choice = (trigger, value) => ({ userId: "a", kind: "rebalance_choice", blockId: null, detail: { trigger, choice: value, count: 1 } });
+  const m = computeMeasurementMetrics({
+    blocks: [mb("1", "a", 9, "completed", 60, "focus"), mb("2", "a", 11, "incomplete", 0, "focus")],
+    events: [choice("missed", "rebalanced"), choice("missed", "dismissed"), choice("missed", "completed"), choice("appointment", "moved_study")],
+    alerts: [{ blockId: "1", outcome: "acted" }, { blockId: "x", outcome: "ignored" }, { blockId: "y", outcome: "pending" }],
+    now,
+  });
+  assert.equal(m.rebalance.acceptance.rate, 2 / 3);
+  assert.deepEqual(m.rebalance.byTrigger.missed, { rebalanced: 1, dismissed: 1, completed: 1 });
+  assert.equal(m.alerts.responseRate.rate, 0.5);
+  assert.equal(m.alerts.alertedBlocksRate, 1);
+  assert.equal(m.alerts.notAlertedBlocksRate, 0);
+});

@@ -15,6 +15,7 @@ import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quick
 import type { ParsedRequest } from "@/components/features/quickadd/types";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import {
   previewQuickTaskPlacement,
   confirmQuickTask,
@@ -257,6 +258,12 @@ export default function QuickAddPage() {
     try {
       const supabase = createClient();
       await confirmAppointmentWithRebalance(supabase, appointmentDraft, moveStudy ? appointmentPreview : null);
+      await logRebalanceChoice(
+        supabase,
+        "appointment",
+        moveStudy ? "moved_study" : "appointment_only",
+        appointmentPreview?.moves.length ?? 0
+      );
       router.push(HOME_ROUTE);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
