@@ -4,7 +4,8 @@
 // proxy.ts가 동의 기록이 없거나 버전이 예전 것이면 /consent로 보낸다 — 문구를 크게 바꾸면
 // CONSENT_VERSION을 올려서 모두에게 다시 동의를 받는다.
 // ⚠️ 법률 검토를 거친 문구가 아니다. 파일럿 전에 팀·지도교수님과 확인하고 필요하면 고친다.
-export const CONSENT_VERSION = "2026-10-pilot-v1";
+// v2(2026-11): 이용 기록에 "사용 선택 기록"(0043)을, 외부 전송에 Google Analytics를 추가해 다시 동의를 받는다.
+export const CONSENT_VERSION = "2026-11-pilot-v2";
 
 export type PrivacyConsent = { version: string; agreedAt: string };
 
@@ -26,7 +27,9 @@ export const CONSENT_SECTIONS: { title: string; body: string }[] = [
       "· 계정: 이메일, 이름(선택), 프로필 색\n" +
       "· 학습 정보: 학기 기간, 과목·강의계획서 내용, 과제·시험 일정, 공부 기록, 피로도 체크, 수면 시간\n" +
       "· 빠른 입력: 음성 녹음, 사진, 직접 입력한 문장\n" +
-      "· 이용 기록: 앱을 연 날짜, 앱 오류 정보(오류 내용, 발생 화면, 시각, 기기 종류 — 입력하신 내용은 포함되지 않음)",
+      "· 이용 기록: 앱을 연 날짜, 앱 오류 정보(오류 내용, 발생 화면, 시각, 기기 종류 — 입력하신 내용은 포함되지 않음)\n" +
+      "· 사용 선택 기록: 일정을 다시 배치·옮기기·완료할 때 어떤 선택을 했는지(종류와 시각만 — 과제 이름 등 입력 내용은 포함되지 않음)\n" +
+      "· 사용 통계: 본 화면 경로, 화면에 머문 시간, 스크롤, 기기·브라우저 종류",
   },
   {
     title: "이용 목적",
@@ -38,6 +41,7 @@ export const CONSENT_SECTIONS: { title: string; body: string }[] = [
     title: "외부 서비스로의 전송(처리 위탁)",
     body:
       "· Google(Gemini): 음성·사진·문장·강의계획서를 AI가 분석하도록 전송합니다\n" +
+      "· Google(Analytics): 위 사용 통계를 집계합니다 — 화면 내용·입력 내용·이메일은 보내지 않습니다\n" +
       "· Supabase: 데이터 저장\n" +
       "· Vercel: 앱 서버 운영",
   },

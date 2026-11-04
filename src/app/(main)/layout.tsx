@@ -2,6 +2,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { GlobalFab } from "@/components/layout/GlobalFab";
 import { VisitTracker } from "@/components/layout/VisitTracker";
 import { ErrorReporter } from "@/components/layout/ErrorReporter";
+import { AnalyticsTracker } from "@/components/layout/AnalyticsTracker";
 import { SyllabusUploadProvider } from "@/components/features/syllabus/SyllabusUploadContext";
 
 export default function MainLayout({
@@ -16,6 +17,7 @@ export default function MainLayout({
         <GlobalFab />
         <VisitTracker />
         <ErrorReporter />
+        <AnalyticsTracker />
         <BottomNav />
       </div>
     </SyllabusUploadProvider>
