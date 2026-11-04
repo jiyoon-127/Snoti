@@ -7,11 +7,14 @@ import { TimeSelect } from "@/components/ui/TimeSelect";
 const DEFAULT_NEW_WINDOW: PreferredWindow = { weekday: null, startTime: "09:00", endTime: "12:00" };
 
 // 학습 강도 상/중/하 = 하루 최대 학습 시간. "중"은 아무것도 안 정했을 때의 기본값(profile.ts의 3시간)과 같다.
+// 중 3시간은 대학생 하루 평균 학습 시간(통계청 2024 생활시간조사, 수업 포함 3시간 11분)과 비슷하게,
+// 상은 고도로 집중하는 공부가 하루 약 4시간이 한계라는 해석(Ericsson 외, 1993)에 시험 기간 여유를 더해
+// 4.5시간으로 잡았다. 정확한 값을 정해 준 연구는 없어서, 파일럿의 실제 주간 공부 시간으로 다시 본다.
 const DEFAULT_INTENSITY_MINUTES = 180;
 const INTENSITY_OPTIONS = [
   { label: "하", description: "하루 1.5시간", minutes: 90 },
   { label: "중", description: "하루 3시간", minutes: DEFAULT_INTENSITY_MINUTES },
-  { label: "상", description: "하루 5시간", minutes: 300 },
+  { label: "상", description: "하루 4.5시간", minutes: 270 },
 ];
 
 export function PreferredWindowsField({
