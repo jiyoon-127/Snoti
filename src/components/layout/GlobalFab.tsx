@@ -19,7 +19,7 @@ export function GlobalFab() {
   if (!isHomeTab || isFocusMode) return null;
 
   return (
-    <FloatingActionButton onClick={() => router.push(QUICK_ADD_ROUTE)} label="빠른 추가">
+    <FloatingActionButton onClick={() => router.push(QUICK_ADD_ROUTE)} label="빠른 추가" tutorialTarget="quick-add">
       <PlusIcon className="h-6 w-6" />
     </FloatingActionButton>
   );

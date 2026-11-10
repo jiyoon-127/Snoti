@@ -134,7 +134,7 @@ export function TodaySchedule({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between" data-tutorial="schedule">
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
         <div className="flex items-center gap-2">
           {rightAction}
