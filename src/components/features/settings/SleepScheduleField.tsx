@@ -2,7 +2,9 @@ import { studyWindowFromSleep, type SleepSchedule } from "@/lib/scheduling/place
 import { TimeSelect } from "@/components/ui/TimeSelect";
 
 // 수면 시간 입력(작업 명세서 #26). 입력하면 AI 배치가 "기상 1시간 후 ~ 취침 1시간 전" 안에서만 빈 시간을 찾는다.
-const DEFAULT_SLEEP: { bedtime: string; wakeTime: string } = { bedtime: "00:00", wakeTime: "08:00" };
+// "입력하기"를 누르면 미입력 때 가정하는 값(00:00~07:00)을 그대로 채워둔다 — 그대로 저장하면 배치도
+// 미입력 때와 같은 08:00~23:00이 된다.
+const DEFAULT_SLEEP: { bedtime: string; wakeTime: string } = { bedtime: "00:00", wakeTime: "07:00" };
 
 function formatMinutes(total: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
@@ -48,7 +50,7 @@ export function SleepScheduleField({
       ) : (
         <>
           <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
-            입력하지 않으면 08:00~23:00 사이에 배치해요
+            입력하지 않으면 00:00~07:00으로 생각해요
           </p>
           <button
             type="button"
