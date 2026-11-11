@@ -76,7 +76,14 @@ test("캘린더 통합 사용률과 측정 불가 처리", () => {
   assert.deepEqual(metrics.groupCounts, { reasons_shown: 2, reasons_hidden: 1 });
 });
 
-const { studyWindowFromSleep, placeStudyBlocks } = require("../src/lib/scheduling/placeStudyBlocks.ts");
+const { studyWindowFromSleep, placeStudyBlocks, splitIntoSessions } = require("../src/lib/scheduling/placeStudyBlocks.ts");
+
+test("긴 공부는 50분씩 쪼개고 남은 시간은 마지막 세션으로 둔다", () => {
+  assert.deepEqual(splitIntoSessions(240), [50, 50, 50, 50, 40]);
+  assert.deepEqual(splitIntoSessions(150), [50, 50, 50]);
+  assert.deepEqual(splitIntoSessions(130), [50, 50, 30]);
+  assert.deepEqual(splitIntoSessions(90), [90]); // 90분까지는 한 번에
+});
 const { clampCorrectionFactor } = require("../src/lib/supabase/durationCorrection.ts");
 
 test("수면 시간으로 하루 탐색 범위를 정한다", () => {

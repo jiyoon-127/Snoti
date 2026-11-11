@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
+import { placeStudyBlocks, type PlacedBlock, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
+import { planDeadlineSqueeze } from "@/lib/scheduling/deadlineSqueeze";
+import {
+  applyMovesInPlace,
+  attachAssignmentDeadlines,
+  loadMoveContext,
+  toMovePreview,
+  type StudyBlockMove,
+} from "@/lib/supabase/studyBlockMoves";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
@@ -38,7 +46,17 @@ function fallbackDueDate(): string {
   return date.toISOString().slice(0, 10);
 }
 
-export type QuickTaskPlacement = { placed: PlacedBlock[]; unplaced: boolean };
+export type QuickTaskPlan = { placed: PlacedBlock[]; unplacedMinutes: number };
+
+// squeeze: 마감이 가까워 다 못 넣었을 때 "마감이 더 늦은 공부를 미루면" 이렇게 넣을 수 있다는 안.
+// 미룰지는 사용자가 결과 화면에서 고른다. 미뤄도 더 넣을 수 없으면 null.
+export type QuickTaskPlacement = QuickTaskPlan & {
+  squeeze: (QuickTaskPlan & { moves: StudyBlockMove[] }) | null;
+};
+
+function unplacedMinutesOf(result: { unplaced: { remainingMinutes: number }[] }): number {
+  return result.unplaced.reduce((sum, task) => sum + task.remainingMinutes, 0);
+}
 
 // "과목 관련"으로 등록한 일정이면 assignments에도 같이 기록한다 — 안 그러면 실제 공부 시간은
 // 캘린더에 잡히는데, "다가오는 과제"나 과목 상세의 과제 목록에는 하나도 안 뜨는 반쪽짜리 상태가 된다.
@@ -102,34 +120,66 @@ export async function previewQuickTaskPlacement(
   // 사용자가 직접 고른 시간("1시간")은 그대로 지키고, 고르지 않아 기본값을 쓸 때만 개인화 보정을 곱한다
   // — 고른 값과 다른 길이로 배치되면 오히려 헷갈린다.
   const estimatedMinutes = draft.estimatedMinutes ?? Math.round(DEFAULT_ESTIMATED_MINUTES * correctionFactor);
-
-  const result = placeStudyBlocks({
+  // "한 번에"를 골랐으면 쪼개지 않고 한 덩어리로 넣는다. 하루 최대 공부 시간보다 길어도 그 한 덩어리는
+  // 들어갈 수 있게 상한을 그만큼 올린다 (빠른 입력은 이 일 하나만 배치하므로 다른 공부에는 영향이 없다).
+  const oneSession = !draft.prefersSplit;
+  const dailyMaxMinutes = oneSession
+    ? Math.max(dailyMaxMinutesOf(profile), estimatedMinutes)
+    : dailyMaxMinutesOf(profile);
+  const task: PlacementTask = {
+    id: options?.assignmentId ?? "quick-task-preview",
+    courseId: draft.courseId ?? "",
+    title: draft.title,
+    dueDate,
+    gradeWeight: DEFAULT_GRADE_WEIGHT,
+    estimatedMinutes,
+    ...(oneSession ? { sessionMinutes: estimatedMinutes } : {}),
+  };
+  const now = new Date().toISOString();
+  const base = {
     semester,
     fixedBlocks: (existingBlocks ?? []).map((block) => ({
       startsAt: block.starts_at,
       endsAt: block.ends_at,
     })),
-    tasks: [
-      {
-        id: options?.assignmentId ?? "quick-task-preview",
-        courseId: draft.courseId ?? "",
-        title: draft.title,
-        dueDate,
-        gradeWeight: DEFAULT_GRADE_WEIGHT,
-        estimatedMinutes,
-      },
-    ],
-    dailyMaxMinutes: dailyMaxMinutesOf(profile),
+    dailyMaxMinutes,
     sleep: profile?.sleep,
-  });
+    now,
+  };
 
-  return { placed: result.placed, unplaced: result.unplaced.length > 0 };
+  // 평소엔 마감 전날까지만 넣는다. 다 못 넣었으면 마감 당일(마감 시각 전)까지 찾아본다.
+  let result = placeStudyBlocks({ ...base, tasks: [task] });
+  if (result.unplaced.length > 0 && draft.dueAt) {
+    const untilDeadline = placeStudyBlocks({ ...base, tasks: [{ ...task, deadlineAt: draft.dueAt }] });
+    if (unplacedMinutesOf(untilDeadline) < unplacedMinutesOf(result)) result = untilDeadline;
+  }
+  const placement: QuickTaskPlan = { placed: result.placed, unplacedMinutes: unplacedMinutesOf(result) };
+  if (placement.unplacedMinutes === 0 || !draft.dueAt) return { ...placement, squeeze: null };
+
+  // 그래도 모자라면 마감이 더 늦은 공부를 미루는 안을 만든다. 시험 공부는 시험 시각을 여기서 몰라 미루지 않는다.
+  const context = await loadMoveContext(supabase);
+  const allBlocks = await attachAssignmentDeadlines(supabase, context.blocks);
+  const squeeze = planDeadlineSqueeze({
+    semester,
+    allBlocks,
+    protectedIds: new Set(allBlocks.filter((block) => block.examKind).map((block) => block.id)),
+    task: { ...task, deadlineAt: draft.dueAt },
+    dailyMaxMinutes,
+    sleep: profile?.sleep,
+    now,
+  });
+  if (!squeeze || squeeze.unplacedMinutes >= placement.unplacedMinutes) return { ...placement, squeeze: null };
+  const { moves } = toMovePreview({ moves: squeeze.moves, stuckBlockIds: [], expiredBlockIds: [] }, allBlocks);
+  return { ...placement, squeeze: { placed: squeeze.placed, unplacedMinutes: squeeze.unplacedMinutes, moves } };
 }
 
 // 확정 시: quick_tasks에 저장하고, 같은 방식으로 다시 배치를 계산해서 schedule_blocks에 실제로 저장한다.
+// options.squeeze: 결과 화면에서 "덜 급한 공부 미루기"를 골랐을 때 — 그 안대로 공부를 옮기고 넣는다.
+// options.remainder: 못 넣은 시간을 사용자가 직접 고른 시각에 한 덩어리로 넣는다.
 export async function confirmQuickTask(
   supabase: TypedClient,
-  draft: QuickTaskDraft
+  draft: QuickTaskDraft,
+  options: { squeeze?: boolean; remainder?: { startsAt: string; minutes: number } } = {}
 ): Promise<QuickTaskPlacement> {
   const {
     data: { user },
@@ -162,24 +212,39 @@ export async function confirmQuickTask(
   // "배치 안 함"을 골랐으면 과제(위에서 이미 만듦)만 등록하고, 공부 시간은 전혀 자동으로
   // 배치하지 않는다 — 나중에 사용자가 직접 시간을 잡을 수 있게 비워둔다.
   if (draft.skipPlacement) {
-    return { placed: [], unplaced: false };
+    return { placed: [], unplacedMinutes: 0, squeeze: null };
   }
 
   const placement = await previewQuickTaskPlacement(supabase, draft, { assignmentId });
+  const plan = options.squeeze && placement.squeeze ? placement.squeeze : placement;
+  if (placement.squeeze && plan === placement.squeeze) {
+    await applyMovesInPlace(supabase, placement.squeeze.moves);
+  }
 
-  if (placement.placed.length > 0) {
-    const inserts: ScheduleBlockInsert[] = placement.placed.map((block) => ({
+  const inserts: ScheduleBlockInsert[] = plan.placed.map((block) => ({
+    user_id: user.id,
+    course_id: draft.courseId,
+    assignment_id: assignmentId,
+    title: block.title,
+    tone: "study",
+    starts_at: block.startsAt,
+    ends_at: block.endsAt,
+    is_ai_placed: true,
+    placement_reasons: block.reasons,
+  }));
+  if (options.remainder) {
+    inserts.push({
       user_id: user.id,
       course_id: draft.courseId,
       assignment_id: assignmentId,
-      title: block.title,
+      title: draft.title,
       tone: "study",
-      starts_at: block.startsAt,
-      ends_at: block.endsAt,
-      is_ai_placed: true,
-      placement_reasons: block.reasons,
-    }));
-
+      starts_at: options.remainder.startsAt,
+      ends_at: addMinutesToIso(options.remainder.startsAt, options.remainder.minutes),
+      is_ai_placed: false,
+    });
+  }
+  if (inserts.length > 0) {
     await saveScheduleBlocks(supabase, inserts);
   }
 

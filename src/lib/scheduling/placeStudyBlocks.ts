@@ -84,7 +84,7 @@ export type PlacementResult = {
 };
 
 const SESSION_SPLIT_THRESHOLD_MINUTES = 90; // 이보다 길면 여러 세션으로 쪼갠다
-const SESSION_TARGET_MINUTES = 50; // 세션 하나의 목표 길이 (40~60분 범위)
+const SESSION_TARGET_MINUTES = 50; // 세션 하나의 길이 (남은 시간은 마지막 세션으로)
 const STUDY_WINDOW_START_MINUTES = 8 * 60; // 수면 시간을 모를 때: 하루 중 08:00부터
 const STUDY_WINDOW_END_MINUTES = 23 * 60; // 23:00까지만 빈 시간을 찾는다
 // 수면 시간을 알면: 기상 후 준비 시간, 취침 전 정리 시간만큼은 학습을 넣지 않는다.
@@ -100,7 +100,7 @@ const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상�
 // 앞뒤 일정(수업/다른 학습 세션)과 최소 이만큼은 띄운다. 예전엔 10분이라 세션끼리 거의 붙어서
 // 배치돼 하루가 빡빡해 보였다("사용자 피드백: 과제1 15~16시면 16~17시는 그냥 비워두고 과제2는
 // 17~18시로") — 세션 사이에 눈에 띄는 빈 시간이 실제로 남도록 60분으로 늘렸다.
-const BUFFER_MINUTES = 60;
+export const BUFFER_MINUTES = 60;
 const BUFFER_MS = BUFFER_MINUTES * 60 * 1000;
 
 // DB에서 돌려받은 timestamptz는 UTC로 정규화되어 있어(우리가 저장할 때 쓴 +09:00 표시가 남아있지 않음),
@@ -163,14 +163,16 @@ export function studyWindowFromSleep(sleep: SleepSchedule | null | undefined): [
   return end - start >= MIN_STUDY_WINDOW_MINUTES ? [start, end] : fallback;
 }
 
-// estimatedMinutes가 길면 40~60분(목표 50분) 단위 세션 여러 개로 쪼갠다.
-// 예: 150분 -> [50, 50, 50], 130분 -> [43, 43, 44]처럼 합이 정확히 원래 값과 같게 나눈다.
-function splitIntoSessions(totalMinutes: number): number[] {
+// estimatedMinutes가 길면 50분 세션 여러 개로 쪼개고, 남은 시간은 마지막 세션 하나로 둔다.
+// 예: 240분 -> [50, 50, 50, 50, 40], 150분 -> [50, 50, 50]. 예전엔 똑같이 나눠서 240분이 48분 × 5가
+// 됐는데, 시간이 애매해 보인다는 피드백으로 바꿨다.
+export function splitIntoSessions(totalMinutes: number): number[] {
   if (totalMinutes <= SESSION_SPLIT_THRESHOLD_MINUTES) return [totalMinutes];
-  const sessionCount = Math.ceil(totalMinutes / SESSION_TARGET_MINUTES);
-  const base = Math.floor(totalMinutes / sessionCount);
-  const remainder = totalMinutes % sessionCount;
-  return Array.from({ length: sessionCount }, (_, index) => base + (index < remainder ? 1 : 0));
+  const sessions: number[] = [];
+  for (let left = totalMinutes; left > 0; left -= SESSION_TARGET_MINUTES) {
+    sessions.push(Math.min(SESSION_TARGET_MINUTES, left));
+  }
+  return sessions;
 }
 
 type BusyInterval = { day: string; start: number; end: number };

@@ -8,11 +8,15 @@ import { VoiceInputPanel } from "@/components/features/quickadd/VoiceInputPanel"
 import { PhotoInputPanel } from "@/components/features/quickadd/PhotoInputPanel";
 import { ManualInputPanel } from "@/components/features/quickadd/ManualInputPanel";
 import { ParsedFieldsCard } from "@/components/features/quickadd/ParsedFieldsCard";
-import { DurationChips, durationToMinutes, type DurationValue } from "@/components/features/quickadd/DurationChips";
+import {
+  DurationChips,
+  durationToMinutes,
+  minutesToDuration,
+  type DurationValue,
+} from "@/components/features/quickadd/DurationChips";
 import { SplitTimelineCard } from "@/components/features/quickadd/SplitTimelineCard";
 import { AppointmentWhenCard } from "@/components/features/quickadd/AppointmentWhenCard";
 import { toParsedRequest, toQuickTaskSummary } from "@/components/features/quickadd/toParsedRequest";
-import type { ParsedRequest } from "@/components/features/quickadd/types";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import { createClient } from "@/lib/supabase/client";
 import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
@@ -20,6 +24,7 @@ import {
   previewQuickTaskPlacement,
   confirmQuickTask,
   type QuickTaskDraft,
+  type QuickTaskPlacement,
 } from "@/lib/supabase/quickTasks";
 import { confirmQuickTaskManual } from "@/lib/supabase/manualPlacement";
 import {
@@ -74,7 +79,11 @@ export default function QuickAddPage() {
   const [isAskingWhen, setIsAskingWhen] = useState(false);
   const [duration, setDuration] = useState<DurationValue | null>(null);
   const [customDurationMinutes, setCustomDurationMinutes] = useState("");
-  const [parsedRequest, setParsedRequest] = useState<ParsedRequest | null>(null);
+  const [placement, setPlacement] = useState<QuickTaskPlacement | null>(null);
+  // 마감이 임박해 "덜 급한 공부를 미루는 안"이 있을 때 그걸 고를지 — 결과 화면에서 사용자가 고른다.
+  const [useSqueeze, setUseSqueeze] = useState(false);
+  // 자동 배치로 다 못 넣은 시간을 직접 고르는 중이면 그 분 수(null이면 일정 전체를 직접 고르는 기존 흐름).
+  const [remainderMinutes, setRemainderMinutes] = useState<number | null>(null);
   const [isPlacing, setIsPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -96,9 +105,16 @@ export default function QuickAddPage() {
     setCaptured(null);
     setPendingTasks([]);
     setTaskCount(1);
-    setParsedRequest(null);
+    setPlacement(null);
     setPlaceError(null);
     setIsEditing(false);
+  }
+
+  // 이미 아는 예상 시간(직접 입력, 또는 음성/사진에서 언급된 경우)을 시간 카드에 미리 채운다.
+  function resetDuration(task: AnalyzedQuickTask) {
+    const initial = minutesToDuration(task.estimatedMinutes);
+    setDuration(initial.duration);
+    setCustomDurationMinutes(initial.customMinutes);
   }
 
   function handleCaptured(
@@ -112,12 +128,13 @@ export default function QuickAddPage() {
   }
 
   function showTask(next: CapturedTask) {
-    setCaptured(next);
-    setIsAskingWhen(needsAppointmentWhen(next.task));
-    // 예상 소요시간이 이미 있으면(직접 입력, 또는 음성/사진에서 언급된 경우) 그 값을 그대로 쓰고
-    // 물어보지 않는다. 없을 때만(예: 음성에서 소요시간을 말하지 않은 경우) 아래 follow-up 칩으로 묻는다.
-    setDuration(null);
-    setCustomDurationMinutes("");
+    // 음성/사진은 AI가 추측한 "한 번에/나눠서" 대신 기본을 나눠서로 두고, 시간 카드의 "한 번에" 체크로 바꾸게 한다.
+    // 직접 입력은 폼에서 이미 골랐으니 그대로 쓴다. 약속은 한 덩어리라 나누지 않는다.
+    const task =
+      next.source === "manual" ? next.task : { ...next.task, prefersSplit: next.task.category !== "appointment" };
+    setCaptured({ ...next, task });
+    setIsAskingWhen(needsAppointmentWhen(task));
+    resetDuration(task);
     setPlaceError(null);
     setIsEditing(false);
   }
@@ -132,7 +149,8 @@ export default function QuickAddPage() {
     setPendingTasks(rest);
     showTask(next);
     setPhase("capture");
-    setParsedRequest(null);
+    setPlacement(null);
+    setRemainderMinutes(null);
     setAppointmentDraft(null);
     setAppointmentPreview(null);
     setManualStartsAt(null);
@@ -145,17 +163,18 @@ export default function QuickAddPage() {
   function handleEditSubmit(task: AnalyzedQuickTask) {
     setCaptured((current) => (current ? { ...current, task } : { task, source: "manual" }));
     setIsAskingWhen(needsAppointmentWhen(task));
-    setDuration(null);
-    setCustomDurationMinutes("");
+    resetDuration(task);
     setPlaceError(null);
     setIsEditing(false);
   }
 
-  // 예상 소요시간이 이미 채워져 있으면(직접 입력 폼, 또는 AI가 음성/사진에서 추출) 그 정확한 값을 쓰고,
-  // 비어 있을 때만 follow-up 칩으로 고른 값을 쓴다. 아직 안 골랐으면 null — 임의의 값으로 채우지 않는다.
+  // 시간 카드에서 고른 값(이미 아는 값이면 미리 채워져 있다). 아직 안 골랐으면 null — 임의의 값으로 채우지 않는다.
   function selectedMinutes(): number | null {
-    if (captured?.task.estimatedMinutes != null) return captured.task.estimatedMinutes;
     return durationToMinutes(duration, customDurationMinutes);
+  }
+
+  function handleOneSessionChange(oneSession: boolean) {
+    setCaptured((current) => (current ? { ...current, task: { ...current.task, prefersSplit: !oneSession } } : current));
   }
 
   // 시간이 필요한 화면은 시간을 고른 뒤에만 열리므로(아래 needsDurationChoice) 여기서는 값이 있다.
@@ -204,8 +223,9 @@ export default function QuickAddPage() {
     setPlaceError(null);
     try {
       const supabase = createClient();
-      const placement = await previewQuickTaskPlacement(supabase, draft);
-      setParsedRequest(toParsedRequest(captured.task, placement, captured.transcript));
+      const result = await previewQuickTaskPlacement(supabase, draft);
+      setPlacement(result);
+      setUseSqueeze(result.squeeze !== null);
       setPhase("result");
     } catch (error) {
       setPlaceError(error instanceof Error ? error.message : "배치 계산 중 오류가 발생했어요.");
@@ -214,7 +234,8 @@ export default function QuickAddPage() {
     }
   }
 
-  async function handleConfirm() {
+  // 자동 배치 결과를 확정한다. remainder가 있으면 못 넣은 시간을 사용자가 고른 시각에 같이 넣는다.
+  async function handleConfirm(remainder?: { startsAt: string; minutes: number }) {
     const draft = buildDraft();
     if (!draft) return;
 
@@ -222,7 +243,15 @@ export default function QuickAddPage() {
     setSaveError(null);
     try {
       const supabase = createClient();
-      await confirmQuickTask(supabase, draft);
+      await confirmQuickTask(supabase, draft, { squeeze: useSqueeze, remainder });
+      if (placement?.squeeze) {
+        await logRebalanceChoice(
+          supabase,
+          "deadline_squeeze",
+          useSqueeze ? "moved_study" : "kept",
+          placement.squeeze.moves.length
+        );
+      }
       finishTask();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
@@ -325,7 +354,8 @@ export default function QuickAddPage() {
     }
   }
 
-  function openManualPlace() {
+  function openManualPlace(remainder: number | null = null) {
+    setRemainderMinutes(remainder);
     setPhase("manual-place");
     setManualStartsAt(null);
     setWeekOffset(0);
@@ -344,6 +374,10 @@ export default function QuickAddPage() {
   async function handleConfirmManual() {
     const draft = buildDraft();
     if (!draft || !manualStartsAt) return;
+    if (remainderMinutes !== null) {
+      await handleConfirm({ startsAt: manualStartsAt, minutes: remainderMinutes });
+      return;
+    }
 
     setIsSaving(true);
     setSaveError(null);
@@ -470,28 +504,53 @@ export default function QuickAddPage() {
     );
   }
 
+  // 결과 화면에서 지금 고른 안 — "덜 급한 공부 미루기"를 골랐으면 그 안, 아니면 기본 배치.
+  const activePlan = placement ? (useSqueeze && placement.squeeze ? placement.squeeze : placement) : null;
+  const squeezeMoves = useSqueeze && placement?.squeeze ? placement.squeeze.moves : [];
+
   if (phase === "manual-place" && captured) {
     const days = buildCurrentWeek(weekOffset);
     const weekLabel =
       weekOffset === 0
         ? "이번 주"
         : `${days[0].dateIso.slice(5).replace("-", "/")} ~ ${days[days.length - 1].dateIso.slice(5).replace("-", "/")}`;
+    const pickMinutes = remainderMinutes ?? currentMinutes();
+    // 남은 시간을 고를 때는 아직 저장 전인 자동 배치 결과(와 미룬 공부의 새 자리)도 찬 시간으로 보여준다.
+    const pickerBlocks =
+      weekBlocks && remainderMinutes !== null && activePlan
+        ? [
+            ...weekBlocks.filter((block) => !squeezeMoves.some((move) => move.block.id === block.id)),
+            ...[...activePlan.placed, ...squeezeMoves.flatMap((move) => move.placed)].map(
+              (block): UiScheduleBlock => ({
+                id: `preview-${block.startsAt}`,
+                startsAt: block.startsAt,
+                endsAt: block.endsAt,
+                tone: "study",
+                title: block.title,
+                isAiPlaced: true,
+                status: "scheduled",
+              })
+            ),
+          ]
+        : weekBlocks;
 
     return (
       <div className="flex flex-1 flex-col">
         <div className="flex items-center gap-3 px-4 pt-6">
           <button
             type="button"
-            onClick={() => setPhase("capture")}
+            onClick={() => setPhase(remainderMinutes !== null ? "result" : "capture")}
             aria-label="뒤로"
             className="text-slate-400 dark:text-slate-500"
           >
             <XIcon className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">직접 시간 고르기</h1>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+              {remainderMinutes !== null ? "남은 시간 직접 고르기" : "직접 시간 고르기"}
+            </h1>
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              {captured.task.title} · {formatMinutesKorean(currentMinutes())}
+              {captured.task.title} · {formatMinutesKorean(pickMinutes)}
             </p>
           </div>
         </div>
@@ -503,13 +562,13 @@ export default function QuickAddPage() {
             </div>
           )}
 
-          {weekBlocks === null ? (
+          {pickerBlocks === null ? (
             <p className="text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           ) : (
             <WeekSlotPicker
               weekDays={days}
-              blocks={weekBlocks}
-              durationMinutes={currentMinutes()}
+              blocks={pickerBlocks}
+              durationMinutes={pickMinutes}
               selectedStartsAt={manualStartsAt}
               onPick={setManualStartsAt}
               onPrevWeek={() => changeWeek(-1)}
@@ -521,7 +580,7 @@ export default function QuickAddPage() {
           {manualStartsAt && (
             <div className="mt-4 rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
               {weekdayLabel(manualStartsAt)}요일{" "}
-              {toTimeRangeLabel(manualStartsAt, addMinutesToIso(manualStartsAt, currentMinutes()))}에 배치할게요
+              {toTimeRangeLabel(manualStartsAt, addMinutesToIso(manualStartsAt, pickMinutes))}에 배치할게요
             </div>
           )}
 
@@ -546,7 +605,8 @@ export default function QuickAddPage() {
     );
   }
 
-  if (phase === "result" && parsedRequest) {
+  if (phase === "result" && captured && placement && activePlan) {
+    const parsedRequest = toParsedRequest(captured.task, activePlan, captured.transcript);
     const durationLabel = formatMinutesKorean(currentMinutes());
     return (
       <div className="flex flex-1 flex-col">
@@ -568,11 +628,72 @@ export default function QuickAddPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-6">
-          {parsedRequest.sessions.length > 0 ? (
-            <SplitTimelineCard sessions={parsedRequest.sessions} />
-          ) : (
-            <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-              아직 배치할 빈 시간을 찾지 못했어요.
+          {placement.squeeze && (
+            <div className="mb-4 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                마감이 가까워서 빈 시간이 모자라요
+              </p>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                마감이 더 늦은 공부 {placement.squeeze.moves.length}개를 뒤로 미루면{" "}
+                {formatMinutesKorean(placement.unplacedMinutes - placement.squeeze.unplacedMinutes)}을 더 넣을 수 있어요.
+              </p>
+              <div className="mt-3 flex flex-col gap-2">
+                {placement.squeeze.moves.map(({ block, placed }) => (
+                  <div key={block.id} className="rounded-lg bg-white dark:bg-slate-900 px-3 py-2">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      {withCourseBracket(block.courseName, block.title)}
+                    </p>
+                    <p className="text-xs text-slate-400 line-through dark:text-slate-500">
+                      {toDateLabel(block.startsAt)} {toTimeRangeLabel(block.startsAt, block.endsAt)}
+                    </p>
+                    {placed.map((session) => (
+                      <p key={session.startsAt} className="text-xs font-semibold text-sky-600 dark:text-sky-400">
+                        → {toDateLabel(session.startsAt)} {toTimeRangeLabel(session.startsAt, session.endsAt)}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUseSqueeze(true)}
+                  className={
+                    useSqueeze
+                      ? "flex-1 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white"
+                      : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                  }
+                >
+                  미루고 넣기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUseSqueeze(false)}
+                  className={
+                    !useSqueeze
+                      ? "flex-1 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white"
+                      : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                  }
+                >
+                  그대로 두기
+                </button>
+              </div>
+            </div>
+          )}
+
+          {parsedRequest.sessions.length > 0 && <SplitTimelineCard sessions={parsedRequest.sessions} />}
+
+          {activePlan.unplacedMinutes > 0 && (
+            <div className="mt-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+              <p>빈 시간이 부족해 {formatMinutesKorean(activePlan.unplacedMinutes)}은 못 넣었어요.</p>
+              <button
+                type="button"
+                onClick={() => openManualPlace(activePlan.unplacedMinutes)}
+                disabled={isPlacing || isSaving}
+                className="mt-2 w-full rounded-xl border border-amber-300 dark:border-amber-500/40 bg-white dark:bg-slate-900 py-3 text-sm font-bold text-amber-700 dark:text-amber-300 disabled:opacity-60"
+              >
+                남은 {formatMinutesKorean(activePlan.unplacedMinutes)} 직접 시간 잡기
+              </button>
             </div>
           )}
 
@@ -618,7 +739,7 @@ export default function QuickAddPage() {
           </button>
           <button
             type="button"
-            onClick={handleConfirm}
+            onClick={() => handleConfirm()}
             disabled={isPlacing || isSaving}
             className="flex-1 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
           >
@@ -708,14 +829,24 @@ export default function QuickAddPage() {
               {isAskingWhen && captured.task.category === "appointment" && (
                 <AppointmentWhenCard dueAt={captured.task.dueAt} onChange={handleAppointmentWhenChange} />
               )}
-              {captured.task.estimatedMinutes == null && !isMissingAppointmentDate && !captured.task.skipPlacement && (
-                <DurationChips
-                  value={duration}
-                  onChange={setDuration}
-                  customMinutes={customDurationMinutes}
-                  onCustomMinutesChange={setCustomDurationMinutes}
-                />
-              )}
+              {/* 음성·사진은 알아들은 시간을 미리 채워 항상 보여주고 "한 번에" 체크도 같이 받는다.
+                  직접 입력은 폼에서 이미 받았으니 시간이 비었을 때만 묻는다. */}
+              {(captured.source !== "manual" || captured.task.estimatedMinutes == null) &&
+                !isMissingAppointmentDate &&
+                !captured.task.skipPlacement && (
+                  <DurationChips
+                    value={duration}
+                    onChange={setDuration}
+                    customMinutes={customDurationMinutes}
+                    onCustomMinutesChange={setCustomDurationMinutes}
+                    heading={captured.task.estimatedMinutes == null ? "✨ 한 가지만 더" : "✨ 확인해 주세요"}
+                    oneSession={
+                      captured.task.category === "appointment"
+                        ? undefined
+                        : { checked: !captured.task.prefersSplit, onChange: handleOneSessionChange }
+                    }
+                  />
+                )}
 
               {placeError && (
                 <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
@@ -779,7 +910,7 @@ export default function QuickAddPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={openManualPlace}
+                    onClick={() => openManualPlace()}
                     disabled={needsDurationChoice}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
                   >

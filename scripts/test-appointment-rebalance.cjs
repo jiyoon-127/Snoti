@@ -156,3 +156,40 @@ test("친구 알림은 아침·저녁 알림에 묶어서 보여준다", () => {
   );
   assert.equal(notificationMessage("daily_reminder", null, { streakDays: 0 }), "오늘 아직 집중을 시작하지 않았어요");
 });
+
+const { planDeadlineSqueeze } = require("../src/lib/scheduling/deadlineSqueeze.ts");
+
+test("마감 임박: 마감이 더 늦은 공부를 미뤄 자리를 만들고, 미룬 공부는 자기 마감 전 빈 시간으로 옮긴다", () => {
+  const squeezeNow = "2026-10-28T19:00:00+09:00";
+  const later = study("x", "2026-10-28T20:00:00+09:00", "2026-10-28T21:00:00+09:00", { deadlineAt: "2026-11-05T23:59:00+09:00" });
+  const task = {
+    id: "hw", courseId: "c2", title: "오늘 마감 과제", dueDate: "2026-10-28", gradeWeight: 50,
+    estimatedMinutes: 100, deadlineAt: "2026-10-28T23:59:00+09:00",
+  };
+  const plan = planDeadlineSqueeze({ semester, allBlocks: [later], task, dailyMaxMinutes: 180, now: squeezeNow });
+  assert.ok(plan, "미루는 안이 있어야 한다");
+  assert.equal(plan.unplacedMinutes, 0);
+  assert.equal(plan.placed.length, 2);
+  for (const block of plan.placed) assert.ok(Date.parse(block.endsAt) <= Date.parse(task.deadlineAt));
+  assert.deepEqual(plan.moves.map((move) => move.blockId), ["x"]);
+  const moved = plan.moves[0].placed[0];
+  assert.ok(Date.parse(moved.endsAt) <= Date.parse(later.deadlineAt));
+  for (const block of plan.placed) assert.ok(!overlapsRange(moved, block), "미룬 공부가 새 공부와 겹침");
+});
+
+test("마감 임박: 마감이 더 이르거나 고정된 공부는 미루지 않는다", () => {
+  const squeezeNow = "2026-10-28T19:00:00+09:00";
+  const task = {
+    id: "hw", courseId: "c2", title: "오늘 마감 과제", dueDate: "2026-10-28", gradeWeight: 50,
+    estimatedMinutes: 100, deadlineAt: "2026-10-28T23:59:00+09:00",
+  };
+  const urgent = study("u", "2026-10-28T20:00:00+09:00", "2026-10-28T21:00:00+09:00", { deadlineAt: "2026-10-28T22:00:00+09:00" });
+  const locked = study("l", "2026-10-28T20:00:00+09:00", "2026-10-28T21:00:00+09:00", { isLocked: true });
+  assert.equal(planDeadlineSqueeze({ semester, allBlocks: [urgent], task, dailyMaxMinutes: 180, now: squeezeNow }), null);
+  assert.equal(planDeadlineSqueeze({ semester, allBlocks: [locked], task, dailyMaxMinutes: 180, now: squeezeNow }), null);
+  const protectedLater = study("p", "2026-10-28T20:00:00+09:00", "2026-10-28T21:00:00+09:00");
+  assert.equal(
+    planDeadlineSqueeze({ semester, allBlocks: [protectedLater], protectedIds: new Set(["p"]), task, dailyMaxMinutes: 180, now: squeezeNow }),
+    null
+  );
+});

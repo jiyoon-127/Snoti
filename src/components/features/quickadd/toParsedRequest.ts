@@ -1,6 +1,6 @@
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
 import type { ParsedRequest, SplitSession, QuickAddReason } from "@/components/features/quickadd/types";
-import type { QuickTaskPlacement } from "@/lib/supabase/quickTasks";
+import type { QuickTaskPlan } from "@/lib/supabase/quickTasks";
 import { toDateLabel, toTimeRangeLabel, toTimeLabel } from "@/lib/scheduling/format";
 
 const CATEGORY_LABELS: Record<AnalyzedQuickTask["category"], string> = {
@@ -47,7 +47,7 @@ export function toQuickTaskSummary(task: AnalyzedQuickTask): {
 // 배치 계산까지 끝난 뒤(AI 배치 결과 화면)에 보여줄 전체 데이터.
 export function toParsedRequest(
   task: AnalyzedQuickTask,
-  placement: QuickTaskPlacement,
+  placement: QuickTaskPlan,
   transcript?: string
 ): ParsedRequest {
   const sessions: SplitSession[] = placement.placed.map((block, index) => ({
@@ -63,7 +63,7 @@ export function toParsedRequest(
       toneClass: REASON_TONE_CLASS[reason.tag] ?? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400",
       description: reason.description,
     })) ??
-    (placement.unplaced
+    (placement.unplacedMinutes > 0
       ? [
           {
             tag: "안내",

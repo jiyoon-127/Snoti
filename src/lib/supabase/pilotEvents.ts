@@ -9,7 +9,14 @@ type TypedClient = SupabaseClient<Database>;
 // 부가 기록이라 실패해도(마이그레이션 전 포함) 사용자 화면에는 영향을 주지 않는다.
 export type PilotEventKind = "ai_block_moved" | "ai_block_split" | "ai_block_deleted" | "rebalance_choice";
 
-export type RebalanceTrigger = "missed" | "appointment" | "deadline_change" | "conflict" | "incomplete";
+// deadline_squeeze: 마감이 임박한 일을 넣으려고 마감이 더 늦은 공부를 미루자는 제안(빠른 입력 결과 화면)
+export type RebalanceTrigger =
+  | "missed"
+  | "appointment"
+  | "deadline_change"
+  | "conflict"
+  | "incomplete"
+  | "deadline_squeeze";
 // 받아들임: rebalanced(제안대로) · manual(직접 시간 골라 옮김) · moved_study · moved
 // 거절: dismissed · appointment_only · kept · skipped
 // completed: 못 한 공부가 사실은 앱 없이 한 것이었음 (재조정 판단에서 뺀다)

@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import type { AnalyzedQuickTask } from "@/app/api/quickadd/analyze/route";
-import { DURATION_OPTIONS, DURATION_MINUTES, durationToMinutes, type DurationValue } from "@/components/features/quickadd/DurationChips";
+import {
+  DURATION_OPTIONS,
+  OneSessionCheckbox,
+  durationToMinutes,
+  minutesToDuration,
+  type DurationValue,
+} from "@/components/features/quickadd/DurationChips";
 import { createClient } from "@/lib/supabase/client";
 import { loadCourseSummaries, type SavedCourseSummary } from "@/lib/supabase/courses";
 
@@ -18,15 +24,6 @@ function splitDueAt(dueAt: string | null): { date: string; time: string } {
   return { date, time: time === "23:59" ? "" : time };
 }
 
-// estimatedMinutes(분)를 DurationChips 칩 값으로 되돌린다 — 1/2/3시간에 정확히 맞으면 그 칩을
-// 선택된 채로, 아니면 "직접"을 고르고 그 분 값을 채워둔다. 값이 없으면 아무것도 선택하지 않는다.
-function splitDuration(minutes: number | null): { duration: DurationValue | null; customMinutes: string } {
-  if (minutes == null) return { duration: null, customMinutes: "" };
-  const matched = (Object.entries(DURATION_MINUTES) as [string, number][]).find(([, m]) => m === minutes);
-  if (matched) return { duration: Number(matched[0]) as DurationValue, customMinutes: "" };
-  return { duration: "custom", customMinutes: String(minutes) };
-}
-
 export function ManualInputPanel({
   initialTask,
   onSubmit,
@@ -36,7 +33,7 @@ export function ManualInputPanel({
   onSubmit: (task: AnalyzedQuickTask, meta: { source: "manual" }) => void;
 }) {
   const initialDueAt = splitDueAt(initialTask?.dueAt ?? null);
-  const initialDuration = splitDuration(initialTask?.estimatedMinutes ?? null);
+  const initialDuration = minutesToDuration(initialTask?.estimatedMinutes ?? null);
 
   // 이 폼은 "과목 관련" / "약속·개인 일정" 두 가지만 다루는데, AI 인식 결과는 "동아리"/"기타"도
   // 있을 수 있어서(category) — course가 아니면 전부 "약속·개인 일정" 쪽으로 묶는다. 수정이 아니라
@@ -49,8 +46,9 @@ export function ManualInputPanel({
   const [subject, setSubject] = useState(initialTask?.title ?? "");
   const [dueDate, setDueDate] = useState(initialDueAt.date);
   const [appointmentTime, setAppointmentTime] = useState(initialDueAt.time);
-  const [splitCount, setSplitCount] = useState(initialTask?.prefersSplit ? 2 : 1);
-  // "수행 방식"에서 "배치 안 함"을 고르면, 과제만 등록되고 공부 시간은 전혀 자동 배치되지 않는다
+  // 기본은 나눠서(50분씩). 예상 시간 옆 "한 번에"를 체크하면 쪼개지 않는다.
+  const [oneSession, setOneSession] = useState(initialTask ? !initialTask.prefersSplit : false);
+  // "배치 안 함"을 체크하면, 과제만 등록되고 공부 시간은 전혀 자동 배치되지 않는다
   // — 나중에 직접 캘린더에서 시간을 잡고 싶을 때 쓴다.
   const [skipPlacement, setSkipPlacement] = useState(initialTask?.skipPlacement ?? false);
   const [duration, setDuration] = useState<DurationValue | null>(initialDuration.duration);
@@ -99,7 +97,7 @@ export function ManualInputPanel({
       courseId: selectedCourse?.id ?? null,
       dueAt: resolveDueAt(),
       estimatedMinutes: selectedMinutes,
-      prefersSplit: kind === "course" && !skipPlacement && splitCount > 1,
+      prefersSplit: kind === "course" && !skipPlacement && !oneSession,
       skipPlacement: kind === "course" && skipPlacement,
       mockMode: false,
     };
@@ -200,7 +198,10 @@ export function ManualInputPanel({
         )}
       </div>
       <div>
-        <label className="text-sm text-slate-500 dark:text-slate-400">예상 소요시간</label>
+        <div className="flex items-center justify-between gap-3">
+          <label className="text-sm text-slate-500 dark:text-slate-400">예상 소요시간</label>
+          {kind === "course" && !skipPlacement && <OneSessionCheckbox checked={oneSession} onChange={setOneSession} />}
+        </div>
         <div className="mt-1 flex flex-wrap gap-2">
           {DURATION_OPTIONS.map((option) => {
             const selected = option.value === duration;
@@ -234,48 +235,15 @@ export function ManualInputPanel({
       </div>
       {kind === "course" && (
       <div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">수행 방식</p>
-        <div className="mt-1 flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSplitCount(1);
-              setSkipPlacement(false);
-            }}
-            className={
-              !skipPlacement && splitCount === 1
-                ? "flex-1 rounded-xl bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
-                : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
-            }
-          >
-            한 번에
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSplitCount(2);
-              setSkipPlacement(false);
-            }}
-            className={
-              !skipPlacement && splitCount > 1
-                ? "flex-1 rounded-xl bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
-                : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
-            }
-          >
-            나눠서
-          </button>
-          <button
-            type="button"
-            onClick={() => setSkipPlacement(true)}
-            className={
-              skipPlacement
-                ? "flex-1 rounded-xl bg-sky-100 dark:bg-sky-500/15 py-3 text-sm font-bold text-sky-700 dark:text-sky-300"
-                : "flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
-            }
-          >
-            배치 안 함
-          </button>
-        </div>
+        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={skipPlacement}
+            onChange={(event) => setSkipPlacement(event.target.checked)}
+            className="h-4 w-4 accent-sky-500"
+          />
+          공부 시간은 배치 안 함
+        </label>
         {skipPlacement && (
           <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
             과제만 등록하고, 공부 시간은 자동으로 안 잡아요. 나중에 직접 시간을 정해주세요.
