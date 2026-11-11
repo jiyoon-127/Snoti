@@ -248,10 +248,10 @@ export default function AdminMetricsPage() {
         </div>
       </div>
 
-      {/* 파일럿 시작 전에 가입한 팀원·지인 테스터를 빼고 보려면 시작일을 넣는다. */}
+      {/* 시작일을 넣으면 그날 이후 데이터만 세고, 익명 계정과 팀원·테스트 계정(route.ts의 제외 목록)을 뺀다. */}
       <form onSubmit={load} className="mt-4 flex items-center gap-2">
         <label className="text-sm text-slate-500 dark:text-slate-400" htmlFor="since">
-          이날 이후 가입자만
+          이날 이후 데이터만
         </label>
         <input
           id="since"
@@ -281,7 +281,11 @@ export default function AdminMetricsPage() {
         />
         <MetricCard
           title="2주차 재방문율"
-          description="가입 8~14일차에 3일 이상 앱을 연 사용자 비율 (가입 후 14일이 지난 사람만 집계)"
+          description={
+            since
+              ? "시작일 기준 8~14일차에 3일 이상 앱을 연 사용자 비율 (시작일 후 14일이 지나야 집계)"
+              : "가입 8~14일차에 3일 이상 앱을 연 사용자 비율 (가입 후 14일이 지난 사람만 집계)"
+          }
           value={percent(week2Retention.rate)}
           detail={ratioDetail(week2Retention, "명")}
           target={`${TARGETS.week2Retention * 100}% 이상`}

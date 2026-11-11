@@ -51,6 +51,20 @@ test("2주차 재방문율은 가입 8~14일차에 3일 이상 연 사람만 센
   assert.deepEqual([metrics.week2Retention.numerator, metrics.week2Retention.denominator], [1, 2]);
 });
 
+test("시작일을 주면 2주차를 가입일 대신 모두 시작일부터 센다", () => {
+  // 시작일 11/5 → 2주차 = 11/12~11/18. c는 11/15 가입이지만 같은 기준으로 센다.
+  const visits = [
+    { userId: "a", visitDate: "2026-11-12" }, { userId: "a", visitDate: "2026-11-15" }, { userId: "a", visitDate: "2026-11-18" },
+    { userId: "c", visitDate: "2026-11-16" }, { userId: "c", visitDate: "2026-11-17" }, { userId: "c", visitDate: "2026-11-18" },
+    { userId: "b", visitDate: "2026-11-08" }, { userId: "b", visitDate: "2026-11-09" }, { userId: "b", visitDate: "2026-11-10" },
+  ];
+  const metrics = computePilotMetrics({ users, blocks: [], visits, quickTasks: [], now, cohortStart: "2026-11-05" });
+  assert.deepEqual([metrics.week2Retention.numerator, metrics.week2Retention.denominator], [2, 3]);
+  // 2주차가 아직 안 끝났으면 아무도 세지 않는다
+  const early = computePilotMetrics({ users, blocks: [], visits, quickTasks: [], now, cohortStart: "2026-11-10" });
+  assert.equal(early.week2Retention.denominator, 0);
+});
+
 test("캘린더 통합 사용률과 측정 불가 처리", () => {
   const metrics = computePilotMetrics({
     users, blocks: [], visits: [], now,

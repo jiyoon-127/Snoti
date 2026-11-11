@@ -45,8 +45,10 @@ export function computePilotMetrics(input: {
   visits: MetricsVisit[];
   quickTasks: MetricsQuickTask[];
   now: Date;
+  // 파일럿 시작일(YYYY-MM-DD). 주면 2주차를 각자의 가입일 대신 모두 이날부터 센다.
+  cohortStart?: string | null;
 }): PilotMetrics {
-  const { users, blocks, visits, quickTasks, now } = input;
+  const { users, blocks, visits, quickTasks, now, cohortStart } = input;
   const groupByUser = new Map(users.map((user) => [user.id, user.experimentGroup]));
   const nowIso = now.toISOString();
   const today = toDateOnly(nowIso);
@@ -84,7 +86,7 @@ export function computePilotMetrics(input: {
   let eligible = 0;
   let retained = 0;
   for (const user of users) {
-    const signupDate = toDateOnly(user.createdAt);
+    const signupDate = cohortStart ?? toDateOnly(user.createdAt);
     const week2Start = addDaysIso(signupDate, WEEK2_FIRST_DAY - 1);
     const week2End = addDaysIso(signupDate, WEEK2_LAST_DAY - 1);
     if (week2End >= today) continue; // 2주차가 아직 안 끝남
