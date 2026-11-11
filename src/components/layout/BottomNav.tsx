@@ -127,7 +127,8 @@ export function BottomNav() {
             // 했는데도 다시 묻는 화면이 뜸). 탭 이동은 어차피 즉시 눌러서 가는 거라 미리 불러올
             // 필요가 없어서, 끄는 게 더 안전하다.
             prefetch={false}
-            className={`flex flex-col items-center gap-1 px-4 py-1.5 ${
+            // 탭은 배경이 투명해서 어두워지는 효과(globals.css)만으론 티가 안 나 누르는 동안 배경을 깐다
+            className={`flex flex-col items-center gap-1 rounded-xl px-4 py-1.5 active:bg-slate-100 dark:active:bg-slate-800 ${
               active ? "text-sky-500 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"
             }`}
           >

@@ -50,15 +50,32 @@ body {
   overflow-wrap: break-word;
 }
 
-/* 버튼 위에서 마우스 커서가 손가락 모양(클릭 가능 표시)으로 바뀌게 하고, 누르는 순간 살짝
-   어두워지게 해서 "눌렀다"는 느낌을 준다 — 브라우저 기본 스타일은 버튼에 cursor: pointer를
-   안 주고(링크와 다르게), 눌러도 색이 안 바뀌어서 클릭이 된 건지 알기 어려웠다. 앱 전체
-   버튼마다 일일이 손대지 않아도 되게 여기 한 번에 넣는다. */
+/* 버튼 위에서 마우스 커서가 손가락 모양(클릭 가능 표시)으로 바뀌게 한다 — 브라우저 기본
+   스타일은 버튼에 cursor: pointer를 안 준다(링크와 다르게). */
 button:not(:disabled) {
   cursor: pointer;
 }
-button:not(:disabled):active {
-  filter: brightness(0.92);
+
+/* 누르는 동안 살짝 작아지면서 어두워지게 해서 "눌렀다"는 느낌을 준다. 예전엔 버튼만 조금
+   어두워져서 티가 잘 안 나고 링크(아래 탭 등)엔 아예 안 먹는다는 피드백이 있었다 — 링크까지
+   넓히고 작아지는 움직임을 더했다. 누른 지점에서 퍼지는 물결은 정신없다는 피드백으로 뺐다.
+   @layer base에 둬서 화면마다 따로 준 Tailwind 클래스(transition-colors 등)가 이기게 한다.
+   iOS가 링크를 누를 때 깔아주는 회색 네모는 이 효과와 겹쳐 보여서 끈다. */
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled),
+  a[href],
+  [role="button"] {
+    transition: transform 120ms ease-out, filter 120ms ease-out;
+  }
+  button:not(:disabled):active,
+  a[href]:active,
+  [role="button"]:active {
+    transform: scale(0.97);
+    filter: brightness(0.9);
+  }
 }
 
 /* HomeCarousel처럼 스와이프로만 넘기는 가로 스크롤 영역에서 스크롤바를 숨긴다 */
