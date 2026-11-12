@@ -1,0 +1,64 @@
+# 반복 일정의 날짜별 삭제
+
+## 기존 구조와 구현
+
+- `routines`/`routine_meetings`는 정기 일정의 이름과 주간 반복 규칙이다.
+- 수업은 `courses`/`course_meetings`에 저장된다.
+- 두 종류 모두 학기 기간의 각 발생 건을 `schedule_blocks`에 미리 저장한다. 발생 건마다 별도 UUID가 있고 원본은 `routine_id` 또는 `course_id`로 식별한다.
+- 일·주 캘린더, 홈, 충돌 검사, 자동 배치 API, 빠른 일정 배치, 시험 계획, 재배치는 모두 `schedule_blocks`를 읽는다. 반복 규칙을 별도로 확장해서 가용 시간을 계산하지 않는다.
+- 기존 월 캘린더는 시험·과제 마감 점만 표시한다. 반복 일정 자체를 표시하는 월간 시간표는 없으므로 이 화면의 마감 표시 방식은 변경하지 않았다.
+
+`recurring_event_exceptions`는 원본 ID와 KST 발생 날짜(`date`)를 저장한다. 과목/정기 일정 ID 중 정확히 하나만 지정하며, 각각의 ID와 날짜 조합에 UNIQUE 제약이 있다. 같은 원본에 같은 날짜의 시간대가 여러 개 있으면 **그 날짜의 모든 발생 건**에 예외가 적용된다. 확인 문구에도 날짜와 동일 반복 일정에 적용됨을 표시한다.
+
+예외 INSERT 트리거는 해당 날짜의 생성된 블록만 제거한다. 예외 기록과 블록 제거는 한 트랜잭션이며, 규칙·과목·과제는 수정하지 않는다. 이후 블록 INSERT 트리거가 예외 날짜의 재생성을 건너뛰므로 시간표 편집 후에도 삭제 상태가 유지된다. 두 경로가 같은 원본 행을 잠가 재생성과 삭제의 경합을 제어한다. 기존 블록을 예외 날짜로 이동시키려 하면 오류를 반환한다.
+
+따라서 모든 조회와 AI 고정 시간 계산에 별도 필터를 추가할 필요 없이 동일한 유효 일정이 전달된다. 삭제된 날짜는 AI가 사용할 수 있고 다른 날짜의 같은 시간대는 계속 고정 시간이다.
+
+## UI와 소유권
+
+일정 상세의 기존 삭제 확인 영역에서 자체 정기 일정/수업에만 `이 일정만 삭제`(기본값), `반복 일정 전체 삭제` 라디오 선택을 제공한다. 선택한 날짜·제목·범위를 확인한 뒤 삭제 버튼을 눌러 확정한다.
+
+정기 일정 전체 삭제는 기존 `deleteRoutine`을 재사용한다. 수업 전체 삭제는 RLS가 적용되는 `delete_course_recurring_schedule` RPC에서 수업 반복 규칙과 수업 블록만 원자적으로 삭제한다. 과목, 과제와 공부 블록은 유지한다.
+
+예외의 SELECT/INSERT RLS는 원본 소유자를 확인한다. 앱에서 예외 ID/날짜를 바꾸거나 삭제할 정책은 제공하지 않는다. 원본 삭제 시 FK CASCADE로 예외도 정리된다. RPC와 트리거는 `SECURITY INVOKER`이며 빈 `search_path`와 명시적 스키마를 사용한다.
+
+`calendar_import_id`가 있는 외부 일정은 예외 기능 대상에서 제외한다. 기존 단건 삭제 및 외부 동기화 정책을 유지하며, 외부에서 반복된다는 이유만으로 자체 반복 일정으로 판단하지 않는다.
+
+## 마이그레이션
+
+추가 파일: `supabase/migrations/0047_recurring_event_exceptions.sql`.
+
+번호는 기존 작업 폴더의 미커밋 `0045`/`0046` 파일과 겹치지 않도록 정했다. 이 기능 자체는 main의 `0001`~`0029` 구조에만 의존한다. 기존 행을 일괄 삭제하거나 반복 규칙을 바꾸는 초기화 작업은 없다.
+
+서비스 DB에는 적용하지 않았다. 검토 후 **개발/스테이징 DB에서 먼저** 기존 마이그레이션을 적용한 다음 이 SQL 파일 전체를 한 트랜잭션으로 실행한다. 예를 들어 대상이 로컬/스테이징임을 확인한 연결 문자열로:
+
+```powershell
+psql "$env:STAGING_DATABASE_URL" --single-transaction --set=ON_ERROR_STOP=1 --file=supabase/migrations/0047_recurring_event_exceptions.sql
+```
+
+Supabase의 기존 마이그레이션 배포 절차를 사용한다면 `0047`을 그 절차에 포함한다. 테이블/함수가 준비된 뒤 앱을 배포한다. 마이그레이션 미적용 상태에서 새 삭제 기능을 사용하면 오류를 표시하고 기존 일정은 보존한다.
+
+## 자동 검증
+
+앱 의존성/lockfile에는 테스트 라이브러리를 추가하지 않았다. 테스트 전용 PGlite 0.5.16을 임시 폴더에 설치해서 실행할 수 있다:
+
+```powershell
+$recurringTestTools = Join-Path $env:TEMP 'snoti-recurring-test-tools'
+npm install --prefix "$recurringTestTools" --no-save --package-lock=false --ignore-scripts @electric-sql/pglite@0.5.16
+$env:PGLITE_MODULE_PATH = Join-Path $recurringTestTools 'node_modules/@electric-sql/pglite'
+node scripts/test-recurring-event-exceptions.cjs
+Remove-Item Env:PGLITE_MODULE_PATH
+```
+
+테스트는 메모리 PostgreSQL에 저장소의 모든 SQL 마이그레이션을 적용하고 실제 authenticated/anon 역할로 RLS와 트리거를 실행한다. 앱의 생성·삭제·조회 함수 및 실제 AI 배치 함수를 사용하며, Supabase 전송 부분만 SQL 어댑터로 대체한다. 사용자 키나 서비스 DB 연결은 필요 없다.
+
+검증 시나리오: 특정 날짜 삭제, 전후 주 유지, 서로 다른 날짜 삭제, 중복 요청, 세션 전환과 일/주/월 범위 재조회, KST 00:00·23:59 경계, 타 사용자/익명 권한 차단, 정기 일정 및 수업 재생성, 실패 시 롤백, AI 가용 시간, 예외 날짜 이동 차단, 외부 일정 보존, 전체 반복 삭제와 일반 일정 삭제.
+
+2026-11-12 검증 결과: 위 통합 시나리오 15개 통과. 추가로 `next typegen`, `tsc --noEmit`, `npm run lint`, `npm run build -- --webpack` 모두 통과했다. 분리된 worktree가 상위 폴더의 node_modules를 사용해서 기본 Turbopack 빌드는 프로젝트 루트 밖의 Next 패키지를 찾지 못했다. 설정 변경 없이 Webpack 프로덕션 빌드로 검증했다. 빌드에서는 서비스 환경 변수를 주입하지 않아 기존 Gemini mock 안내가 출력된다.
+
+## 남은 확인과 개선점
+
+- 실제 Supabase/PostgREST 연결, 브라우저 새로고침·재로그인, 모바일 실기기 UI는 직접 검증하지 않았다. DB 재조회와 세션 전환은 자동 검증한다.
+- PGlite는 단일 연결이므로 서로 다른 DB 연결에서 동시에 발생하는 삭제/재생성 경합은 스테이징에서 확인해야 한다.
+- 기존 월 캘린더의 시험·과제 점은 반복 일정과 별도 데이터다. 날짜별 반복 일정이 보이는 월간 시간표가 필요하면 별도 UI 작업이 필요하다.
+- 날짜별 예외 복구 UI는 이번 범위에 포함하지 않았다. 예외를 복구하는 기능을 추가하려면 예외 제거와 해당 날짜 블록 재생성을 함께 설계해야 한다.

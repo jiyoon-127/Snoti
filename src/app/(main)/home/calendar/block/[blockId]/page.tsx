@@ -27,6 +27,11 @@ import {
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
 import {
+  recurringSeriesForBlock,
+  deleteRecurringOccurrence,
+  deleteRecurringSeries,
+} from "@/lib/supabase/recurringEventExceptions";
+import {
   loadAssignmentById,
   updateAssignmentById,
   createAssignmentForScheduleBlock,
@@ -81,12 +86,14 @@ export default function ScheduleBlockDetailPage({
   const [block, setBlock] = useState<UiScheduleBlock | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteScope, setDeleteScope] = useState<"occurrence" | "series">("occurrence");
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savingLock, setSavingLock] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   // 화면을 연 시각 — 이미 시작한(지난) 공부에만 "완료" 버튼을 보여줄 때 쓴다.
   const [openedAt] = useState(() => Date.now());
+  const recurringSeries = block ? recurringSeriesForBlock(block) : null;
 
   // 이 일정에 연결된 과제(quickadd "과목 관련"으로 만든 경우 assignment_id가 붙어 있다) — 있으면
   // 시간뿐 아니라 과제 이름·마감일·마감 시각도 이 화면에서 바로 고칠 수 있게 한다.
@@ -389,12 +396,17 @@ export default function ScheduleBlockDetailPage({
   }
 
   async function handleDelete() {
-    if (!block) return;
+    if (!block || isDeleting) return;
     setIsDeleting(true);
     setActionError(null);
     try {
       const supabase = createClient();
-      await deleteScheduleBlockById(supabase, block.id);
+      if (recurringSeries) {
+        if (deleteScope === "occurrence") await deleteRecurringOccurrence(supabase, block);
+        else await deleteRecurringSeries(supabase, block);
+      } else {
+        await deleteScheduleBlockById(supabase, block.id);
+      }
       router.push(CALENDAR_ROUTE);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "삭제하지 못했어요.");
@@ -1068,7 +1080,11 @@ export default function ScheduleBlockDetailPage({
               {!confirmingDelete ? (
                 <button
                   type="button"
-                  onClick={() => setConfirmingDelete(true)}
+                  onClick={() => {
+                    setDeleteScope("occurrence");
+                    setActionError(null);
+                    setConfirmingDelete(true);
+                  }}
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 py-3.5 text-sm font-bold text-rose-600 dark:text-rose-400"
                 >
                   <TrashIcon className="h-4 w-4" />
@@ -1076,7 +1092,38 @@ export default function ScheduleBlockDetailPage({
                 </button>
               ) : (
                 <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
-                  <p className="text-sm text-rose-600 dark:text-rose-400">정말 삭제할까요?</p>
+                  {recurringSeries ? (
+                    <>
+                      <fieldset disabled={isDeleting} className="flex flex-col gap-2">
+                        <legend className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-50">
+                          삭제할 범위를 선택해주세요
+                        </legend>
+                        {([
+                          ["occurrence", "이 일정만 삭제"],
+                          ["series", "반복 일정 전체 삭제"],
+                        ] as const).map(([scope, label]) => (
+                          <label key={scope} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-3 text-sm text-slate-700 dark:text-slate-200">
+                            <input
+                              type="radio"
+                              name="deleteScope"
+                              value={scope}
+                              checked={deleteScope === scope}
+                              onChange={() => setDeleteScope(scope)}
+                              className="h-4 w-4 accent-rose-500"
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <p role="status" className="mt-3 text-sm leading-relaxed text-rose-600 dark:text-rose-400">
+                        {deleteScope === "occurrence"
+                          ? `${toDateOnly(block.startsAt)} (한국 시간)의 ‘${scheduleBlockDisplayTitle(block)}’ 일정을 삭제할까요? 이 날짜의 같은 반복 일정만 삭제되며, 다른 날짜의 일정은 유지돼요.`
+                          : `‘${scheduleBlockDisplayTitle(block)}’의 모든 날짜의 반복 일정을 삭제할까요?${recurringSeries.kind === "class" ? " 과목, 과제와 공부 일정은 유지돼요." : ""}`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-rose-600 dark:text-rose-400">정말 삭제할까요?</p>
+                  )}
                   <div className="mt-2 flex items-center gap-2">
                     <button
                       type="button"
