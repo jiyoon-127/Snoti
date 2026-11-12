@@ -995,6 +995,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      delete_routine_recurring_schedule: {
+        Args: { p_routine_id: string };
+        Returns: undefined;
+      };
       cancel_recurring_occurrence: {
         Args: { p_course_id: string | null; p_routine_id: string | null; p_occurrence_date: string };
         Returns: Json;

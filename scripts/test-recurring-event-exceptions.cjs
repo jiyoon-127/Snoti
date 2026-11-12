@@ -71,7 +71,7 @@ function client() {
           const result = await db.query("select public.cancel_recurring_occurrence($1::uuid,$2::uuid,$3::date) as data", [args.p_course_id, args.p_routine_id, args.p_occurrence_date]);
           return { data: result.rows[0].data, error: null };
         }
-        await db.query(`select public.${identifier(name)}($1::uuid)`, [args.p_exception_id ?? args.p_course_id]);
+        await db.query(`select public.${identifier(name)}($1::uuid)`, [args.p_exception_id ?? args.p_course_id ?? args.p_routine_id]);
         return { data: null, error: null };
       } catch (error) { return { data: null, error }; }
     },
@@ -160,6 +160,10 @@ async function main() {
     await db.exec(fs.readFileSync(path.join(root, "supabase/migrations", name), "utf8"));
   }
   console.log("Applied all repository migrations to isolated PostgreSQL");
+  await check("exception capture is wired to a BEFORE INSERT row trigger", async () => {
+    const triggers = (await db.query("select pg_get_triggerdef(oid) as definition from pg_trigger where tgrelid='public.recurring_event_exceptions'::regclass and not tgisinternal")).rows;
+    assert.ok(triggers.some((row) => /BEFORE INSERT.*FOR EACH ROW EXECUTE FUNCTION.*apply_recurring_event_exception/.test(row.definition)));
+  });
   await db.query("insert into auth.users(id) values ($1), ($2)", [owner, other]);
   await db.query("insert into public.courses(id,user_id,name) values ($1,$2,'수업'), ($3,$4,'다른 사용자 수업')", [course, owner, foreignCourse, other]);
   await db.query("insert into public.routines(id,user_id,name) values ($1,$2,'동아리'), ($3,$2,'별도 일정'), ($4,$2,'자정 일정')", [routine, owner, otherRoutine, midnightRoutine]);
@@ -168,8 +172,8 @@ async function main() {
   await db.query("insert into public.calendar_imports(id,user_id,label,source_url) values ($1,$2,'테스트','https://example.invalid/test.ics')", [importId, owner]);
   await asUser(owner);
   await saveScheduleBlocks(client(), [
-    ...generateRoutineBlocks(semester, [routineInput, { ...routineInput, routineId: otherRoutine }], owner),
-    ...generateClassBlocks(semester, [{ courseId: course, courseName: "수업", meetings }], owner),
+    ...generateRoutineBlocks(semester, [routineInput, { ...routineInput, routineId: otherRoutine, meetings: [{ weekday: 1, startTime: "14:00", endTime: "15:00" }] }], owner),
+    ...generateClassBlocks(semester, [{ courseId: course, courseName: "수업", meetings: [{ weekday: 1, startTime: "08:00", endTime: "09:00" }] }], owner),
   ]);
   const selected = await blockFor(routine, "2026-11-16");
   assert.ok(selected);
@@ -250,7 +254,7 @@ async function main() {
   await check("another user cannot read, create, alter or delete exceptions", async () => {
     await asUser(other);
     assert.equal(await count("from public.recurring_event_exceptions"), 0);
-    await assert.rejects(() => deleteRecurringOccurrence(client(), selected), /row-level security/i);
+    await assert.rejects(() => deleteRecurringOccurrence(client(), selected), /본인 소유|row-level security/i);
     await restoreRecurringOccurrence(client(), selectedDeletion.id);
     assert.equal((await db.query("update public.recurring_event_exceptions set occurrence_date='2026-11-17' returning id")).rows.length, 0);
     assert.equal((await db.query("delete from public.recurring_event_exceptions returning id")).rows.length, 0);
@@ -270,7 +274,7 @@ async function main() {
   await check("a failed exception insert rolls back removal of existing occurrences", async () => {
     const remaining = await blockFor(otherRoutine, "2026-11-30");
     // Both parents violates the table check AFTER the BEFORE trigger ran.
-    await assert.rejects(() => db.query("insert into public.recurring_event_exceptions(course_id,routine_id,occurrence_date) values ($1,$2,'2026-11-30')", [course, otherRoutine]), /check constraint/i);
+    await assert.rejects(() => db.query("insert into public.recurring_event_exceptions(course_id,routine_id,occurrence_date) values ($1,$2,'2026-11-30')", [course, otherRoutine]), /원본을 하나|check constraint/i);
     const after = await blockFor(otherRoutine, "2026-11-30");
     assert.equal(after.id, remaining.id);
     assert.ok(await blockFor(course, "2026-11-30"));
@@ -292,6 +296,58 @@ async function main() {
     assert.equal(snapshot.deleted_blocks[0].user_id, owner);
     await restoreRecurringOccurrence(client(), snapshot.id);
     assert.equal((await blockFor(otherRoutine, "2026-11-09")).id, original.id);
+  });
+  await check("every schedule column survives JSON roundtrip including moved AI history", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-09");
+    await db.query("update public.schedule_blocks set originally_ai_placed=true, is_ai_placed=false, is_locked=true, status='completed', completion_method='manual', actual_minutes=67, rebalanced_at='2026-11-09T00:00:00Z', replaced_by_rebalance=true, placement_reasons='[{\"tag\":\"이력\",\"description\":\"보존\"}]'::jsonb where id=$1", [original.id]);
+    const before = (await db.query("select to_jsonb(b) as data from public.schedule_blocks b where id=$1", [original.id])).rows[0].data;
+    const deletion = await deleteRecurringOccurrence(client(), original);
+    await restoreRecurringOccurrence(client(), deletion.id);
+    const after = (await db.query("select to_jsonb(b) as data from public.schedule_blocks b where id=$1", [original.id])).rows[0].data;
+    assert.deepEqual(after, before);
+    const columns = (await db.query("select attname from pg_attribute where attrelid='public.schedule_blocks'::regclass and attnum>0 and not attisdropped")).rows.map((row) => row.attname).sort();
+    assert.deepEqual(Object.keys(before).sort(), columns);
+  });
+  await check("a constraint failure after the BEFORE trigger restores every deleted row", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-09");
+    await db.exec("reset role");
+    await db.exec(`alter table public.recurring_event_exceptions add constraint test_reject_capture check (not (routine_id='${otherRoutine}' and occurrence_date='2026-11-09'))`);
+    await asUser(owner);
+    await assert.rejects(() => deleteRecurringOccurrence(client(), original), /test_reject_capture/);
+    assert.equal((await blockFor(otherRoutine, "2026-11-09")).id, original.id);
+    assert.equal(await count("from public.recurring_event_exceptions where routine_id=$1 and occurrence_date='2026-11-09'", [otherRoutine]), 0);
+    await db.exec("reset role; alter table public.recurring_event_exceptions drop constraint test_reject_capture");
+    await asUser(owner);
+  });
+  await check("restore rejects overlaps including overnight blocks without changing either schedule", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-23");
+    const deletion = await deleteRecurringOccurrence(client(), original);
+    for (const [start, end] of [["2026-11-23T14:30:00+09:00", "2026-11-23T15:30:00+09:00"], ["2026-11-22T23:00:00+09:00", "2026-11-23T14:30:00+09:00"]]) {
+      const inserted = (await db.query("insert into public.schedule_blocks(user_id,title,tone,starts_at,ends_at) values ($1,'다른 일정','study',$2,$3) returning id", [owner, start, end])).rows[0];
+      await assert.rejects(() => restoreRecurringOccurrence(client(), deletion.id), /해당 시간에 다른 일정/);
+      await assert.rejects(() => db.query("select public.restore_recurring_occurrence($1)", [deletion.id]), (error) => error.code === "23P01" && error.detail === "recurring_occurrence_restore_conflict");
+      assert.equal(await count("from public.recurring_event_exceptions where id=$1", [deletion.id]), 1);
+      assert.equal(await count("from public.schedule_blocks where id=$1", [original.id]), 0);
+      assert.equal(await count("from public.schedule_blocks where id=$1", [inserted.id]), 1);
+      await deleteScheduleBlockById(client(), inserted.id);
+    }
+    // An event starting at the restored event's end is not an overlap.
+    const touching = (await db.query("insert into public.schedule_blocks(user_id,title,tone,starts_at,ends_at) values ($1,'인접 일정','personal','2026-11-23T15:00:00+09:00','2026-11-23T16:00:00+09:00') returning id", [owner])).rows[0];
+    await restoreRecurringOccurrence(client(), deletion.id);
+    assert.equal((await blockFor(otherRoutine, "2026-11-23")).id, original.id);
+    await deleteScheduleBlockById(client(), touching.id);
+  });
+  await check("an event owned by another user does not block restoration", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-16");
+    const deletion = await deleteRecurringOccurrence(client(), original);
+    await asUser(other);
+    const foreign = (await db.query("insert into public.schedule_blocks(user_id,title,tone,starts_at,ends_at) values ($1,'다른 사용자','personal',$2,$3) returning id", [other, original.startsAt, original.endsAt])).rows[0];
+    await asUser(owner);
+    await restoreRecurringOccurrence(client(), deletion.id);
+    assert.equal((await blockFor(otherRoutine, "2026-11-16")).id, original.id);
+    await asUser(other);
+    await deleteScheduleBlockById(client(), foreign.id);
+    await asUser(owner);
   });
   await check("AI placement and re-placement can use the freed slot only on the excluded date", async () => {
     for (const [date, expected] of [["2026-11-16", true], ["2026-11-30", false]]) {

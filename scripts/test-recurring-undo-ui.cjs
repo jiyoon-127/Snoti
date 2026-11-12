@@ -31,7 +31,7 @@ async function run() {
         }
         if(name==="restore_recurring_occurrence") {
           state.restoreCalls++; await new Promise(done=>setTimeout(done,150));
-          if(state.failRestore) return {error:{message:"복원 실패 테스트"},data:null};
+          if(state.failRestore) return {error:{code:"23P01",message:"해당 시간에 다른 일정이 있어 되돌릴 수 없어요. 겹치는 일정을 옮긴 뒤 다시 시도해주세요."},data:null};
           state.rows=state.snapshot?.blocks??state.rows;state.snapshot=null;
           return {error:null,data:null};
         }
@@ -153,6 +153,7 @@ async function run() {
     await click('[data-deleted-block] button');
     assert.equal(await evaluate('document.querySelector("[data-deleted-block] button").disabled'), true);
     await waitFor('Boolean(document.querySelector("[role=alert]"))');
+    assert.equal(await evaluate('document.querySelector("[role=alert]").textContent.includes("해당 시간에 다른 일정")'), true);
     assert.equal(await evaluate('Boolean(document.querySelector("[data-deleted-block]"))'), true);
     await evaluate('window.testDb.failRestore=false');
     await click('[data-deleted-block] button');

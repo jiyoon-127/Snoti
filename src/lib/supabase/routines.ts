@@ -151,18 +151,10 @@ export async function replaceRoutineMeetings(
   }
 }
 
-// 정기 일정을 삭제한다 — routine_meetings는 DB에서 cascade로 같이 삭제되고, 이미 배치된
-// schedule_blocks는 (on delete set null이라) 과목 삭제와 똑같이 먼저 명시적으로 지워준다.
+// 블록 삭제와 원본 삭제를 원자적으로 수행하고, 날짜별 복원과 같은 잠금 순서를 사용한다.
+// routine_meetings와 예외는 원본 삭제 시 FK CASCADE로 정리한다.
 export async function deleteRoutine(supabase: TypedClient, routineId: string): Promise<void> {
-  const { error: blocksError } = await supabase
-    .from("schedule_blocks")
-    .delete()
-    .eq("routine_id", routineId);
-  if (blocksError) {
-    throw new Error(blocksError.message);
-  }
-
-  const { error } = await supabase.from("routines").delete().eq("id", routineId);
+  const { error } = await supabase.rpc("delete_routine_recurring_schedule", { p_routine_id: routineId });
   if (error) {
     throw new Error(error.message);
   }

@@ -8,18 +8,31 @@ returns trigger
 language plpgsql
 security invoker set search_path = ''
 as $$
+declare caller uuid := auth.uid();
 begin
+  if caller is null then
+    raise exception '로그인이 필요해요.' using errcode = '42501';
+  end if;
+  if num_nonnulls(new.course_id, new.routine_id) <> 1 then
+    raise exception '반복 일정 원본을 하나만 지정해주세요.' using errcode = '22023';
+  end if;
+  -- Same lock order as replace_exam_plan. Acquire BEFORE parent row locks so
+  -- cancellation, restoration and AI writes cannot deadlock in opposite orders.
+  lock table public.courses, public.schedule_blocks in share row exclusive mode;
   if new.routine_id is not null then
-    perform 1 from public.routines where id = new.routine_id for update;
+    perform 1 from public.routines where id = new.routine_id and user_id = caller for update;
   else
-    perform 1 from public.courses where id = new.course_id for update;
+    perform 1 from public.courses where id = new.course_id and user_id = caller for update;
+  end if;
+  if not found then
+    raise exception '본인 소유의 반복 일정만 삭제할 수 있어요.' using errcode = '42501';
   end if;
 
   -- Never trust a snapshot supplied by a client. Capture only the caller's rows,
   -- and remove them in the same statement/transaction as the exception insert.
   with removed as (
     delete from public.schedule_blocks b
-    where b.user_id = auth.uid()
+    where b.user_id = caller
       and b.calendar_import_id is null
       and (b.starts_at at time zone 'Asia/Seoul')::date = new.occurrence_date
       and (
@@ -34,6 +47,27 @@ begin
 end;
 $$;
 
+-- Keep the same lock order for the application's full routine deletion too.
+-- This replaces two separate client writes with one atomic transaction.
+create function public.delete_routine_recurring_schedule(p_routine_id uuid)
+returns void
+language plpgsql
+security definer set search_path = ''
+as $$
+declare caller uuid := auth.uid();
+begin
+  lock table public.courses, public.schedule_blocks in share row exclusive mode;
+  perform 1 from public.routines where id = p_routine_id and user_id = caller for update;
+  if not found then
+    raise exception '정기 일정을 찾을 수 없어요.' using errcode = '42501';
+  end if;
+  delete from public.schedule_blocks where routine_id = p_routine_id and user_id = caller;
+  delete from public.routines where id = p_routine_id and user_id = caller;
+end;
+$$;
+revoke all on function public.delete_routine_recurring_schedule(uuid) from public;
+grant execute on function public.delete_routine_recurring_schedule(uuid) to authenticated;
+
 -- One RPC ensures a missing migration fails BEFORE cancelling any occurrences.
 -- ON CONFLICT retries preserve the first deletion's snapshot and exception ID.
 create function public.cancel_recurring_occurrence(
@@ -46,6 +80,12 @@ as $$
 declare
   result public.recurring_event_exceptions;
 begin
+  if auth.uid() is null then
+    raise exception '로그인이 필요해요.' using errcode = '42501';
+  end if;
+  if num_nonnulls(p_course_id, p_routine_id) <> 1 or p_occurrence_date is null then
+    raise exception '반복 일정과 삭제 날짜를 확인해주세요.' using errcode = '22023';
+  end if;
   insert into public.recurring_event_exceptions(course_id, routine_id, occurrence_date)
     values (p_course_id, p_routine_id, p_occurrence_date)
     on conflict do nothing
@@ -71,10 +111,15 @@ as $$
 declare
   saved public.recurring_event_exceptions;
   caller uuid := auth.uid();
+  valid_count bigint;
 begin
   if caller is null then
     raise exception '로그인이 필요해요.' using errcode = '42501';
   end if;
+  -- Blocks all schedule INSERT/UPDATE/DELETE while checking and restoring, even
+  -- writers that do not use these RPCs. Ordinary SELECTs remain available.
+  -- Keep this order aligned with replace_exam_plan and the cancellation trigger.
+  lock table public.courses, public.schedule_blocks in share row exclusive mode;
   select e.* into saved from public.recurring_event_exceptions e
   where e.id = p_exception_id and (
     exists (select 1 from public.routines r where r.id = e.routine_id and r.user_id = caller)
@@ -90,9 +135,38 @@ begin
   end if;
   if not found then return; end if;
 
-  -- Another undo may have completed while we waited for the parent lock.
-  delete from public.recurring_event_exceptions where id = p_exception_id;
+  -- Re-read under lock: a stale snapshot must never recreate a retired exception.
+  select * into saved from public.recurring_event_exceptions where id = p_exception_id for update;
   if not found then return; end if;
+
+  if jsonb_typeof(saved.deleted_blocks) <> 'array' or jsonb_array_length(saved.deleted_blocks) = 0 then
+    raise exception '삭제 당시 일정 정보가 없어 복원할 수 없어요.' using errcode = '22023';
+  end if;
+  select count(*) into valid_count
+  from jsonb_populate_recordset(null::public.schedule_blocks, saved.deleted_blocks) r
+  where r.id is not null and r.user_id = caller
+    and r.calendar_import_id is null and r.starts_at < r.ends_at
+    and (r.starts_at at time zone 'Asia/Seoul')::date = saved.occurrence_date
+    and ((saved.routine_id is not null and r.tone = 'routine' and r.routine_id = saved.routine_id)
+      or (saved.course_id is not null and r.tone = 'class' and r.course_id = saved.course_id));
+  if valid_count <> jsonb_array_length(saved.deleted_blocks) then
+    raise exception '복원할 일정 정보를 확인할 수 없어요.' using errcode = '22023';
+  end if;
+
+  -- Half-open intervals: ending exactly when another starts is allowed. Check
+  -- absolute timestamps, including overnight events and non-KST stored offsets.
+  if exists (
+    select 1 from jsonb_populate_recordset(null::public.schedule_blocks, saved.deleted_blocks) r
+    join public.schedule_blocks b on b.user_id = caller
+      and b.starts_at < r.ends_at and b.ends_at > r.starts_at
+  ) then
+    raise exception '해당 시간에 다른 일정이 있어 되돌릴 수 없어요. 겹치는 일정을 옮긴 뒤 다시 시도해주세요.'
+      using errcode = '23P01', detail = 'recurring_occurrence_restore_conflict';
+  end if;
+
+  -- No changes occur until ownership, snapshot validity and conflicts pass.
+  -- Any INSERT/constraint error also rolls back exception removal atomically.
+  delete from public.recurring_event_exceptions where id = p_exception_id;
 
   insert into public.schedule_blocks
   select restored.*
@@ -104,6 +178,13 @@ begin
       (saved.routine_id is not null and restored.tone = 'routine' and restored.routine_id = saved.routine_id)
       or (saved.course_id is not null and restored.tone = 'class' and restored.course_id = saved.course_id)
     );
+
+  -- The normal INSERT trigger initializes this flag from is_ai_placed. A moved
+  -- occurrence can have a different original value; undo must preserve history.
+  update public.schedule_blocks b
+    set originally_ai_placed = r.originally_ai_placed
+  from jsonb_populate_recordset(null::public.schedule_blocks, saved.deleted_blocks) r
+  where b.id = r.id and b.user_id = caller;
 end;
 $$;
 
@@ -121,6 +202,7 @@ security definer set search_path = ''
 as $$
 declare caller uuid := auth.uid();
 begin
+  lock table public.courses, public.schedule_blocks in share row exclusive mode;
   perform 1 from public.courses where id = p_course_id and user_id = caller for update;
   if not found then
     raise exception '과목을 찾을 수 없어요.' using errcode = '42501';
