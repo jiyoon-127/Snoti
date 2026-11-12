@@ -304,7 +304,7 @@ type ScheduleBlockWithCourseRow = Pick<
   | "routine_id"
 > & { courses: { name: string } | null; duplicate_assignment: { title: string } | null };
 
-function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
+export function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
   return {
     id: row.id,
     startsAt: row.starts_at,

@@ -338,6 +338,7 @@ export type Database = {
           course_id: string | null;
           routine_id: string | null;
           occurrence_date: string;
+          deleted_blocks: Json;
           created_at: string;
         };
         Insert: {
@@ -345,6 +346,7 @@ export type Database = {
           course_id?: string | null;
           routine_id?: string | null;
           occurrence_date: string;
+          deleted_blocks?: Json;
           created_at?: string;
         };
         Update: {
@@ -352,6 +354,7 @@ export type Database = {
           course_id?: string | null;
           routine_id?: string | null;
           occurrence_date?: string;
+          deleted_blocks?: Json;
           created_at?: string;
         };
         Relationships: [
@@ -992,6 +995,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      cancel_recurring_occurrence: {
+        Args: { p_course_id: string | null; p_routine_id: string | null; p_occurrence_date: string };
+        Returns: Json;
+      };
+      restore_recurring_occurrence: {
+        Args: { p_exception_id: string };
+        Returns: undefined;
+      };
       replace_exam_plan: {
         Args: { expected_blocks: Json; expected_courses: Json; replace_ids: string[]; new_blocks: Json; course_settings: Json };
         Returns: undefined;

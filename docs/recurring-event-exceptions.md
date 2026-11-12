@@ -16,17 +16,23 @@
 
 ## UI와 소유권
 
-일정 상세의 기존 삭제 확인 영역에서 자체 정기 일정/수업에만 `이 일정만 삭제`(기본값), `반복 일정 전체 삭제` 라디오 선택을 제공한다. 선택한 날짜·제목·범위를 확인한 뒤 삭제 버튼을 눌러 확정한다.
+일정 상세의 자체 정기 일정/수업에는 `11/16 월 일정만 삭제`처럼 날짜를 포함한 기본 버튼과 `다른 날짜의 반복 일정은 그대로 유지돼요` 안내를 표시한다. `반복 일정 전체 삭제…`는 별도 보조 버튼이다. 각 버튼에서 선택한 날짜·제목·범위를 다시 확인한 뒤 확정한다.
+
+날짜별 삭제 후에는 실제 일정 블록을 제거하되, 삭제 당시 스냅샷을 캘린더의 흐린 카드로 표시하고 `되돌리기` 버튼을 제공한다. 이 카드는 스케줄러나 충돌 검사 입력에 포함되지 않는다. 일 보기에서는 시간순으로, 주 보기에서는 기존 시간 칸의 흐린 표시와 복원 카드로, 월 보기에서는 해당 월의 복원 카드로 확인한다. 기존 월 캘린더의 시험·과제 마감 점은 그대로다.
+
+`calendar/layout.tsx`의 `CalendarUndoProvider`가 메모리에만 삭제 표시를 보관한다. 일·주·월 전환과 캘린더 내 상세 화면 이동 중에는 유지하며, 캘린더 밖으로 이동하거나 새로고침하면 표시와 되돌리기 버튼은 사라진다. DB의 삭제 예외는 계속 유지되고 자동 복원되지 않는다. 삭제·복원 실패 시 오류와 재시도 기회를 제공하고, 복원 중 중복 요청은 차단한다.
 
 정기 일정 전체 삭제는 기존 `deleteRoutine`을 재사용한다. 수업 전체 삭제는 RLS가 적용되는 `delete_course_recurring_schedule` RPC에서 수업 반복 규칙과 수업 블록만 원자적으로 삭제한다. 과목, 과제와 공부 블록은 유지한다.
 
-예외의 SELECT/INSERT RLS는 원본 소유자를 확인한다. 앱에서 예외 ID/날짜를 바꾸거나 삭제할 정책은 제공하지 않는다. 원본 삭제 시 FK CASCADE로 예외도 정리된다. RPC와 트리거는 `SECURITY INVOKER`이며 빈 `search_path`와 명시적 스키마를 사용한다.
+예외의 SELECT/INSERT RLS는 원본 소유자를 확인한다. 앱에서 예외 ID/날짜를 바꾸거나 삭제할 일반 정책은 제공하지 않는다. 원본 삭제 시 FK CASCADE로 예외도 정리된다. 삭제 트리거와 취소 RPC는 `SECURITY INVOKER`다. 복원 및 전체 수업 삭제 RPC는 예외를 제거하기 위해 `SECURITY DEFINER`를 사용하며, 호출자와 원본 소유권을 직접 확인한다. 모든 함수는 빈 `search_path`와 명시적 스키마를 사용한다.
+
+`0048`은 예외에 `deleted_blocks` 스냅샷을 추가한다. 서버 트리거가 실제 삭제한 본인 소유 행에서만 스냅샷을 만들므로 클라이언트가 복원 내용을 위조할 수 없다. `cancel_recurring_occurrence`가 삭제와 스냅샷 반환을 한 번에 처리하며, 중복 요청에는 기존 예외 ID와 최초 스냅샷을 돌려준다. `restore_recurring_occurrence`는 원본을 잠근 뒤 예외 제거와 원래 ID/시각/상태의 블록 복원을 한 트랜잭션으로 수행한다. 실패하면 예외 제거도 롤백한다. 전체 수업 삭제는 남은 예외도 정리해 오래된 탭의 되돌리기가 전체 삭제한 일정을 되살리지 못하게 한다.
 
 `calendar_import_id`가 있는 외부 일정은 예외 기능 대상에서 제외한다. 기존 단건 삭제 및 외부 동기화 정책을 유지하며, 외부에서 반복된다는 이유만으로 자체 반복 일정으로 판단하지 않는다.
 
 ## 마이그레이션
 
-추가 파일: `supabase/migrations/0047_recurring_event_exceptions.sql`.
+추가 파일: `supabase/migrations/0047_recurring_event_exceptions.sql`, `0048_recurring_exception_undo.sql`.
 
 기존 기능 커밋의 `0047` 번호를 유지한다. 시험 기간 입력 기능의 `0045`/`0046`은 이 기능의 의존성이 아니다. 최신 main(`4a4a6e6`)의 `0001`~`0044`와 이 마이그레이션을 함께 검증했다. 기존 행을 일괄 삭제하거나 반복 규칙을 바꾸는 초기화 작업은 없다.
 
@@ -34,9 +40,10 @@
 
 ```powershell
 psql "$env:STAGING_DATABASE_URL" --single-transaction --set=ON_ERROR_STOP=1 --file=supabase/migrations/0047_recurring_event_exceptions.sql
+psql "$env:STAGING_DATABASE_URL" --single-transaction --set=ON_ERROR_STOP=1 --file=supabase/migrations/0048_recurring_exception_undo.sql
 ```
 
-Supabase의 기존 마이그레이션 배포 절차를 사용한다면 `0047`을 그 절차에 포함한다. 테이블/함수가 준비된 뒤 앱을 배포한다. 마이그레이션 미적용 상태에서 새 삭제 기능을 사용하면 오류를 표시하고 기존 일정은 보존한다.
+Supabase의 기존 마이그레이션 배포 절차를 사용한다면 두 파일을 순서대로 포함한다. 이미 `0047`을 적용했다면 `0048`만 추가한다. 테이블/함수가 준비된 뒤 앱을 배포한다. `0048` 미적용 상태에서 새 삭제 기능을 사용하면 RPC 호출 자체가 실패하므로 기존 일정은 보존된다. 이전에 생성된 예외는 계속 적용되며 과거에 삭제한 블록 스냅샷을 임의로 만들어 채우지 않는다.
 
 ## 자동 검증
 
@@ -56,7 +63,8 @@ Remove-Item Env:PGLITE_MODULE_PATH
 
 2026-11-12 최신 main 통합 검증 결과:
 
-- PGlite에 저장소 SQL 45개(`0001`~`0044`, `0047`)를 실제 적용한 통합 시나리오 16개 통과. 최신 `calculateAvailableStudyTime`과 `planStudyBlockMoves`가 예외 날짜의 시간을 사용하고, 다른 날짜의 고정 시간은 피하는 것도 검증했다. 수업 전체 삭제 후 공부의 고정·시험 종류·완료 기록이 유지되는지 확인했다.
+- PGlite에 저장소 SQL 46개(`0001`~`0044`, `0047`~`0048`)를 실제 적용한 통합 시나리오 19개 통과. 날짜별 삭제/복원, 재요청, 여러 발생 건의 복원, 권한 차단, 스냅샷 위조 방지, 복원 실패 롤백과 전체 삭제 후 오래된 되돌리기 차단을 검증했다. 최신 `calculateAvailableStudyTime`과 `planStudyBlockMoves`가 예외 날짜의 시간을 사용하고 다른 날짜의 고정 시간은 피하는 것도 검증했다. 수업 전체 삭제 후 공부의 고정·시험 종류·완료 기록이 유지되는지 확인했다.
+- `node scripts/test-recurring-undo-ui.cjs`: 실제 일정 상세·캘린더 페이지 및 공통 layout/provider를 로컬 headless Chrome에서 실행했다. 390px 모바일 뷰포트에서 날짜별/전체 삭제 버튼 구분, 흐린 표시, 일·주·월 전환 중 유지, 되돌리기, 실패 후 재시도, 중복 클릭 방지와 캘린더 이탈 시 임시 표시만 사라지는 동작을 검증한다. 브라우저 위치가 다르면 `CHROME_PATH`로 지정한다. 라우팅과 Supabase 전송만 테스트 경계로 대체하며 실제 서비스에 요청하지 않는다.
 - 기존 회귀 테스트 58개 통과: `node --test scripts/test-appointment-rebalance.cjs scripts/test-exam-planning.cjs scripts/test-focus-start.cjs scripts/test-pilot-metrics.cjs scripts/test-report-stats.cjs`.
 - `next typegen`, `tsc --noEmit`, `npm run lint`, 기본 Turbopack의 `npm run build` 모두 통과. 새 worktree에 `npm ci --ignore-scripts --no-audit --no-fund`로 lockfile의 의존성을 설치했으며 package.json/lockfile은 변경하지 않았다.
 - 빌드는 서비스 환경 변수를 주입하지 않은 상태에서 성공했으며 기존 Gemini API 키 안내가 출력됐다. 실제 Gemini·Supabase 통신 성공을 의미하지 않는다.
@@ -73,7 +81,7 @@ Remove-Item Env:PGLITE_MODULE_PATH
 
 ## 남은 확인과 개선점
 
-- 실제 Supabase/PostgREST 연결, 브라우저 새로고침·재로그인, 모바일 실기기 UI는 직접 검증하지 않았다. DB 재조회와 세션 전환은 자동 검증한다.
+- 실제 Supabase/PostgREST 연결, 재로그인, 모바일 실기기 UI는 직접 검증하지 않았다. DB 재조회와 사용자 세션 전환, 브라우저의 화면 상태와 캘린더 layout 이탈은 자동 검증한다.
 - PGlite는 단일 연결이므로 서로 다른 DB 연결에서 동시에 발생하는 삭제/재생성 경합은 스테이징에서 확인해야 한다.
 - 기존 월 캘린더의 시험·과제 점은 반복 일정과 별도 데이터다. 날짜별 반복 일정이 보이는 월간 시간표가 필요하면 별도 UI 작업이 필요하다.
-- 날짜별 예외 복구 UI는 이번 범위에 포함하지 않았다. 예외를 복구하는 기능을 추가하려면 예외 제거와 해당 날짜 블록 재생성을 함께 설계해야 한다.
+- 캘린더를 떠난 뒤 과거 삭제 내역을 조회해 복원하는 화면은 제공하지 않는다. 취소한 날짜의 스냅샷은 예외 기록에 보관되지만 이번 방문에서 취소한 일정만 UI에 표시한다.

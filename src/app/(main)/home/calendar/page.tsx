@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { MonthCalendar, type CalendarDay } from "@/components/features/semester/MonthCalendar";
 import { WeekGrid } from "@/components/features/schedule/WeekGrid";
 import { DayAgenda } from "@/components/features/schedule/DayAgenda";
+import { useCalendarUndo } from "@/components/features/schedule/CalendarUndoProvider";
+import { DeletedScheduleCard } from "@/components/features/schedule/DeletedScheduleCard";
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
 import { DuplicateBanner } from "@/components/features/schedule/DuplicateBanner";
 import { AssignmentDuplicateBanner } from "@/components/features/syllabus/AssignmentDuplicateBanner";
@@ -38,6 +40,7 @@ import {
   toDateLabel,
   addDaysIso,
   scheduleBlockDisplayTitle,
+  toDateOnly,
 } from "@/lib/scheduling/format";
 
 // `/home/calendar` — 일별·주별·월별 캘린더 (일 뷰: ui_designs/17_conflict.png)
@@ -89,6 +92,8 @@ export default function CalendarPage({
   searchParams: Promise<{ resolved?: string; date?: string }>;
 }) {
   const router = useRouter();
+  const { deletions, revision, restoringIds, error: undoError, undo } = useCalendarUndo();
+  const deletedBlocks = deletions.flatMap((deletion) => deletion.blocks.map((block) => ({ ...block, deletionId: deletion.id })));
   const { resolved, date } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
   const [dismissedConflict, setDismissedConflict] = useState(resolved === "1");
@@ -219,7 +224,7 @@ export default function CalendarPage({
     return () => {
       cancelled = true;
     };
-  }, [view, displayedDate, weekOffset, displayedYear, displayedMonth]);
+  }, [view, displayedDate, weekOffset, displayedYear, displayedMonth, revision]);
 
   function goToPrevDay() {
     setDisplayedDate((date) => addDaysIso(date, -1));
@@ -353,6 +358,10 @@ export default function CalendarPage({
             {loadError}
           </div>
         )}
+        {undoError && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">{undoError}</p>}
+        {deletedBlocks.length > 0 && <p role="status" className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          흐린 일정의 시간은 비어 있어요. 캘린더를 나가기 전까지 되돌릴 수 있어요.
+        </p>}
 
         {view === "day" && (
           <div className="flex flex-col gap-4">
@@ -454,6 +463,9 @@ export default function CalendarPage({
                   </div>
                 )}
                 <DayAgenda
+                  deletedItems={deletedBlocks.filter((block) => toDateOnly(block.startsAt) === displayedDate)}
+                  restoringIds={restoringIds}
+                  onUndo={undo}
                   items={dayItems.filter(
                     (item) => !(item.tone === "study" && item.assignmentId && item.calendarImportId)
                   )}
@@ -524,6 +536,9 @@ export default function CalendarPage({
               </div>
             ) : (
               <WeekGrid
+                deletedBlocks={deletedBlocks.filter((block) => weekDaysForView.some((day) => day.dateIso === toDateOnly(block.startsAt)))}
+                restoringIds={restoringIds}
+                onUndo={undo}
                 weekDays={weekDaysForView}
                 blocks={weekBlocks}
                 courseColorIndexById={courseColorIndexById}
@@ -550,6 +565,13 @@ export default function CalendarPage({
               canGoNext={canGoNext}
             />
           ))}
+        {(view !== "day" || dayItems === null) && deletedBlocks.filter((block) => {
+          const date = toDateOnly(block.startsAt);
+          return view === "day" ? date === displayedDate
+            : view === "week" ? weekDaysForView.some((day) => day.dateIso === date)
+            : date.startsWith(`${displayedYear}-${String(displayedMonth).padStart(2, "0")}`);
+        }).map((block) => <DeletedScheduleCard key={block.id} block={block}
+          restoring={restoringIds.has(block.deletionId)} onUndo={undo} />)}
       </div>
     </div>
   );

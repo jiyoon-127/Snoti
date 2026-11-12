@@ -26,6 +26,7 @@ import {
 } from "@/lib/supabase/scheduleBlocks";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
+import { useCalendarUndo } from "@/components/features/schedule/CalendarUndoProvider";
 import {
   recurringSeriesForBlock,
   deleteRecurringOccurrence,
@@ -79,6 +80,7 @@ export default function ScheduleBlockDetailPage({
   params: Promise<{ blockId: string }>;
 }) {
   const router = useRouter();
+  const calendarUndo = useCalendarUndo();
   // 배치 이유 표시 여부 — 지금은 모두에게 보여준다(A/B 실험은 접음, useShowPlacementReasons 참고).
   const showReasons = useShowPlacementReasons();
   const { blockId } = use(params);
@@ -402,12 +404,16 @@ export default function ScheduleBlockDetailPage({
     try {
       const supabase = createClient();
       if (recurringSeries) {
-        if (deleteScope === "occurrence") await deleteRecurringOccurrence(supabase, block);
-        else await deleteRecurringSeries(supabase, block);
+        if (deleteScope === "occurrence") {
+          calendarUndo.remember(await deleteRecurringOccurrence(supabase, block));
+        } else {
+          await deleteRecurringSeries(supabase, block);
+          calendarUndo.forgetSeries(block);
+        }
       } else {
         await deleteScheduleBlockById(supabase, block.id);
       }
-      router.push(CALENDAR_ROUTE);
+      router.push(`${CALENDAR_ROUTE}?date=${toDateOnly(block.startsAt)}`);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "삭제하지 못했어요.");
       setIsDeleting(false);
@@ -1078,6 +1084,7 @@ export default function ScheduleBlockDetailPage({
                 )}
 
               {!confirmingDelete ? (
+                <div className={recurringSeries ? "rounded-xl border border-rose-200 p-3 dark:border-rose-500/30" : ""}>
                 <button
                   type="button"
                   onClick={() => {
@@ -1085,36 +1092,29 @@ export default function ScheduleBlockDetailPage({
                     setActionError(null);
                     setConfirmingDelete(true);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 py-3.5 text-sm font-bold text-rose-600 dark:text-rose-400"
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-3.5 text-sm font-bold text-rose-600 dark:text-rose-400 ${recurringSeries ? "bg-rose-50 dark:bg-rose-500/10" : "border border-rose-200 dark:border-rose-500/30"}`}
                 >
                   <TrashIcon className="h-4 w-4" />
-                  일정 삭제
+                  {recurringSeries ? `${toDateLabel(block.startsAt)} 일정만 삭제` : "일정 삭제"}
                 </button>
+                {recurringSeries && <>
+                  <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">다른 날짜의 반복 일정은 그대로 유지돼요</p>
+                  <button type="button" onClick={() => {
+                    setDeleteScope("series");
+                    setActionError(null);
+                    setConfirmingDelete(true);
+                  }} className="mt-2 min-h-11 w-full text-xs text-slate-500 underline underline-offset-4 dark:text-slate-400">
+                    반복 일정 전체 삭제…
+                  </button>
+                </>}
+                </div>
               ) : (
                 <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">
                   {recurringSeries ? (
                     <>
-                      <fieldset disabled={isDeleting} className="flex flex-col gap-2">
-                        <legend className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-50">
-                          삭제할 범위를 선택해주세요
-                        </legend>
-                        {([
-                          ["occurrence", "이 일정만 삭제"],
-                          ["series", "반복 일정 전체 삭제"],
-                        ] as const).map(([scope, label]) => (
-                          <label key={scope} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-3 text-sm text-slate-700 dark:text-slate-200">
-                            <input
-                              type="radio"
-                              name="deleteScope"
-                              value={scope}
-                              checked={deleteScope === scope}
-                              onChange={() => setDeleteScope(scope)}
-                              className="h-4 w-4 accent-rose-500"
-                            />
-                            {label}
-                          </label>
-                        ))}
-                      </fieldset>
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                        {deleteScope === "occurrence" ? "이 날짜 일정만 삭제" : "반복 일정 전체 삭제"}
+                      </p>
                       <p role="status" className="mt-3 text-sm leading-relaxed text-rose-600 dark:text-rose-400">
                         {deleteScope === "occurrence"
                           ? `${toDateOnly(block.startsAt)} (한국 시간)의 ‘${scheduleBlockDisplayTitle(block)}’ 일정을 삭제할까요? 이 날짜의 같은 반복 일정만 삭제되며, 다른 날짜의 일정은 유지돼요.`
@@ -1139,7 +1139,7 @@ export default function ScheduleBlockDetailPage({
                       disabled={isDeleting}
                       className="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-bold text-white disabled:opacity-60"
                     >
-                      {isDeleting ? "삭제 중..." : "삭제하기"}
+                      {isDeleting ? "삭제 중..." : recurringSeries ? deleteScope === "occurrence" ? "이 날짜만 삭제" : "전체 삭제" : "삭제하기"}
                     </button>
                   </div>
                 </div>

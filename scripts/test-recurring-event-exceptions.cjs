@@ -36,7 +36,7 @@ const {
   regenerateRoutineBlocksForRoutine, regenerateClassBlocksForCourse,
   loadScheduleBlocks, deleteScheduleBlockById,
 } = loadTs("src/lib/supabase/scheduleBlocks.ts");
-const { deleteRecurringOccurrence, deleteRecurringSeries, recurringSeriesForBlock } =
+const { deleteRecurringOccurrence, restoreRecurringOccurrence, deleteRecurringSeries, recurringSeriesForBlock } =
   loadTs("src/lib/supabase/recurringEventExceptions.ts");
 const { toDateOnly } = loadTs("src/lib/scheduling/format.ts");
 const { placeStudyBlocks, calculateAvailableStudyTime } = loadTs("src/lib/scheduling/placeStudyBlocks.ts");
@@ -67,9 +67,13 @@ function client() {
     auth: { getUser: async () => ({ data: { user: { id: activeUser } } }) },
     rpc: async (name, args) => {
       try {
-        await db.query(`select public.${identifier(name)}($1::uuid)`, [args.p_course_id]);
-        return { error: null };
-      } catch (error) { return { error }; }
+        if (name === "cancel_recurring_occurrence") {
+          const result = await db.query("select public.cancel_recurring_occurrence($1::uuid,$2::uuid,$3::date) as data", [args.p_course_id, args.p_routine_id, args.p_occurrence_date]);
+          return { data: result.rows[0].data, error: null };
+        }
+        await db.query(`select public.${identifier(name)}($1::uuid)`, [args.p_exception_id ?? args.p_course_id]);
+        return { data: null, error: null };
+      } catch (error) { return { data: null, error }; }
     },
     from(table) {
       let mode = "select", payload, columns = "*", conflict;
@@ -169,9 +173,12 @@ async function main() {
   ]);
   const selected = await blockFor(routine, "2026-11-16");
   assert.ok(selected);
+  let selectedDeletion;
+  let classDeletion;
 
   await check("only selected date disappears; earlier/later occurrences and rules survive", async () => {
-    await deleteRecurringOccurrence(client(), selected);
+    selectedDeletion = await deleteRecurringOccurrence(client(), selected);
+    assert.equal(selectedDeletion.blocks[0].id, selected.id);
     assert.equal(await blockFor(routine, "2026-11-16"), undefined);
     assert.ok(await blockFor(routine, "2026-11-09"));
     assert.ok(await blockFor(routine, "2026-11-23"));
@@ -180,11 +187,31 @@ async function main() {
     assert.equal(await count("from public.routines where id=$1", [routine]), 1);
   });
   await check("duplicate deletion is idempotent and another date can be excluded", async () => {
-    await deleteRecurringOccurrence(client(), selected);
+    const repeated = await deleteRecurringOccurrence(client(), selected);
+    assert.equal(repeated.id, selectedDeletion.id);
+    assert.deepEqual(repeated.blocks, selectedDeletion.blocks);
     await deleteRecurringOccurrence(client(), selected);
     assert.equal(await count("from public.recurring_event_exceptions where routine_id=$1", [routine]), 1);
     await deleteRecurringOccurrence(client(), await blockFor(routine, "2026-11-23"));
     assert.equal(await count("from public.recurring_event_exceptions where routine_id=$1", [routine]), 2);
+  });
+  await check("undo restores original occurrence IDs and dates, and is safe to retry", async () => {
+    await restoreRecurringOccurrence(client(), selectedDeletion.id);
+    assert.equal((await blockFor(routine, "2026-11-16")).id, selected.id);
+    assert.equal(await blockFor(routine, "2026-11-23"), undefined);
+    await restoreRecurringOccurrence(client(), selectedDeletion.id);
+    assert.equal(await count("from public.schedule_blocks where id=$1", [selected.id]), 1);
+    selectedDeletion = await deleteRecurringOccurrence(client(), selected);
+  });
+  await check("failed undo rolls back exception removal and permits retry", async () => {
+    // Reusing an occurrence UUID must fail rather than silently drop the snapshot.
+    await saveScheduleBlocks(client(), [{ user_id: owner, id: selected.id, title: "충돌", tone: "personal", starts_at: "2026-11-16T15:00:00+09:00", ends_at: "2026-11-16T16:00:00+09:00" }]);
+    await assert.rejects(() => restoreRecurringOccurrence(client(), selectedDeletion.id), /duplicate key/i);
+    assert.equal(await count("from public.recurring_event_exceptions where id=$1", [selectedDeletion.id]), 1);
+    await deleteScheduleBlockById(client(), selected.id);
+    await restoreRecurringOccurrence(client(), selectedDeletion.id);
+    assert.equal((await blockFor(routine, "2026-11-16")).id, selected.id);
+    selectedDeletion = await deleteRecurringOccurrence(client(), selected);
   });
   await check("regeneration preserves both exceptions and previous/next weeks", async () => {
     await regenerateRoutineBlocksForRoutine(client(), { ...routineInput, semester });
@@ -211,24 +238,30 @@ async function main() {
       ends_at: new Date(new Date(starts_at).getTime() + 60000).toISOString(),
     })));
     // Database returns UTC timestamps: Nov 15 15:00Z is Nov 16 midnight KST.
-    await deleteRecurringOccurrence(client(), await blockFor(midnightRoutine, "2026-11-16"));
+    const deleted = await deleteRecurringOccurrence(client(), await blockFor(midnightRoutine, "2026-11-16"));
+    assert.equal(deleted.blocks.length, 2);
     assert.equal(await blockFor(midnightRoutine, "2026-11-16"), undefined);
     assert.ok(await blockFor(midnightRoutine, "2026-11-15"));
     assert.ok(await blockFor(midnightRoutine, "2026-11-17"));
+    await restoreRecurringOccurrence(client(), deleted.id);
+    assert.equal(await count("from public.schedule_blocks where routine_id=$1", [midnightRoutine]), 4);
+    await deleteRecurringOccurrence(client(), await blockFor(midnightRoutine, "2026-11-16"));
   });
   await check("another user cannot read, create, alter or delete exceptions", async () => {
     await asUser(other);
     assert.equal(await count("from public.recurring_event_exceptions"), 0);
     await assert.rejects(() => deleteRecurringOccurrence(client(), selected), /row-level security/i);
+    await restoreRecurringOccurrence(client(), selectedDeletion.id);
     assert.equal((await db.query("update public.recurring_event_exceptions set occurrence_date='2026-11-17' returning id")).rows.length, 0);
     assert.equal((await db.query("delete from public.recurring_event_exceptions returning id")).rows.length, 0);
     await assert.rejects(() => deleteRecurringSeries(client(), { ...selected, tone: "class", courseId: course, routineId: null }), /과목을 찾을 수 없어요/);
     await asUser(owner);
+    assert.equal(await blockFor(routine, "2026-11-16"), undefined);
     assert.ok(await blockFor(routine, "2026-11-30"));
   });
   await check("class exception survives regeneration without changing course data", async () => {
     const classBlock = await blockFor(course, "2026-11-16");
-    await deleteRecurringOccurrence(client(), classBlock);
+    classDeletion = await deleteRecurringOccurrence(client(), classBlock);
     await regenerateClassBlocksForCourse(client(), { courseId: course, courseName: "수업", meetings, semester });
     assert.equal(await blockFor(course, "2026-11-16"), undefined);
     assert.ok(await blockFor(course, "2026-11-23"));
@@ -248,7 +281,17 @@ async function main() {
     await db.exec("reset role; set role anon");
     await assert.rejects(() => db.query("select * from public.recurring_event_exceptions"), /permission denied/i);
     await assert.rejects(() => db.query("select public.delete_course_recurring_schedule($1)", [course]), /permission denied/i);
+    await assert.rejects(() => db.query("select public.restore_recurring_occurrence($1)", [selectedDeletion.id]), /permission denied/i);
     await asUser(owner);
+  });
+  await check("client-provided restore snapshots are overwritten with actual owned blocks", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-09");
+    const result = await db.query("insert into public.recurring_event_exceptions(routine_id,occurrence_date,deleted_blocks) values ($1,'2026-11-09',$2::jsonb) returning id,deleted_blocks", [otherRoutine, JSON.stringify([{ user_id: other, title: "forged" }])]);
+    const snapshot = result.rows[0];
+    assert.equal(snapshot.deleted_blocks[0].id, original.id);
+    assert.equal(snapshot.deleted_blocks[0].user_id, owner);
+    await restoreRecurringOccurrence(client(), snapshot.id);
+    assert.equal((await blockFor(otherRoutine, "2026-11-09")).id, original.id);
   });
   await check("AI placement and re-placement can use the freed slot only on the excluded date", async () => {
     for (const [date, expected] of [["2026-11-16", true], ["2026-11-30", false]]) {
@@ -303,6 +346,8 @@ async function main() {
     await db.query("insert into public.assignments(course_id,title) values ($1,'보존 과제')", [course]);
     await saveScheduleBlocks(client(), [{ user_id: owner, course_id: course, tone: "study", title: "보존 공부", starts_at: "2026-11-30T16:00:00+09:00", ends_at: "2026-11-30T17:00:00+09:00", is_locked: true, exam_kind: "midterm", status: "completed", completion_method: "manual" }]);
     await deleteRecurringSeries(client(), await blockFor(course, "2026-11-30"));
+    assert.equal(await count("from public.recurring_event_exceptions where course_id=$1", [course]), 0);
+    await restoreRecurringOccurrence(client(), classDeletion.id);
     assert.equal(await count("from public.schedule_blocks where course_id=$1 and tone='class'", [course]), 0);
     assert.equal(await count("from public.course_meetings where course_id=$1", [course]), 0);
     assert.equal(await count("from public.courses where id=$1", [course]), 1);
@@ -316,6 +361,7 @@ async function main() {
   });
   await check("existing entire routine deletion also cascades its exceptions", async () => {
     await deleteRecurringSeries(client(), await blockFor(routine, "2026-11-30"));
+    await restoreRecurringOccurrence(client(), selectedDeletion.id);
     assert.equal(await count("from public.routines where id=$1", [routine]), 0);
     assert.equal(await count("from public.routine_meetings where routine_id=$1", [routine]), 0);
     assert.equal(await count("from public.schedule_blocks where routine_id=$1", [routine]), 0);

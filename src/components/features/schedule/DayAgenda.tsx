@@ -1,6 +1,7 @@
 import { TONE_CARD_STYLES, TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
+import { DeletedScheduleCard, type DeletedCalendarBlock } from "@/components/features/schedule/DeletedScheduleCard";
 
 const DOT_COLORS: Record<UiScheduleBlock["tone"], string> = {
   class: "bg-amber-400",
@@ -21,22 +22,34 @@ function formatTimeKst(iso: string): string {
 export function DayAgenda({
   items,
   onSelectBlock,
+  deletedItems = [],
+  restoringIds = new Set(),
+  onUndo = () => {},
 }: {
   items: UiScheduleBlock[];
   onSelectBlock: (block: UiScheduleBlock) => void;
+  deletedItems?: DeletedCalendarBlock[];
+  restoringIds?: Set<string>;
+  onUndo?: (id: string) => void;
 }) {
-  if (items.length === 0) {
+  const deletedIds = new Set(deletedItems.map((item) => item.id));
+  const timeline: (UiScheduleBlock | DeletedCalendarBlock)[] = [
+    ...items.filter((item) => !deletedIds.has(item.id)), ...deletedItems,
+  ].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  if (timeline.length === 0) {
     return <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>;
   }
 
   return (
     <div className="flex flex-col">
-      {items.map((item, index) => {
+      {timeline.map((item, index) => {
+        if ("deletionId" in item) return <DeletedScheduleCard key={item.id} block={item}
+          restoring={restoringIds.has(item.deletionId)} onUndo={onUndo} />;
         const style = TONE_CARD_STYLES[item.tone];
         const dotColor = DOT_COLORS[item.tone];
         const subtitle = TONE_SUBTITLES[item.tone];
         const isFirst = index === 0;
-        const isLast = index === items.length - 1;
+        const isLast = index === timeline.length - 1;
         return (
           <button
             key={item.id}
