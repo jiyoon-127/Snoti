@@ -20,7 +20,14 @@ function loadTs(file) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const nativeRequire = createRequire(filename);
-  const localRequire = (id) => id.startsWith("@/") ? loadTs(`src/${id.slice(2)}.ts`) : nativeRequire(id);
+  const localRequire = (id) => {
+    if (id.startsWith("@/")) return loadTs(`src/${id.slice(2)}.ts`);
+    if (id.startsWith(".")) {
+      const relativeFile = path.resolve(path.dirname(filename), `${id}.ts`);
+      if (fs.existsSync(relativeFile)) return loadTs(path.relative(root, relativeFile));
+    }
+    return nativeRequire(id);
+  };
   new Function("require", "module", "exports", js)(localRequire, mod, mod.exports);
   return mod.exports;
 }
@@ -32,7 +39,8 @@ const {
 const { deleteRecurringOccurrence, deleteRecurringSeries, recurringSeriesForBlock } =
   loadTs("src/lib/supabase/recurringEventExceptions.ts");
 const { toDateOnly } = loadTs("src/lib/scheduling/format.ts");
-const { placeStudyBlocks } = loadTs("src/lib/scheduling/placeStudyBlocks.ts");
+const { placeStudyBlocks, calculateAvailableStudyTime } = loadTs("src/lib/scheduling/placeStudyBlocks.ts");
+const { planStudyBlockMoves } = loadTs("src/lib/scheduling/appointmentRebalance.ts");
 
 const db = new PGlite();
 const owner = "00000000-0000-0000-0000-000000000001";
@@ -262,6 +270,26 @@ async function main() {
     await assert.rejects(() => db.query("update public.schedule_blocks set starts_at='2026-11-16T10:00:00+09:00' where id=$1", [remaining.id]), /삭제된 반복 일정/);
     assert.ok(await blockFor(routine, "2026-11-30"));
   });
+  await check("current main availability and rebalance functions respect the exception", async () => {
+    const rows = (await db.query("select id,starts_at,ends_at from public.schedule_blocks where routine_id=$1", [routine])).rows;
+    const allBlocks = rows.map((b) => ({ id: b.id, startsAt: b.starts_at, endsAt: b.ends_at }));
+    const capacities = [];
+    for (const [date, freed] of [["2026-11-16", true], ["2026-11-30", false]]) {
+      const now = `${date}T10:00:00+09:00`;
+      const daySemester = { startDate: date, endDate: date };
+      const capacity = calculateAvailableStudyTime({ semester: daySemester, now, fixedBlocks: allBlocks, tasks: [], dailyMaxMinutes: 10000 });
+      capacities.push(capacity[date]);
+      const result = planStudyBlockMoves({
+        semester: daySemester, now, allBlocks, dailyMaxMinutes: 180,
+        blocksToMove: [{ id: "move", title: "재배치", tone: "study", status: "scheduled", isLocked: false,
+          courseId: course, startsAt: `${date}T14:00:00+09:00`, endsAt: `${date}T15:00:00+09:00`, deadlineAt: null }],
+      });
+      assert.equal(result.stuckBlockIds.length, 0);
+      assert.equal(result.moves.length, 1);
+      assert.equal(Date.parse(result.moves[0].placed[0].startsAt) === Date.parse(now), freed);
+    }
+    assert.ok(capacities[0] > capacities[1], "exception date must have more available minutes");
+  });
   await check("external imports retain their sync behavior and cannot use native exceptions", async () => {
     await saveScheduleBlocks(client(), [{ user_id: owner, routine_id: routine, calendar_import_id: importId, tone: "routine", title: "가져온 일정", starts_at: "2026-11-16T10:00:00+09:00", ends_at: "2026-11-16T12:00:00+09:00" }]);
     await deleteRecurringOccurrence(client(), selected);
@@ -273,13 +301,18 @@ async function main() {
   });
   await check("entire class series deletion preserves course, assignments and study blocks", async () => {
     await db.query("insert into public.assignments(course_id,title) values ($1,'보존 과제')", [course]);
-    await saveScheduleBlocks(client(), [{ user_id: owner, course_id: course, tone: "study", title: "보존 공부", starts_at: "2026-11-30T16:00:00+09:00", ends_at: "2026-11-30T17:00:00+09:00" }]);
+    await saveScheduleBlocks(client(), [{ user_id: owner, course_id: course, tone: "study", title: "보존 공부", starts_at: "2026-11-30T16:00:00+09:00", ends_at: "2026-11-30T17:00:00+09:00", is_locked: true, exam_kind: "midterm", status: "completed", completion_method: "manual" }]);
     await deleteRecurringSeries(client(), await blockFor(course, "2026-11-30"));
     assert.equal(await count("from public.schedule_blocks where course_id=$1 and tone='class'", [course]), 0);
     assert.equal(await count("from public.course_meetings where course_id=$1", [course]), 0);
     assert.equal(await count("from public.courses where id=$1", [course]), 1);
     assert.equal(await count("from public.assignments where course_id=$1", [course]), 1);
     assert.equal(await count("from public.schedule_blocks where course_id=$1 and tone='study'", [course]), 1);
+    const study = (await loadScheduleBlocks(client(), { from: "2026-11-30", to: "2026-11-30" })).find((b) => b.title === "보존 공부");
+    assert.equal(study.isLocked, true);
+    assert.equal(study.examKind, "midterm");
+    assert.equal(study.status, "completed");
+    assert.equal(await count("from public.schedule_blocks where course_id=$1 and completion_method='manual'", [course]), 1);
   });
   await check("existing entire routine deletion also cascades its exceptions", async () => {
     await deleteRecurringSeries(client(), await blockFor(routine, "2026-11-30"));

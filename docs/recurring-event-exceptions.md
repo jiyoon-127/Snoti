@@ -28,7 +28,7 @@
 
 추가 파일: `supabase/migrations/0047_recurring_event_exceptions.sql`.
 
-번호는 기존 작업 폴더의 미커밋 `0045`/`0046` 파일과 겹치지 않도록 정했다. 이 기능 자체는 main의 `0001`~`0029` 구조에만 의존한다. 기존 행을 일괄 삭제하거나 반복 규칙을 바꾸는 초기화 작업은 없다.
+기존 기능 커밋의 `0047` 번호를 유지한다. 시험 기간 입력 기능의 `0045`/`0046`은 이 기능의 의존성이 아니다. 최신 main(`4a4a6e6`)의 `0001`~`0044`와 이 마이그레이션을 함께 검증했다. 기존 행을 일괄 삭제하거나 반복 규칙을 바꾸는 초기화 작업은 없다.
 
 서비스 DB에는 적용하지 않았다. 검토 후 **개발/스테이징 DB에서 먼저** 기존 마이그레이션을 적용한 다음 이 SQL 파일 전체를 한 트랜잭션으로 실행한다. 예를 들어 대상이 로컬/스테이징임을 확인한 연결 문자열로:
 
@@ -54,7 +54,22 @@ Remove-Item Env:PGLITE_MODULE_PATH
 
 검증 시나리오: 특정 날짜 삭제, 전후 주 유지, 서로 다른 날짜 삭제, 중복 요청, 세션 전환과 일/주/월 범위 재조회, KST 00:00·23:59 경계, 타 사용자/익명 권한 차단, 정기 일정 및 수업 재생성, 실패 시 롤백, AI 가용 시간, 예외 날짜 이동 차단, 외부 일정 보존, 전체 반복 삭제와 일반 일정 삭제.
 
-2026-11-12 검증 결과: 위 통합 시나리오 15개 통과. 추가로 `next typegen`, `tsc --noEmit`, `npm run lint`, `npm run build -- --webpack` 모두 통과했다. 분리된 worktree가 상위 폴더의 node_modules를 사용해서 기본 Turbopack 빌드는 프로젝트 루트 밖의 Next 패키지를 찾지 못했다. 설정 변경 없이 Webpack 프로덕션 빌드로 검증했다. 빌드에서는 서비스 환경 변수를 주입하지 않아 기존 Gemini mock 안내가 출력된다.
+2026-11-12 최신 main 통합 검증 결과:
+
+- PGlite에 저장소 SQL 45개(`0001`~`0044`, `0047`)를 실제 적용한 통합 시나리오 16개 통과. 최신 `calculateAvailableStudyTime`과 `planStudyBlockMoves`가 예외 날짜의 시간을 사용하고, 다른 날짜의 고정 시간은 피하는 것도 검증했다. 수업 전체 삭제 후 공부의 고정·시험 종류·완료 기록이 유지되는지 확인했다.
+- 기존 회귀 테스트 58개 통과: `node --test scripts/test-appointment-rebalance.cjs scripts/test-exam-planning.cjs scripts/test-focus-start.cjs scripts/test-pilot-metrics.cjs scripts/test-report-stats.cjs`.
+- `next typegen`, `tsc --noEmit`, `npm run lint`, 기본 Turbopack의 `npm run build` 모두 통과. 새 worktree에 `npm ci --ignore-scripts --no-audit --no-fund`로 lockfile의 의존성을 설치했으며 package.json/lockfile은 변경하지 않았다.
+- 빌드는 서비스 환경 변수를 주입하지 않은 상태에서 성공했으며 기존 Gemini API 키 안내가 출력됐다. 실제 Gemini·Supabase 통신 성공을 의미하지 않는다.
+
+## 최신 main으로 기능 분리
+
+`git fetch origin` 후 기존 로컬 main `f101cbe`가 원격 main `4a4a6e6`의 조상임을 확인했다. 로컬 전용 커밋은 0개, 뒤처진 커밋은 68개였으며 main을 체크아웃한 worktree도 없었다. 이 조건을 확인한 뒤 main 참조만 fast-forward했다.
+
+`feature/recurring-exceptions-clean`은 `4a4a6e6`에서 분기했고 작업 폴더는 `C:/Users/choim/Snoti-recurring-clean`이다. 기존 `b9ce25f`를 cherry-pick한 결과 커밋은 `6336985`다. `튜토리얼`, `minor-fix`, 기존 정기 일정 브랜치와 worktree는 보존한다. 다른 기능 브랜치의 독립 커밋이나 기본 프로젝트의 미커밋 파일은 가져오지 않았다.
+
+충돌은 일정 상세 `page.tsx`와 `src/lib/supabase/types.ts` 두 곳이었다. 최신 main의 일정 고정·완료 상태와 `replace_exam_plan` RPC를 유지하면서 예외 처리 상태 및 `delete_course_recurring_schedule` RPC를 함께 추가했다. 후속 호환성 수정은 이 문서와 `scripts/test-recurring-event-exceptions.cjs`에만 있다. 테스트 로더에 상대 TypeScript import를 지원하고 최신 가용 시간/재배치 및 메타데이터 보존 검증을 추가했다.
+
+원격 push, PR 생성, main 병합, 서비스 DB 마이그레이션은 수행하지 않았다. 검토 후 GitHub PR을 만들려면 이 worktree에서 `git push -u origin feature/recurring-exceptions-clean`을 실행하고 base `main`, compare `feature/recurring-exceptions-clean`으로 PR을 생성한다. 병합 전 스테이징에 `0047`을 적용해 실제 Supabase와 UI를 확인하고, main 변경이 추가됐다면 다시 동기화·검증한다.
 
 ## 남은 확인과 개선점
 
