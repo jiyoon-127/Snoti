@@ -361,6 +361,26 @@ export async function loadScheduleBlocks(
   return (data ?? []).map(toUiScheduleBlock);
 }
 
+// 홈의 실시간 타임라인 전용 조회. 시작 날짜 대신 구간 겹침으로 전날 시작한 일정까지 포함한다.
+// 기존 캘린더의 날짜/주/월 조회 의미는 loadScheduleBlocks에 그대로 둔다.
+export async function loadScheduleBlocksOverlapping(
+  supabase: TypedClient,
+  range: { startsAt: string; endsAt: string }
+): Promise<UiScheduleBlock[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+
+  const { data, error } = await supabase
+    .from("schedule_blocks")
+    .select(SCHEDULE_BLOCK_WITH_COURSE_SELECT)
+    .eq("user_id", user.id)
+    .lte("starts_at", range.endsAt)
+    .gte("ends_at", range.startsAt)
+    .order("starts_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toUiScheduleBlock);
+}
+
 // AI 배치 이유 화면(`/semester/schedule-preview/[blockId]`)에서 블록 하나만 조회할 때 쓴다.
 export async function loadScheduleBlockById(
   supabase: TypedClient,

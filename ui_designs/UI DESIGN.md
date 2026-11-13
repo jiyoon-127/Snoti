@@ -343,12 +343,10 @@ Use one visually dominant action per screen.
 Recommended order:
 
 1. Header with date/context and quick actions.
-2. Compact status or streak card.
-3. Today's schedule with the next item emphasized.
-4. Upcoming assignments.
-5. Exam preparation checklist.
-6. Compact statistics.
-7. Condition check-in.
+2. Today's schedule as the primary content, with current and next items emphasized.
+3. Existing setup, missed-study, and class check-in content when applicable.
+4. Focus shortcut, upcoming assignments, and exam preparation.
+5. Compact condition check-in at the bottom, with a persistent completed state.
 
 Rules:
 
@@ -356,6 +354,12 @@ Rules:
 - Use a filled primary card only for the most important next action.
 - Keep task groups inside one bordered list card rather than many separate cards.
 - The condition check-in may use emoji, but it should remain visually secondary.
+- The home timeline shows the previous, current, and next KST hour, including empty hours. Keep calendar date navigation independent.
+- Timeline geometry: `144px` per hour (`2.4px` per minute), for a `432px` three-hour grid. This scale preserves actual event duration while keeping the main timeline visible on mobile.
+- Clip blocks at the window boundaries and place overlapping blocks side by side. Keep blocks proportional; events under 40 minutes or groups over two columns also receive readable list rows with full-size touch targets.
+- Refresh the current-time indicator each minute and the range each hour, including midnight and returning from a background tab.
+- Home content has a `768px` maximum width and self-hosts Pretendard; existing colors, dark mode, and unrelated screens remain scoped to their current styles.
+- Condition options remain at least `44px` square. Reserve room on mobile so the fixed FAB cannot cover the options.
 
 ### 6.2 Calendar
 
