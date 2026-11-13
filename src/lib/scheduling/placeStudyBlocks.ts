@@ -144,6 +144,20 @@ function timeToMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
+// 외부 캘린더에서 가져온 하루 종일 일정(공휴일·행사·기념일 등)은 표시용으로 넣어 둔 경우가 많아서,
+// 빈 시간을 찾을 때 "찬 시간"으로 보지 않는다. 사용자가 직접 만든 "하루 비우기" 약속은 일부러 비운
+// 날이라 그대로 막는다(calendar_import_id가 없다).
+export function isImportedAllDayEvent(block: {
+  starts_at: string;
+  ends_at: string;
+  calendar_import_id: string | null;
+}): boolean {
+  return (
+    block.calendar_import_id !== null &&
+    Date.parse(block.ends_at) - Date.parse(block.starts_at) >= 24 * 60 * 60 * 1000
+  );
+}
+
 // 한국 시간(KST, UTC+9) 고정 오프셋으로 날짜+분(0~1439)을 timestamptz 문자열로 만든다.
 function toKstIso(dateIso: string, totalMinutes: number): string {
   return `${dateIso}T${minutesToTime(totalMinutes)}:00+09:00`;

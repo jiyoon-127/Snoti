@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
+import { isImportedAllDayEvent, placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { markBlocksRebalanced, markBlocksReplaced, saveRebalancedBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
@@ -56,7 +56,7 @@ export async function previewRebalance(
 
   const { data: existingBlocks, error: blocksError } = await supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at")
+    .select("starts_at, ends_at, calendar_import_id")
     .eq("user_id", user.id)
     .neq("id", input.blockId);
 
@@ -68,7 +68,7 @@ export async function previewRebalance(
 
   const result = placeStudyBlocks({
     semester,
-    fixedBlocks: (existingBlocks ?? []).map((block) => ({
+    fixedBlocks: (existingBlocks ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
       startsAt: block.starts_at,
       endsAt: block.ends_at,
     })),

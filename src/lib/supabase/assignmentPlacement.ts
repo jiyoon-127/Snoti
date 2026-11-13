@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
+import { isImportedAllDayEvent, placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
@@ -177,12 +177,16 @@ export async function previewAssignmentPlacement(
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
 
-  const { data: existingBlocks, error } = await supabase.from("schedule_blocks").select("starts_at, ends_at");
+  const { data: existingBlocks, error } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at, calendar_import_id");
   if (error) throw new Error(error.message);
 
   const result = placeStudyBlocks({
     semester,
-    fixedBlocks: (existingBlocks ?? []).map((block) => ({ startsAt: block.starts_at, endsAt: block.ends_at })),
+    fixedBlocks: (existingBlocks ?? [])
+      .filter((block) => !isImportedAllDayEvent(block))
+      .map((block) => ({ startsAt: block.starts_at, endsAt: block.ends_at })),
     tasks: [
       {
         id: assignment.id,

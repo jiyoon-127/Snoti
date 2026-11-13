@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import type { PlacedBlock, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
+import { isImportedAllDayEvent, type PlacedBlock, type SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
 import type { AppointmentRebalancePlan, RebalanceCandidateBlock } from "@/lib/scheduling/appointmentRebalance";
 import { markBlocksRebalanced, markBlocksReplaced, saveRebalancedBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
@@ -49,7 +49,7 @@ export async function loadMoveContext(supabase: TypedClient): Promise<MoveContex
   const [{ data, error }, semester, profile] = await Promise.all([
     supabase
       .from("schedule_blocks")
-      .select("id, title, tone, status, is_locked, starts_at, ends_at, course_id, assignment_id, exam_kind, courses(name)")
+      .select("id, title, tone, status, is_locked, starts_at, ends_at, course_id, assignment_id, exam_kind, calendar_import_id, courses(name)")
       .eq("user_id", user.id),
     loadSemester(supabase),
     loadProfile(supabase),
@@ -63,7 +63,8 @@ export async function loadMoveContext(supabase: TypedClient): Promise<MoveContex
     semester,
     sleep: profile?.sleep,
     dailyMaxMinutes: dailyMaxMinutesOf(profile),
-    blocks: (data ?? []).map((block) => ({
+    // 외부 캘린더의 하루 종일 일정은 표시용일 수 있어 빈 시간 계산에서 뺀다(isImportedAllDayEvent).
+    blocks: (data ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
       id: block.id,
       title: block.title,
       tone: block.tone,

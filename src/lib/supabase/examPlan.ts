@@ -6,7 +6,7 @@ import type { Database, Json } from "./types";
 import { loadSemester } from "./semesters";
 import { loadProfile } from "./profile";
 import { loadRecentAvgFatigue } from "./checkins";
-import { planExamStudyBlocks, type ExamStudyTask } from "@/lib/scheduling/placeStudyBlocks";
+import { isImportedAllDayEvent, planExamStudyBlocks, type ExamStudyTask } from "@/lib/scheduling/placeStudyBlocks";
 import { DEFAULT_EXAM_DAILY_MAX_MINUTES, DEFAULT_EXAM_SETTINGS, applyStudyFeedback, type ExamSettings, type StudyFeedback } from "@/lib/scheduling/examConfig";
 import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
 
@@ -84,7 +84,7 @@ export function computeExamPlan(data: Awaited<ReturnType<typeof loadExamPlanning
     previousAdjustments: Object.fromEntries(data.exams.map((e) => [`${e.courseId}:${e.kind}`, feedback?.date ? e.dateAdjustments[feedback.date] ?? 1 : e.adjustment])),
     dailyMaxMinutes: data.profile?.preferredDailyMaxMinutes ?? DEFAULT_EXAM_DAILY_MAX_MINUTES,
     preferredWindows: data.profile?.preferredWindows, recentAvgFatigue: data.fatigue, sleep: data.profile?.sleep,
-    existingBlocks: data.blocks.map((b) => {
+    existingBlocks: data.blocks.filter((b) => !isImportedAllDayEvent(b)).map((b) => {
       // 이전 버전의 시험 블록은 정확한 과목/제목이 일치할 때 학습량에만 포함한다.
       // exam_kind가 없는 기록은 자동으로 교체하지 않는다.
       const legacy = !b.exam_kind && b.tone === "study" && b.is_ai_placed && !b.assignment_id && !b.calendar_import_id && !b.routine_id

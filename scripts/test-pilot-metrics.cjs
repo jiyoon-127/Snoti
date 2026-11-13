@@ -228,3 +228,14 @@ test("재조정 수락률은 받아들임 ÷ (받아들임 + 거절), 앱 없이
   assert.equal(m.alerts.alertedBlocksRate, 1);
   assert.equal(m.alerts.notAlertedBlocksRate, 0);
 });
+
+test("외부 캘린더의 하루 종일 일정만 빈 시간 계산에서 뺀다", () => {
+  const { isImportedAllDayEvent } = require("../src/lib/scheduling/placeStudyBlocks.ts");
+  const allDay = { starts_at: "2026-11-16T00:00:00+09:00", ends_at: "2026-11-17T00:00:00+09:00" };
+  assert.equal(isImportedAllDayEvent({ ...allDay, calendar_import_id: "imp" }), true);
+  assert.equal(isImportedAllDayEvent({ ...allDay, calendar_import_id: null }), false); // 직접 만든 "하루 비우기"
+  assert.equal(
+    isImportedAllDayEvent({ starts_at: "2026-11-16T10:00:00+09:00", ends_at: "2026-11-16T12:00:00+09:00", calendar_import_id: "imp" }),
+    false
+  );
+});

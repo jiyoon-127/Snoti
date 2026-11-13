@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
+import { isImportedAllDayEvent, placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadRecentAvgFatigue } from "@/lib/supabase/checkins";
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
 
     const { data: existingBlocks, error: blocksError } = await supabase
       .from("schedule_blocks")
-      .select("starts_at, ends_at, tone, assignment_id");
+      .select("starts_at, ends_at, tone, assignment_id, calendar_import_id");
 
     if (blocksError) {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
 
     const result = placeStudyBlocks({
       semester: { startDate: semester.start_date, endDate: semester.end_date },
-      fixedBlocks: (existingBlocks ?? []).map((block) => ({
+      fixedBlocks: (existingBlocks ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
         startsAt: block.starts_at,
         endsAt: block.ends_at,
       })),

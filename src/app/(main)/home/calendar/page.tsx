@@ -11,6 +11,8 @@ import { AssignmentDuplicateBanner } from "@/components/features/syllabus/Assign
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
+import { conflictDismissalKey, dismissConflict, loadConflictDismissals } from "@/lib/supabase/conflictDismissals";
 import {
   loadScheduleBlocks,
   confirmCalendarImportDuplicate,
@@ -31,6 +33,7 @@ import { confirmAssignmentDuplicate, dismissAssignmentDuplicate, loadCourseSumma
 import { loadRoutineSummaries } from "@/lib/supabase/routines";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { buildCourseColorIndexMap } from "@/lib/scheduling/courseColors";
+import { isImportedAllDayEvent } from "@/lib/scheduling/placeStudyBlocks";
 import {
   buildCurrentWeek,
   todayDateOnly,
@@ -62,22 +65,41 @@ function currentYearMonth(): { year: number; month: number } {
   return { year, month };
 }
 
-// 오늘 일정 중 실제로 시간이 겹치는 쌍을 찾는다. study 블록만 옮길 수 있으니(수업/개인 일정은 고정),
+// 외부 캘린더의 하루 종일 일정(공휴일·행사 등, 표시용일 수 있음)과 길이가 0인 마감 표시는 그 시간을
+// 실제로 쓰는 일이 아니라서 공부와 "겹친다"고 보지 않는다 — 안 그러면 그날 공부마다 겹침 알림이 뜬다.
+// 배치도 같은 기준(isImportedAllDayEvent)으로 이런 일정을 빈 시간 계산에서 뺀다.
+function occupiesTime(block: UiScheduleBlock): boolean {
+  return (
+    Date.parse(block.endsAt) > Date.parse(block.startsAt) &&
+    !isImportedAllDayEvent({
+      starts_at: block.startsAt,
+      ends_at: block.endsAt,
+      calendar_import_id: block.calendarImportId ?? null,
+    })
+  );
+}
+
+// 그날 일정 중 실제로 시간이 겹치는 쌍을 찾는다. study 블록만 옮길 수 있으니(수업/개인 일정은 고정),
 // 겹치는 쌍 중 study 쪽이 있는 첫 번째 쌍만 처리한다 (3개 이상 겹치는 복잡한 경우는 이번 범위 밖).
+// 사용자가 이미 괜찮다고 한(취소한) 겹침은 건너뛴다 — 예전엔 취소를 기억하지 않아 화면에 들어올
+// 때마다 같은 겹침을 또 물어서 알림이 계속 뜬다는 피드백이 있었다.
 function findConflict(
-  blocks: UiScheduleBlock[]
+  blocks: UiScheduleBlock[],
+  dismissed: Set<string>
 ): { studyBlock: UiScheduleBlock; otherBlock: UiScheduleBlock } | null {
-  for (let i = 0; i < blocks.length; i++) {
-    for (let j = i + 1; j < blocks.length; j++) {
-      const a = blocks[i];
-      const b = blocks[j];
+  const candidates = blocks.filter(occupiesTime);
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      const a = candidates[i];
+      const b = candidates[j];
       const overlaps =
         new Date(a.startsAt).getTime() < new Date(b.endsAt).getTime() &&
         new Date(b.startsAt).getTime() < new Date(a.endsAt).getTime();
       if (!overlaps) continue;
 
-      if (a.tone === "study") return { studyBlock: a, otherBlock: b };
-      if (b.tone === "study") return { studyBlock: b, otherBlock: a };
+      const pair =
+        a.tone === "study" ? { studyBlock: a, otherBlock: b } : b.tone === "study" ? { studyBlock: b, otherBlock: a } : null;
+      if (pair && !dismissed.has(conflictDismissalKey(pair))) return pair;
     }
   }
   return null;
@@ -91,7 +113,23 @@ export default function CalendarPage({
   const router = useRouter();
   const { resolved, date } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
-  const [dismissedConflict, setDismissedConflict] = useState(resolved === "1");
+  // 재배치 화면에서 방금 해결하고 돌아온 경우 — 이번 방문에서는 겹침 배너를 띄우지 않는다.
+  const dismissedConflict = resolved === "1";
+  // "일정이 겹쳐요"에서 취소한 겹침(계정 단위로 DB에 저장) — 그날 일정을 불러올 때 같이 불러온다.
+  const [dismissedConflicts, setDismissedConflicts] = useState<Set<string>>(new Set());
+
+  async function handleDismissConflict(studyBlock: UiScheduleBlock, otherBlock: UiScheduleBlock) {
+    const pair = { studyBlock, otherBlock };
+    setDismissedConflicts((current) => new Set(current).add(conflictDismissalKey(pair)));
+    const supabase = createClient();
+    try {
+      await dismissConflict(supabase, pair);
+    } catch {
+      // 저장에 실패해도 이번 방문에서는 숨긴다(다음에 한 번 더 물을 뿐이다).
+    }
+    // 재배치 제안을 받아들이지 않은 것도 기록해야 "재조정 수락률"이 받아들인 쪽으로만 치우치지 않는다.
+    await logRebalanceChoice(supabase, "conflict", "dismissed");
+  }
 
   // "내일 일정 보기"(스트릭 화면)처럼 특정 날짜를 바로 보여주고 싶을 때 ?date=YYYY-MM-DD로 넘긴다.
   const [displayedDate, setDisplayedDate] = useState(() => date || todayDateOnly());
@@ -179,7 +217,12 @@ export default function CalendarPage({
             loadAssignmentsDueOn(supabase, displayedDate),
             loadExamsDueOn(supabase, displayedDate),
           ]);
+          const dismissed = await loadConflictDismissals(
+            supabase,
+            result.filter((block) => block.tone === "study").map((block) => block.id)
+          );
           if (!cancelled) {
+            setDismissedConflicts(dismissed);
             setDayItems(result);
             setDueAssignments(dueResult);
             setDueExams(dueExamResult);
@@ -477,14 +520,14 @@ export default function CalendarPage({
                   );
                 })()}
                 {(() => {
-                  const conflict = findConflict(dayItems);
+                  const conflict = findConflict(dayItems, dismissedConflicts);
                   if (!conflict || dismissedConflict) return null;
                   return (
                     <ConflictBanner
                       newEventText={`${scheduleBlockDisplayTitle(conflict.otherBlock)} ${toTimeRangeLabel(conflict.otherBlock.startsAt, conflict.otherBlock.endsAt)}`}
                       conflictText={`${scheduleBlockDisplayTitle(conflict.studyBlock)} (${toTimeRangeLabel(conflict.studyBlock.startsAt, conflict.studyBlock.endsAt)})`}
                       aiSuggestion="빈 시간에 다시 배치할 수 있어요"
-                      onCancel={() => setDismissedConflict(true)}
+                      onCancel={() => handleDismissConflict(conflict.studyBlock, conflict.otherBlock)}
                       onConfirm={() =>
                         router.push(`${REBALANCE_ROUTE}?blockId=${conflict.studyBlock.id}`)
                       }

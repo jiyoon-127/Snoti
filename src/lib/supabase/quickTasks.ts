@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import { placeStudyBlocks, type PlacedBlock, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
+import {
+  isImportedAllDayEvent,
+  placeStudyBlocks,
+  type PlacedBlock,
+  type PlacementTask,
+} from "@/lib/scheduling/placeStudyBlocks";
 import { planDeadlineSqueeze } from "@/lib/scheduling/deadlineSqueeze";
 import {
   applyMovesInPlace,
@@ -102,7 +107,7 @@ export async function previewQuickTaskPlacement(
 
   const { data: existingBlocks, error } = await supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at");
+    .select("starts_at, ends_at, calendar_import_id");
 
   if (error) {
     throw new Error(error.message);
@@ -138,7 +143,7 @@ export async function previewQuickTaskPlacement(
   const now = new Date().toISOString();
   const base = {
     semester,
-    fixedBlocks: (existingBlocks ?? []).map((block) => ({
+    fixedBlocks: (existingBlocks ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
       startsAt: block.starts_at,
       endsAt: block.ends_at,
     })),

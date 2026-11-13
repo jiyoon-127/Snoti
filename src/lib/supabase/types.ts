@@ -420,6 +420,36 @@ export type Database = {
           },
         ];
       };
+      conflict_dismissals: {
+        Row: {
+          id: string;
+          user_id: string;
+          study_block_id: string;
+          other_block_id: string;
+          study_starts_at: string;
+          other_starts_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          study_block_id: string;
+          other_block_id: string;
+          study_starts_at: string;
+          other_starts_at: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          study_block_id?: string;
+          other_block_id?: string;
+          study_starts_at?: string;
+          other_starts_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       semesters: {
         Row: {
           id: string;
