@@ -332,6 +332,48 @@ export type Database = {
           },
         ];
       };
+      recurring_event_exceptions: {
+        Row: {
+          id: string;
+          course_id: string | null;
+          routine_id: string | null;
+          occurrence_date: string;
+          deleted_blocks: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id?: string | null;
+          routine_id?: string | null;
+          occurrence_date: string;
+          deleted_blocks?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string | null;
+          routine_id?: string | null;
+          occurrence_date?: string;
+          deleted_blocks?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "recurring_event_exceptions_course_id_fkey";
+            columns: ["course_id"];
+            isOneToOne: false;
+            referencedRelation: "courses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "recurring_event_exceptions_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       routines: {
         Row: {
           id: string;
@@ -983,8 +1025,24 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      delete_routine_recurring_schedule: {
+        Args: { p_routine_id: string };
+        Returns: undefined;
+      };
+      cancel_recurring_occurrence: {
+        Args: { p_course_id: string | null; p_routine_id: string | null; p_occurrence_date: string };
+        Returns: Json;
+      };
+      restore_recurring_occurrence: {
+        Args: { p_exception_id: string };
+        Returns: undefined;
+      };
       replace_exam_plan: {
         Args: { expected_blocks: Json; expected_courses: Json; replace_ids: string[]; new_blocks: Json; course_settings: Json };
+        Returns: undefined;
+      };
+      delete_course_recurring_schedule: {
+        Args: { p_course_id: string };
         Returns: undefined;
       };
       get_friend_streak_activity: {

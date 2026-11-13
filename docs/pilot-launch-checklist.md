@@ -18,9 +18,12 @@ Supabase 대시보드 → SQL Editor에서 실행해요.
      exists(select 1 from information_schema.columns where table_name='profiles' and column_name='focus_start_daily_limit') as m0042,
      exists(select 1 from information_schema.tables where table_name='pilot_events') as m0043,
      exists(select 1 from information_schema.columns where table_name='schedule_blocks' and column_name='rebalanced_at') as m0044,
-     exists(select 1 from information_schema.tables where table_name='conflict_dismissals') as m0045;
+     exists(select 1 from information_schema.tables where table_name='conflict_dismissals') as m0045,
+     exists(select 1 from information_schema.tables where table_name='recurring_event_exceptions') as m0047,
+     exists(select 1 from information_schema.columns where table_name='recurring_event_exceptions' and column_name='deleted_blocks') as m0048;
    ```
-2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql` → `0041_notification_preferences.sql` → `0042_focus_start_daily_limit.sql` → `0043_pilot_measurement.sql` → `0044_rebalance_tracking.sql` → `0045_conflict_dismissals.sql`)
+2. `false`인 것만, **번호 순서대로** 파일 내용을 붙여넣어 실행해요. (`supabase/migrations/0038_pilot_metrics.sql` → `0039_sleep_schedule.sql` → `0040_client_errors.sql` → `0041_notification_preferences.sql` → `0042_focus_start_daily_limit.sql` → `0043_pilot_measurement.sql` → `0044_rebalance_tracking.sql` → `0045_conflict_dismissals.sql` → `0047_recurring_event_exceptions.sql` → `0048_recurring_exception_undo.sql`)
+   - 0046은 아직 없는 번호예요(다른 작업용으로 비어 있음). 0047·0048은 파일 맨 앞에 `begin;`, 맨 끝에 `commit;`을 붙여 한 번에 실행해요 — 중간에 오류가 나면 전부 없던 일이 돼요
    - 0037 이전 것 중에 `false`가 있으면, 그 번호부터 차례로 실행해요
 3. 같은 파일을 두 번 실행하면 "이미 있음" 에러가 나요 — 1번 확인을 꼭 먼저 하세요
 

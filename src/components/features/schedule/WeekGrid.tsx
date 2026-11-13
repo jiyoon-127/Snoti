@@ -2,6 +2,7 @@ import { TONE_GRID_STYLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { toDateOnly, toHourKst, scheduleBlockDisplayTitle, type WeekDayInfo } from "@/lib/scheduling/format";
 import { COURSE_COLOR_COUNT } from "@/lib/scheduling/courseColors";
+import type { DeletedCalendarBlock } from "@/components/features/schedule/DeletedScheduleCard";
 
 // 대표 시간대 9~21시를 매시간 단위로 보여준다 (그 주에 실제 존재하는 시간대만 계산하는 대신,
 // 디자인이 깨지지 않는 선에서 단순하게 넓은 고정 범위를 쓰기로 함)
@@ -137,6 +138,9 @@ export function WeekGrid({
   courseColorIndexById = new Map(),
   courseDeadlines = [],
   onSelectBlock,
+  deletedBlocks = [],
+  restoringIds = new Set(),
+  onUndo = () => {},
 }: {
   weekDays: WeekDayInfo[];
   blocks: UiScheduleBlock[];
@@ -146,6 +150,9 @@ export function WeekGrid({
   // 그 주에 마감인 과제들의 (날짜, 과목id) — 날짜 칸 아래에 그 과목 색 동그라미로 표시한다.
   courseDeadlines?: { dateIso: string; courseId: string }[];
   onSelectBlock: (block: UiScheduleBlock) => void;
+  deletedBlocks?: DeletedCalendarBlock[];
+  restoringIds?: Set<string>;
+  onUndo?: (id: string) => void;
 }) {
   const courseLegend = courseLegendFrom(blocks);
   const deadlinesByDate = deadlineCourseIdsByDate(courseDeadlines);
@@ -193,6 +200,14 @@ export function WeekGrid({
                     courseColorIndexById={courseColorIndexById}
                     onSelect={onSelectBlock}
                   />
+                  {deletedBlocks.filter((block) => toDateOnly(block.startsAt) === day.dateIso && toHourKst(block.startsAt) === hour).map((block) => (
+                    <button key={block.id} type="button" disabled={restoringIds.has(block.deletionId)}
+                      onClick={() => onUndo(block.deletionId)} aria-label={`${scheduleBlockDisplayTitle(block)} 삭제 되돌리기`}
+                      className="mt-1 flex min-h-11 w-full flex-col items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-100 text-slate-500 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                      <span className="text-[10px] opacity-50 line-through">삭제됨</span>
+                      <span className="text-base" aria-hidden="true">↶</span>
+                    </button>
+                  ))}
                 </div>
               ))}
             </div>
