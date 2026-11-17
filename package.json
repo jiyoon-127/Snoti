@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:home": "node --test --test-isolation=none scripts/test-home-timeline.cjs"
   },
   "dependencies": {
     "@google/genai": "^2.22.0",

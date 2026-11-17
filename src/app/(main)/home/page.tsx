@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import localFont from "next/font/local";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
@@ -16,7 +17,7 @@ import { MissedStudyCard } from "@/components/features/home/MissedStudyCard";
 import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
 import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { loadScheduleBlocksOverlapping, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
@@ -28,8 +29,17 @@ import {
   checkinDismissalKey,
   type ClassCheckinSuppression,
 } from "@/lib/supabase/classCheckinDismissals";
-import { todayDateOnly } from "@/lib/scheduling/format";
+import { toDateOnly } from "@/lib/scheduling/format";
+import { homeScheduleRange } from "@/lib/scheduling/homeTimeline";
+import { useCurrentMinute } from "@/hooks/useCurrentMinute";
 import { reportClientError } from "@/lib/errorReporting";
+
+const pretendard = localFont({
+  src: "../../../../public/fonts/PretendardVariable.woff2",
+  display: "swap",
+  weight: "100 900",
+  fallback: ["Noto Sans KR", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+});
 
 // `/home` — 홈 대시보드 (ui_designs/09_home.png)
 const DEFAULT_USER_NAME = "사용자";
@@ -66,6 +76,9 @@ function findRecentlyEndedClass(
 
 export default function HomePage() {
   const router = useRouter();
+  const now = useCurrentMinute();
+  const currentHour = Math.floor(now / 3600000);
+  const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [todayItems, setTodayItems] = useState<UiScheduleBlock[] | null>(null);
   const [checkinSuppression, setCheckinSuppression] = useState<ClassCheckinSuppression>({
@@ -95,7 +108,8 @@ export default function HomePage() {
     async function load() {
       try {
         const supabase = createClient();
-        const today = todayDateOnly();
+        const loadedAt = Date.now();
+        const today = toDateOnly(new Date(loadedAt).toISOString());
         // 일정 조회가 실패해도 이름과 스트릭은 각각 불러온 결과를 표시한다.
         const headerPromise = Promise.allSettled([loadProfile(supabase), loadStreakInfo(supabase)]).then(([profile, streak]) => {
           if (cancelled) return;
@@ -111,7 +125,7 @@ export default function HomePage() {
           unreadCount,
           gettingStartedResult,
         ] = await Promise.all([
-          loadScheduleBlocks(supabase, { from: today, to: today }),
+          loadScheduleBlocksOverlapping(supabase, homeScheduleRange(loadedAt)),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
           loadTodayCheckin(supabase),
@@ -132,6 +146,8 @@ export default function HomePage() {
 
         if (!cancelled) {
           setTodayItems(scheduleResult);
+          setLoadedDate(today);
+          setLoadError(null);
           setCheckinSuppression(suppressionResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExams(upcomingExamsResult.exams);
@@ -160,7 +176,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [currentHour]);
 
   // 필요한 데이터가 전부 도착할 때까지는 로딩 화면을 표시한다 (아래 isReady 주석 참고).
   if (!isReady) {
@@ -174,7 +190,7 @@ export default function HomePage() {
   const recentlyEndedClass = todayItems ? findRecentlyEndedClass(todayItems, checkinSuppression) : null;
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className={`${pretendard.className} mx-auto flex w-full max-w-3xl flex-1 flex-col`}>
       <div className="flex items-center justify-between px-4 pt-6">
         <div className="flex items-center gap-2">
           <Logo className="h-10 w-auto" />
@@ -216,6 +232,32 @@ export default function HomePage() {
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         <div className="flex flex-col gap-4">
+          {loadError && (
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
+              {loadError}
+            </div>
+          )}
+          {!loadError && todayItems === null && (
+            <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
+          )}
+          {!loadError && todayItems !== null && (
+            <TodaySchedule
+              items={todayItems}
+              now={now}
+              rightAction={
+                showExamPlan && (
+                  <Link
+                    href="/exams"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full bg-rose-50 px-3 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                  >
+                    <ClipboardIcon className="h-4 w-4" />
+                    시험 계획
+                  </Link>
+                )
+              }
+            />
+          )}
+
           {gettingStarted && !(gettingStarted.hasSemester && gettingStarted.hasCourses) && (
             <GettingStartedCard
               hasSemester={gettingStarted.hasSemester}
@@ -231,39 +273,6 @@ export default function HomePage() {
               contextLabel="수업 직후 알림"
               question="새 과제 있나요?"
               classEndsAt={recentlyEndedClass.endsAt}
-            />
-          )}
-          <FatigueCheckinCard
-            initialScore={todayFatigueScore}
-            onSubmit={async (score) => {
-              const supabase = createClient();
-              await saveTodayCheckin(supabase, score);
-              setTodayFatigueScore(score);
-            }}
-          />
-
-          {loadError && (
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
-              {loadError}
-            </div>
-          )}
-          {!loadError && todayItems === null && (
-            <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
-          )}
-          {!loadError && todayItems !== null && (
-            <TodaySchedule
-              items={todayItems}
-              rightAction={
-                showExamPlan && (
-                  <Link
-                    href="/exams"
-                    className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-                  >
-                    <ClipboardIcon className="h-4 w-4" />
-                    시험 계획
-                  </Link>
-                )
-              }
             />
           )}
 
@@ -290,6 +299,18 @@ export default function HomePage() {
               />
             </div>
           )}
+          {loadedDate === toDateOnly(new Date(now).toISOString()) && (
+            <FatigueCheckinCard
+              key={loadedDate}
+              initialScore={todayFatigueScore}
+              onSubmit={async (score) => {
+                const supabase = createClient();
+                await saveTodayCheckin(supabase, score);
+                setTodayFatigueScore(score);
+              }}
+            />
+          )}
+
         </div>
       </div>
     </div>
