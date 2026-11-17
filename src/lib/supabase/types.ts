@@ -1034,7 +1034,7 @@ export type Database = {
         Returns: Json;
       };
       restore_recurring_occurrence: {
-        Args: { p_exception_id: string };
+        Args: { p_exception_id: string; p_allow_overlap?: boolean };
         Returns: undefined;
       };
       replace_exam_plan: {

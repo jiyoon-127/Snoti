@@ -16,7 +16,9 @@ export type RebalanceTrigger =
   | "deadline_change"
   | "conflict"
   | "incomplete"
-  | "deadline_squeeze";
+  | "deadline_squeeze"
+  // restore_conflict: 휴강(하루 삭제)을 되돌리는데 그 시간에 공부가 있어 옮기자는 제안(캘린더)
+  | "restore_conflict";
 // 받아들임: rebalanced(제안대로) · manual(직접 시간 골라 옮김) · moved_study · moved
 // 거절: dismissed · appointment_only · kept · skipped
 // completed: 못 한 공부가 사실은 앱 없이 한 것이었음 (재조정 판단에서 뺀다)

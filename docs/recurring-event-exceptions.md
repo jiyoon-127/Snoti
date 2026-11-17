@@ -28,7 +28,9 @@
 
 `0048`은 예외에 `deleted_blocks` 스냅샷을 추가한다. 서버 트리거가 실제 삭제한 본인 소유 행에서만 스냅샷을 만들므로 클라이언트가 복원 내용을 위조할 수 없다. `cancel_recurring_occurrence`는 로그인·원본 ID·날짜를 검사하고, 트리거에서도 원본 소유권을 직접 확인한 뒤 기존 SELECT/INSERT RLS와 함께 적용한다. 삭제와 스냅샷 반환은 한 번에 처리하며, 중복 요청에는 기존 예외 ID와 최초 스냅샷을 돌려준다.
 
-`restore_recurring_occurrence`는 원본 및 예외를 잠근 뒤 최신 스냅샷을 다시 조회한다. 같은 사용자의 다른 블록과 시간이 겹치면 SQLSTATE `23P01`, detail `recurring_occurrence_restore_conflict`, 한국어 안내 메시지를 반환한다. 이 경우 삭제 예외·기존 일정·스냅샷은 모두 유지되며 UI의 흐린 카드도 남아 재시도할 수 있다. 시간 구간은 `[시작, 종료)`여서 끝과 시작이 맞닿는 일정은 허용한다. 자정 경계도 절대 시각으로 비교한다.
+`restore_recurring_occurrence`는 원본 및 예외를 잠근 뒤 최신 스냅샷을 다시 조회한다. 같은 사용자의 다른 블록과 시간이 겹치면 SQLSTATE `23P01`, detail `recurring_occurrence_restore_conflict`, 한국어 안내 메시지를 반환한다. 이 경우 삭제 예외·기존 일정·스냅샷은 모두 유지되며 UI의 흐린 카드도 남아 재시도할 수 있다.
+
+`0049`부터는 이 경우 앱이 확인 창을 띄운다(`CalendarUndoProvider`). 겹친 공부는 약속 추가 때와 같은 계산(`planStudyBlockMoves`)으로 옮길 자리를 미리 보여주고, 약속·수업·고정한 공부·옮길 자리가 없는 공부는 "겹친 채로 남아요"로 보여준다. 사용자가 확인하면 `restore_recurring_occurrence(id, p_allow_overlap => true)`로 겹쳐도 되돌린 뒤 공부를 옮긴다. 인자를 생략하면(false) 위와 똑같이 멈춘다. 선택은 `pilot_events`에 `restore_conflict`로 남는다. 시간 구간은 `[시작, 종료)`여서 끝과 시작이 맞닿는 일정은 허용한다. 자정 경계도 절대 시각으로 비교한다.
 
 충돌 검사와 복원 사이에 다른 쓰기가 들어오지 않도록 기존 `replace_exam_plan`과 동일하게 `courses` → `schedule_blocks` 순서의 `SHARE ROW EXCLUSIVE` 잠금을 먼저 얻는다. 취소 트리거·복원·전체 삭제가 동일한 순서로 잠근다. 이 잠금은 일반 SELECT는 허용하지만 INSERT/UPDATE/DELETE와 충돌한다([PostgreSQL 잠금 문서](https://www.postgresql.org/docs/current/explicit-locking.html)). 사용자별 잠금이 아니라 두 테이블의 동시 쓰기를 짧게 직렬화하므로 서비스 규모가 커지면 모든 쓰기 경로를 포함한 잠금 설계를 다시 검토해야 한다. 복원 이후 시작하는 일반 일정 편집 자체에 새로운 전역 충돌 금지 제약을 추가한 것은 아니다.
 

@@ -337,6 +337,17 @@ async function main() {
     assert.equal((await blockFor(otherRoutine, "2026-11-23")).id, original.id);
     await deleteScheduleBlockById(client(), touching.id);
   });
+  await check("restore with p_allow_overlap brings back the occurrence next to an overlapping event", async () => {
+    const original = await blockFor(otherRoutine, "2026-11-30");
+    const deletion = await deleteRecurringOccurrence(client(), original);
+    const inserted = (await db.query("insert into public.schedule_blocks(user_id,title,tone,starts_at,ends_at) values ($1,'옮길 공부','study',$2,$3) returning id", [owner, original.startsAt, original.endsAt])).rows[0];
+    await assert.rejects(() => db.query("select public.restore_recurring_occurrence($1)", [deletion.id]), (error) => error.code === "23P01");
+    await db.query("select public.restore_recurring_occurrence($1, true)", [deletion.id]);
+    assert.equal((await blockFor(otherRoutine, "2026-11-30")).id, original.id);
+    assert.equal(await count("from public.recurring_event_exceptions where id=$1", [deletion.id]), 0);
+    assert.equal(await count("from public.schedule_blocks where id=$1", [inserted.id]), 1);
+    await deleteScheduleBlockById(client(), inserted.id);
+  });
   await check("an event owned by another user does not block restoration", async () => {
     const original = await blockFor(otherRoutine, "2026-11-16");
     const deletion = await deleteRecurringOccurrence(client(), original);

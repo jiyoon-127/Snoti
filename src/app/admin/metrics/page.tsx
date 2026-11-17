@@ -57,6 +57,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   conflict: "일정 겹침",
   incomplete: "집중 모드 미완료",
   deadline_squeeze: "마감 임박(덜 급한 공부 미루기)",
+  restore_conflict: "휴강 되돌리기(겹친 공부 옮기기)",
 };
 const CHOICE_LABELS: Record<string, string> = {
   rebalanced: "다시 배치",
