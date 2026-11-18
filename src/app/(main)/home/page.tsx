@@ -229,8 +229,8 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* 머리(로고·이름)와 "오늘의 일정" 사이가 너무 붙어 보인다는 피드백으로 위 여백을 넓혔다(pt-6 → pt-10). */}
-      <div className="flex-1 overflow-y-auto px-4 pt-10 pb-24">
+      {/* 머리(로고·이름)와 "오늘의 일정" 사이가 너무 붙어 보인다는 피드백으로 위 여백을 넓혔다(pt-6 → pt-8). */}
+      <div className="flex-1 overflow-y-auto px-4 pt-8 pb-24">
         <div className="flex flex-col gap-4">
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
