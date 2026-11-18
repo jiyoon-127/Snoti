@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./types";
 import { loadSemester } from "./semesters";
 import { loadProfile } from "./profile";
-import { loadRecentAvgFatigue } from "./checkins";
+import { loadTodayCheckin } from "./checkins";
 import { isImportedAllDayEvent, planExamStudyBlocks, type ExamStudyTask } from "@/lib/scheduling/placeStudyBlocks";
 import { DEFAULT_EXAM_DAILY_MAX_MINUTES, DEFAULT_EXAM_SETTINGS, applyStudyFeedback, type ExamSettings, type StudyFeedback } from "@/lib/scheduling/examConfig";
 import { MIDTERM_SUBSTITUTE_TITLE, FINAL_SUBSTITUTE_TITLE } from "@/lib/scheduling/examSubstitute";
@@ -35,7 +35,8 @@ export async function loadExamPlanningData(supabase: Client, userId: string) {
     supabase.from("courses").select("*").eq("user_id", userId).order("id"),
     supabase.from("schedule_blocks").select("*").eq("user_id", userId).order("id"),
     supabase.from("assignments").select("course_id,title"),
-    loadSemester(supabase), loadProfile(supabase), loadRecentAvgFatigue(supabase),
+    loadSemester(supabase), loadProfile(supabase),
+    loadTodayCheckin(supabase).then((checkin) => checkin?.fatigueScore ?? null).catch(() => null),
   ]);
   for (const result of [coursesResult, blocksResult, assignmentsResult]) if (result.error) throw new Error(result.error.message);
   if (!semester) throw new Error("먼저 학기 시작일과 종료일을 등록해주세요.");
@@ -83,7 +84,7 @@ export function computeExamPlan(data: Awaited<ReturnType<typeof loadExamPlanning
     semester: data.semester, tasks, now, feedback,
     previousAdjustments: Object.fromEntries(data.exams.map((e) => [`${e.courseId}:${e.kind}`, feedback?.date ? e.dateAdjustments[feedback.date] ?? 1 : e.adjustment])),
     dailyMaxMinutes: data.profile?.preferredDailyMaxMinutes ?? DEFAULT_EXAM_DAILY_MAX_MINUTES,
-    preferredWindows: data.profile?.preferredWindows, recentAvgFatigue: data.fatigue, sleep: data.profile?.sleep,
+    preferredWindows: data.profile?.preferredWindows, todayFatigueScore: data.fatigue, sleep: data.profile?.sleep,
     existingBlocks: data.blocks.filter((b) => !isImportedAllDayEvent(b)).map((b) => {
       // 이전 버전의 시험 블록은 정확한 과목/제목이 일치할 때 학습량에만 포함한다.
       // exam_kind가 없는 기록은 자동으로 교체하지 않는다.

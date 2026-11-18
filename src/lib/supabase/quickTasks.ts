@@ -18,6 +18,7 @@ import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
 import { loadDurationCorrectionFactor } from "@/lib/supabase/durationCorrection";
+import { loadTodayCheckin } from "@/lib/supabase/checkins";
 import { defaultDueTime } from "@/lib/supabase/courses";
 import { todayDateOnly, addMinutesToIso } from "@/lib/scheduling/format";
 
@@ -107,7 +108,7 @@ export async function previewQuickTaskPlacement(
 
   const { data: existingBlocks, error } = await supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at, calendar_import_id");
+    .select("starts_at, ends_at, tone, calendar_import_id");
 
   if (error) {
     throw new Error(error.message);
@@ -118,9 +119,10 @@ export async function previewQuickTaskPlacement(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [profile, correctionFactor] = await Promise.all([
+  const [profile, correctionFactor, todayCheckin] = await Promise.all([
     loadProfile(supabase),
     user ? loadDurationCorrectionFactor(supabase, user.id) : Promise.resolve(1),
+    loadTodayCheckin(supabase).catch(() => null),
   ]);
   // 사용자가 직접 고른 시간("1시간")은 그대로 지키고, 고르지 않아 기본값을 쓸 때만 개인화 보정을 곱한다
   // — 고른 값과 다른 길이로 배치되면 오히려 헷갈린다.
@@ -146,8 +148,11 @@ export async function previewQuickTaskPlacement(
     fixedBlocks: (existingBlocks ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
       startsAt: block.starts_at,
       endsAt: block.ends_at,
+      tone: block.tone,
     })),
     dailyMaxMinutes,
+    // 오늘 컨디션에 따라 오늘 새로 넣는 양만 살짝 달라진다(placeStudyBlocks의 conditionMultiplier).
+    todayFatigueScore: todayCheckin?.fatigueScore ?? null,
     sleep: profile?.sleep,
     now,
   };
@@ -170,6 +175,7 @@ export async function previewQuickTaskPlacement(
     protectedIds: new Set(allBlocks.filter((block) => block.examKind).map((block) => block.id)),
     task: { ...task, deadlineAt: draft.dueAt },
     dailyMaxMinutes,
+    todayFatigueScore: base.todayFatigueScore,
     sleep: profile?.sleep,
     now,
   });

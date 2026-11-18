@@ -36,6 +36,7 @@ export function planDeadlineSqueeze(input: {
   protectedIds?: Set<string>;
   task: PlacementTask & { deadlineAt: string };
   dailyMaxMinutes: number;
+  todayFatigueScore?: number | null;
   sleep?: SleepSchedule | null;
   now: string;
 }): DeadlineSqueezePlan | null {
@@ -59,9 +60,10 @@ export function planDeadlineSqueeze(input: {
       semester: input.semester,
       fixedBlocks: input.allBlocks
         .filter((block) => !bumpIds.has(block.id))
-        .map((block) => ({ startsAt: block.startsAt, endsAt: block.endsAt })),
+        .map((block) => ({ startsAt: block.startsAt, endsAt: block.endsAt, tone: block.tone })),
       tasks: [input.task],
       dailyMaxMinutes: input.dailyMaxMinutes,
+      todayFatigueScore: input.todayFatigueScore,
       sleep: input.sleep,
       now: input.now,
     });

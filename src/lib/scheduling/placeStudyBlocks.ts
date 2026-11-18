@@ -9,7 +9,7 @@
 // 5) 하루 총 학습 배치량이 dailyMaxMinutes를 넘지 않게 다음 날로 넘김
 // 6) 선호 시간대(preferredWindows)가 있으면 그 시간대를 먼저 훑고, 못 채우면 전체 범위로 확장
 //    (전체 범위 = 수면 시간을 입력했으면 "기상 1시간 후~취침 1시간 전", 아니면 08:00~23:00)
-// 7) 최근 평균 피로도(recentAvgFatigue)가 높으면 "오늘"의 배치량 상한만 낮춤 (다른 날은 그대로)
+// 7) 오늘 컨디션(todayFatigueScore)에 따라 "오늘 새로 넣는 공부"의 상한만 살짝 조정 (다른 날은 그대로)
 
 import { IMPORTANCE_WEIGHTS, MIN_INITIAL_ALLOCATION_RATIO, STUDY_UTILIZATION_RATIO, type ExamSettings, type StudyFeedback } from "./examConfig";
 
@@ -39,7 +39,7 @@ export type PlacementInput = {
   dailyMaxMinutes: number; // 하루 최대 학습 배치량
   today?: string; // 테스트에서 날짜를 고정하고 싶을 때만 지정. 생략하면 한국 시간 기준 오늘.
   preferredWindows?: PreferredWindow[]; // 등록해둔 선호 학습 시간대 — 있으면 이 시간대를 먼저 탐색
-  recentAvgFatigue?: number; // 최근 3일 평균 피로도(1~5). 4 이상이면 "오늘"의 배치량 상한을 20% 낮춘다
+  todayFatigueScore?: number | null; // 오늘 컨디션 체크(1 쌩쌩 ~ 5 많이 지침). 없으면 조정하지 않는다 — conditionMultiplier
   now?: string;
   dailyLimits?: Record<string, number>; // 이미 있는 학습 시간을 제외한 추가 배치 한도
   interleaveTasks?: boolean;
@@ -95,8 +95,27 @@ const LATEST_STUDY_END_MINUTES = 23 * 60 + 30;
 // 이보다 짧은 범위가 나오면(잘못 입력했거나 낮에 자는 경우 등) 수면 시간을 무시하고 고정 범위로 돌아간다.
 const MIN_STUDY_WINDOW_MINUTES = 4 * 60;
 const SLOT_STEP_MINUTES = 30; // 30분 단위로 빈 시간을 훑는다
-const FATIGUE_THRESHOLD = 4; // 이 값 이상이면 "많이 지쳤다"고 본다
-const FATIGUE_DAILY_MAX_MULTIPLIER = 0.8; // 지쳤을 때 오늘 배치량 상한을 20% 낮춘다
+// 오늘 컨디션에 따라 "오늘"의 하루 최대 공부 시간에 곱하는 값. 사용자가 알아챌 만큼 크게 바꾸지 않고
+// 은근히 조절하려고 폭을 +10%~−15%로 작게 잡았다(팀이 정한 값 — 논문에서 온 수치가 아니다).
+// 좋으면 조금 더, 나쁘면 조금 덜 넣는다. 이미 잡힌 공부는 건드리지 않고 새로 넣을 양만 달라진다.
+const CONDITION_DAILY_MAX_MULTIPLIER: Record<number, number> = { 1: 1.1, 2: 1.05, 3: 1, 4: 0.9, 5: 0.85 };
+
+export function conditionMultiplier(todayFatigueScore: number | null | undefined): number {
+  return todayFatigueScore ? CONDITION_DAILY_MAX_MULTIPLIER[todayFatigueScore] ?? 1 : 1;
+}
+
+// 그날(KST) 이미 잡혀 있는 공부 시간(분). fixedBlocks에 tone이 있을 때만 센다.
+function existingStudyMinutesOn(day: string, fixedBlocks: PlacementInput["fixedBlocks"]): number {
+  const dayStart = Date.parse(`${day}T00:00:00+09:00`);
+  const dayEnd = dayStart + 86400000;
+  return fixedBlocks
+    .filter((block) => block.tone === "study")
+    .reduce(
+      (sum, block) =>
+        sum + Math.max(0, Math.min(dayEnd, Date.parse(block.endsAt)) - Math.max(dayStart, Date.parse(block.startsAt))) / 60000,
+      0
+    );
+}
 // 앞뒤 일정(수업/다른 학습 세션)과 최소 이만큼은 띄운다. 예전엔 10분이라 세션끼리 거의 붙어서
 // 배치돼 하루가 빡빡해 보였다("사용자 피드백: 과제1 15~16시면 16~17시는 그냥 비워두고 과제2는
 // 17~18시로") — 세션 사이에 눈에 띄는 빈 시간이 실제로 남도록 60분으로 늘렸다.
@@ -363,11 +382,16 @@ export function placeStudyBlocks(input: PlacementInput): PlacementResult {
   let candidateSlots = 0;
   let conflictsAvoided = 0;
 
-  // 최근 평균 피로도가 높으면 "오늘"의 배치량 상한만 낮춘다 (다른 날은 그대로 dailyMaxMinutes).
-  const isFatiguedToday = (input.recentAvgFatigue ?? 0) >= FATIGUE_THRESHOLD;
-  const fatiguedDailyMax = Math.round(input.dailyMaxMinutes * FATIGUE_DAILY_MAX_MULTIPLIER);
+  // "오늘"은 컨디션에 따라 상한을 살짝 조정하고, 오늘 이미 잡힌 공부만큼 빼서 새로 넣을 양을 정한다
+  // (다른 날은 그대로 dailyMaxMinutes). 이미 잡힌 공부를 세려면 fixedBlocks에 tone이 있어야 한다 —
+  // 기존 공부를 옮기는 재배치는 tone도 컨디션도 넘기지 않아 예전과 같다.
+  const todayMaxMinutes = Math.max(
+    0,
+    Math.round(input.dailyMaxMinutes * conditionMultiplier(input.todayFatigueScore)) -
+      existingStudyMinutesOn(today, input.fixedBlocks)
+  );
   const dailyMaxMinutesForDay = (day: string) => input.dailyLimits?.[day] ??
-    (isFatiguedToday && day === today ? fatiguedDailyMax : input.dailyMaxMinutes);
+    (day === today ? todayMaxMinutes : input.dailyMaxMinutes);
 
   const studyWindow = studyWindowFromSleep(input.sleep);
   const fullDayRange: [number, number][] = [studyWindow];
@@ -547,13 +571,10 @@ export function calculateAvailableStudyTime(input: PlacementInput): Record<strin
     let free = 0;
     for (const [s, e] of busy) { free += Math.max(0, s - cursor); cursor = Math.max(cursor, e); }
     free += Math.max(0, end - cursor);
-    const dayStart = Date.parse(`${day}T00:00:00+09:00`);
-    const dayEnd = dayStart + 86400000;
-    const existingStudy = input.fixedBlocks.filter((b) => b.tone === "study").reduce((sum, b) =>
-      sum + Math.max(0, Math.min(dayEnd, Date.parse(b.endsAt)) - Math.max(dayStart, Date.parse(b.startsAt))) / 60000, 0);
-    const fatigue = day === today && (input.recentAvgFatigue ?? 0) >= FATIGUE_THRESHOLD ? FATIGUE_DAILY_MAX_MULTIPLIER : 1;
+    const existingStudy = existingStudyMinutesOn(day, input.fixedBlocks);
+    const condition = day === today ? conditionMultiplier(input.todayFatigueScore) : 1;
     result[day] = Math.max(0, Math.floor(Math.min(free / 60000 * STUDY_UTILIZATION_RATIO,
-      input.dailyMaxMinutes * fatigue - existingStudy)));
+      input.dailyMaxMinutes * condition - existingStudy)));
   }
   return result;
 }

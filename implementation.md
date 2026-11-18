@@ -153,7 +153,7 @@ type PlacementInput = {
   }[];
   dailyMaxMinutes: number;
   preferredWindows?: { weekday: number | null; startTime: string; endTime: string }[];
-  recentAvgFatigue?: number;   // 최근 3일 평균 (1~5)
+  todayFatigueScore?: number | null; // 오늘 컨디션 체크 (1 쌩쌩 ~ 5 많이 지침)
 };
 
 function placeStudyBlocks(input: PlacementInput): PlacementResult
@@ -165,7 +165,7 @@ function placeStudyBlocks(input: PlacementInput): PlacementResult
 2. 90분을 넘는 학습량은 50분 세션 여러 개로 분할하고, 남은 시간은 마지막 세션으로 둔다(예: 240분 → 50·50·50·50·40)
 3. 오늘(또는 학기 시작일 중 늦은 쪽)부터 마감 전날(또는 학기 종료일 중 이른 쪽)까지, 하루 08:00~23:00을 30분 단위로 훑어 빈 슬롯을 탐색 — `preferredWindows`가 있으면 그 시간대를 먼저 훑고, 부족하면 전체 범위로 확장. 단 마감일이 오늘·내일이라 "전날까지"로는 탐색 범위가 아예 안 남으면 마감일 당일까지는 예외적으로 허용한다(안 그러면 마감 임박 과제가 빈 시간이 있어도 항상 배치 실패로 떨어지는 버그가 있었음)
 4. 이미 확정된 일정(수업 등)이나 다른 학습 세션과는 앞뒤로 최소 60분(`BUFFER_MINUTES`)을 띄워서 배치한다 — 세션끼리 거의 붙어서 하루가 빡빡해 보이지 않도록, 세션 사이에 눈에 띄는 빈 시간이 실제로 남는다
-5. `recentAvgFatigue`가 높은 날은 그날의 유효 `dailyMaxMinutes`를 낮춰서 계산
+5. 오늘의 상한 = `dailyMaxMinutes` × 컨디션 배수 − 오늘 이미 잡힌 공부(`fixedBlocks`의 tone이 study인 것). 컨디션 배수는 😄 1.1 · 🙂 1.05 · 😐 1 · 😮‍💨 0.9 · 🥱 0.85, 체크 안 한 날은 1(`conditionMultiplier`). 사용자가 알아챌 만큼 크게 바꾸지 않고 은근히 조절하려는 팀이 정한 값이다(논문 수치 아님, 2026-11-18). 새로 공부를 잡는 곳(빠른 입력·과제 공부 시간 잡기·학기 일정 만들기·시험 계획)만 컨디션과 tone을 넘기고, 이미 잡힌 공부를 옮기는 재배치(못 한 공부·약속·겹침·휴강 되돌리기)는 넘기지 않아 예전과 같다. 예전의 "최근 3일 평균 4 이상이면 −20%"는 이것으로 바꿨다
 6. 과목별 체감 난이도 평균이 2.5 이상이면(`courseDifficulty.ts`, 표본 3건 이상) `estimatedMinutes`에 1.2배 보정을 적용
 7. 배치마다 `placement_reasons`에 근거를 태깅: `마감`, `중요도`, `빈시간`, `선호시간`
 8. 결과에 `stats`(고려한 과제 수, 검토한 빈 시간 후보 수, 피한 충돌 수)를 함께 반환 — 배치 결과 화면의 "AI 작업 요약"에 그대로 노출된다

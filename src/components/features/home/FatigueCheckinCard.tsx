@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircleIcon } from "@/components/ui/icons";
+
+const DONE_VISIBLE_MS = 2000; // "체크 완료"를 보여주고 카드를 치우기까지의 시간
 
 const FATIGUE_SCALE = [
   { score: 1, emoji: "😄", label: "쌩쌩해요" },
@@ -20,8 +22,16 @@ export function FatigueCheckinCard({ initialScore = null, onSubmit }: {
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const doneScore = savedScore ?? initialScore;
-  const done = FATIGUE_SCALE.find(({ score }) => score === doneScore);
+  // 방금 고른 경우에만 "체크 완료"를 보여주고, 이미 체크한 날 다시 들어오면 카드를 안 그린다 —
+  // 오늘 일정 바로 위에 있어서, 완료 줄이 계속 남으면 글자만 늘어난다.
+  const done = FATIGUE_SCALE.find(({ score }) => score === savedScore);
+  // 방금 체크했으면 "체크 완료"를 잠깐 보여준 뒤 카드를 치운다.
+  const [isHidden, setIsHidden] = useState(false);
+  useEffect(() => {
+    if (savedScore === null) return;
+    const timer = setTimeout(() => setIsHidden(true), DONE_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [savedScore]);
 
   async function handleSelect(score: number) {
     if (saving.current) return;
@@ -41,9 +51,11 @@ export function FatigueCheckinCard({ initialScore = null, onSubmit }: {
     }
   }
 
+  if (isHidden || (!done && initialScore !== null)) return null;
+
   if (done) {
     return (
-      <div role="status" className="mr-16 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs sm:mr-0 dark:bg-slate-900">
+      <div role="status" className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900">
         <CheckCircleIcon className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
         <span className="font-semibold text-slate-700 dark:text-slate-200">오늘 컨디션 체크 완료</span>
         <span className="text-slate-500 dark:text-slate-400">{done.emoji} {done.label}</span>
@@ -51,9 +63,8 @@ export function FatigueCheckinCard({ initialScore = null, onSubmit }: {
     );
   }
 
-  // 모바일에서는 오른쪽 고정 FAB가 다섯 번째 응답을 가리지 않도록 버튼 영역을 비워둔다.
   return (
-    <section aria-label="오늘의 컨디션" aria-busy={isSaving} className="mr-16 rounded-xl bg-slate-50 px-3 py-2 sm:mr-0 dark:bg-slate-900">
+    <section aria-label="오늘의 컨디션" aria-busy={isSaving} className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">오늘 컨디션 어때요?</p>
         <div className="flex flex-1 items-center justify-between gap-1 sm:flex-none" role="group" aria-label="컨디션 선택">

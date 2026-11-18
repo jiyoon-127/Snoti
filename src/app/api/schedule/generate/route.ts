@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isImportedAllDayEvent, placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile } from "@/lib/supabase/profile";
-import { loadRecentAvgFatigue } from "@/lib/supabase/checkins";
+import { loadTodayCheckin } from "@/lib/supabase/checkins";
 import { loadCourseDifficulty, difficultyMinutesMultiplier } from "@/lib/supabase/courseDifficulty";
 import { loadDurationCorrectionFactor } from "@/lib/supabase/durationCorrection";
 import type { Database } from "@/lib/supabase/types";
@@ -76,10 +76,10 @@ export async function POST(request: Request) {
     const recentSince = new Date(Date.now() - RECENT_COMPLETION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
     // 완료 기록이 충분히(5건 이상) 쌓인 사용자만 보정 계수를 반영하고, 그 전까지는 1(보정 없음)이다.
-    const [profile, recentAvgFatigue, durationCorrectionFactor, courseDifficulty, recentResolvedBlocks] =
+    const [profile, todayCheckin, durationCorrectionFactor, courseDifficulty, recentResolvedBlocks] =
       await Promise.all([
         loadProfile(supabase),
-        loadRecentAvgFatigue(supabase),
+        loadTodayCheckin(supabase).catch(() => null),
         loadDurationCorrectionFactor(supabase, user.id),
         loadCourseDifficulty(supabase),
         supabase
@@ -142,11 +142,12 @@ export async function POST(request: Request) {
       fixedBlocks: (existingBlocks ?? []).filter((block) => !isImportedAllDayEvent(block)).map((block) => ({
         startsAt: block.starts_at,
         endsAt: block.ends_at,
+        tone: block.tone,
       })),
       tasks,
       dailyMaxMinutes: effectiveDailyMaxMinutes,
       preferredWindows: profile?.preferredWindows,
-      recentAvgFatigue,
+      todayFatigueScore: todayCheckin?.fatigueScore ?? null,
       sleep: profile?.sleep,
     });
 

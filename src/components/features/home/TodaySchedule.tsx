@@ -1,160 +1,193 @@
 "use client";
 
-import Link from "next/link";
-import { CalendarIcon } from "@/components/ui/icons";
-import { toDateLabel, toDateOnly, toMinutes, toTimeLabel, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
-import { homeTimelineWindow, layoutHomeTimeline, homeScheduleState, nextHomeSchedule, TIMELINE_MINUTES } from "@/lib/scheduling/homeTimeline";
+import { useRouter } from "next/navigation";
+import { CalendarIcon, SparkleIcon } from "@/components/ui/icons";
+import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import { isImportedAllDayEvent } from "@/lib/scheduling/placeStudyBlocks";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 
-const PIXELS_PER_MINUTE = 2.4;
-const TIMELINE_HEIGHT = TIMELINE_MINUTES * PIXELS_PER_MINUTE;
+const CALENDAR_ROUTE = "/home/calendar";
 
 const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
-  class: "전공", study: "공부", personal: "개인 일정", routine: "정기 할 일",
+  class: "전공",
+  study: "공부",
+  personal: "개인 일정",
+  routine: "정기 할 일",
 };
 
-function detailHref(item: UiScheduleBlock) {
-  return `/home/calendar/block/${encodeURIComponent(item.id)}`;
+// 예전엔 오늘 마감인 과제도 "과제 마감 — ..." 줄로 이 타임라인에 끼워 넣었는데, 실제로 시간을
+// 쓰는 일정이 아니라 헷갈린다는 피드백으로 뺐다 — 오늘 마감 과제는 아래 "다가오는 과제"
+// 카드에서 빨간색으로 강조해 보여준다(UpcomingAssignments).
+type TimelineEntry = {
+  id: string;
+  sortKey: string; // 정렬용 "HH:MM"
+  timeLabel: string; // "09:00"
+  endTimeLabel: string; // "10:30"
+  title: string;
+  categoryLabel: string;
+  isPast: boolean;
+  // 외부 캘린더의 하루 종일 일정(공휴일·행사 등) — 표시용일 수 있어 "다음 일정"으로 고르지 않는다.
+  isAllDay: boolean;
+  href?: string;
+};
+
+function formatTimeKst(iso: string): string {
+  return new Date(iso).toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Seoul",
+  });
 }
 
-// 공부 일정을 누르면 기존처럼 해당 blockId로 집중 모드를 연다. 상세/수정은 별도 링크로 제공한다.
-function scheduleHref(item: UiScheduleBlock) {
-  if (item.tone !== "study" || item.status !== "scheduled") return detailHref(item);
+// study 블록은 /focus로 이동시키되, 어떤 schedule_block인지 알 수 있게 blockId를 꼭 담는다
+// (명세서 #4 집중 모드에서 이 값을 그대로 사용함)
+function focusHref(item: UiScheduleBlock): string {
+  const minutes = toMinutes(item.startsAt, item.endsAt);
   const params = new URLSearchParams({
     blockId: item.id,
     title: withCourseBracket(item.courseName, item.title),
-    minutes: String(toMinutes(item.startsAt, item.endsAt)),
+    minutes: String(minutes),
   });
   return `/focus?${params.toString()}`;
 }
 
-function timeRange(item: UiScheduleBlock, includeDate = true) {
-  const start = toTimeLabel(item.startsAt);
-  const end = toTimeLabel(item.endsAt);
-  return `${start}–${includeDate && toDateOnly(item.startsAt) !== toDateOnly(item.endsAt) ? `${toDateLabel(item.endsAt)} ` : ""}${end}`;
+function buildTimeline(items: UiScheduleBlock[]): TimelineEntry[] {
+  const entries: TimelineEntry[] = items.map((item) => {
+    const isAllDay = isImportedAllDayEvent({
+      starts_at: item.startsAt,
+      ends_at: item.endsAt,
+      calendar_import_id: item.calendarImportId ?? null,
+    });
+    return {
+      id: item.id,
+      sortKey: isAllDay ? "00:00" : formatTimeKst(item.startsAt),
+      timeLabel: isAllDay ? "종일" : formatTimeKst(item.startsAt),
+      endTimeLabel: formatTimeKst(item.endsAt),
+      title: scheduleBlockDisplayTitle(item),
+      categoryLabel: CATEGORY_LABELS[item.tone],
+      isPast: !isAllDay && new Date(item.endsAt).getTime() < Date.now(),
+      isAllDay,
+      href: item.tone === "study" ? focusHref(item) : undefined,
+    };
+  });
+
+  entries.sort((a, b) => {
+    const startCompare = a.sortKey.localeCompare(b.sortKey);
+    if (startCompare !== 0) return startCompare;
+    // 시작 시각이 같으면(예: 18시 수업 3시간짜리 vs 18시 마감인 순간적인 개인 일정) 더 일찍
+    // 끝나는 쪽을 먼저 보여준다 — 안 그러면 원래 불러온 순서가 그대로 남아서, 금방 끝나는
+    // 일정이 긴 일정보다 아래에 있는 것처럼 보이는 문제가 있었다.
+    return a.endTimeLabel.localeCompare(b.endTimeLabel);
+  });
+  return entries;
 }
 
-export function TodaySchedule({ items, now, rightAction }: {
-  items: UiScheduleBlock[];
-  now: number;
-  rightAction?: React.ReactNode;
+function EntryRow({
+  entry,
+  isNext,
+  onSelect,
+}: {
+  entry: TimelineEntry;
+  isNext: boolean;
+  onSelect?: () => void;
 }) {
-  const window = homeTimelineWindow(now);
-  // 외부 캘린더의 하루 종일 일정(공휴일·행사 등)은 표시용일 수 있어서, 시간표 칸을 차지하거나 하루 내내
-  // "진행 중"으로 세지 않고 위에 이름만 보여준다(배치·겹침 알림과 같은 기준, isImportedAllDayEvent).
-  const allDayItems = items.filter((item) =>
-    isImportedAllDayEvent({ starts_at: item.startsAt, ends_at: item.endsAt, calendar_import_id: item.calendarImportId ?? null })
+  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < normal(나머지 예정된 일정)
+  const state = entry.isPast ? "past" : isNext ? "next" : "normal";
+  const borderClass = state === "next" ? "border-sky-400" : "border-slate-200 dark:border-slate-700";
+  const timeClass =
+    state === "past"
+      ? "text-slate-300 dark:text-slate-600"
+      : state === "next"
+        ? "text-sky-600 dark:text-sky-400"
+        : "text-slate-900 dark:text-slate-50";
+  const titleClass =
+    state === "past"
+      ? "text-slate-400 dark:text-slate-500"
+      : "text-slate-900 dark:text-slate-50";
+  const subtitleClass = state === "past" ? "text-slate-300 dark:text-slate-600" : "text-slate-400 dark:text-slate-500";
+
+  const row = (
+    <div className={`flex items-center gap-3 border-l-4 ${borderClass} py-2.5 pl-3`}>
+      <span className={`w-12 shrink-0 text-sm font-bold ${timeClass}`}>{entry.timeLabel}</span>
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-sm font-bold ${titleClass}`}>{entry.title}</p>
+        <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${subtitleClass}`}>
+          {entry.categoryLabel} · {entry.isAllDay ? "하루 종일" : `${entry.endTimeLabel}까지`}
+        </p>
+      </div>
+    </div>
   );
-  const timedItems = items.filter((item) => !allDayItems.includes(item));
-  const placements = layoutHomeTimeline(timedItems, now);
-  const next = nextHomeSchedule(timedItems, now);
-  const currentCount = placements.filter(({ item }) => homeScheduleState(item, now) === "진행 중").length;
-  const currentDate = toDateOnly(new Date(now).toISOString());
-  const cramped = placements.filter((entry) => entry.durationMinutes * PIXELS_PER_MINUTE < 96 || entry.columns > 2);
+
+  if (!onSelect) return row;
 
   return (
-    <section aria-labelledby="today-schedule-title" className="min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <h2 id="today-schedule-title" className="text-lg font-bold text-slate-900 dark:text-slate-50">오늘의 일정</h2>
+    <button type="button" onClick={onSelect} className="text-left">
+      {row}
+    </button>
+  );
+}
+
+export function TodaySchedule({
+  items,
+  rightAction,
+}: {
+  items: UiScheduleBlock[];
+  // "시험 계획" 바로가기처럼, 이 섹션 헤더에 "캘린더" 버튼과 나란히 붙일 보조 버튼 — 혼자
+  // 따로 한 줄 차지하면 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다.
+  rightAction?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const openCalendar = () => router.push(CALENDAR_ROUTE);
+
+  const timeline = buildTimeline(items);
+  const nextEntry = timeline.find((entry) => !entry.isPast && !entry.isAllDay) ?? null;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
         <div className="flex items-center gap-2">
           {rightAction}
-          <Link href="/home/calendar" aria-label="캘린더 보기" className="inline-flex min-h-11 items-center gap-1 rounded-full bg-sky-50 px-3 text-xs font-bold text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
-            <CalendarIcon className="h-4 w-4" />캘린더
-          </Link>
-        </div>
-      </div>
-      <div className="mt-1 mb-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className={currentCount ? "font-semibold text-sky-600 dark:text-sky-400" : "text-slate-500 dark:text-slate-400"}>
-          {currentCount ? `지금 ${currentCount}개 일정 진행 중` : "지금은 진행 중인 일정이 없어요"}
-        </span>
-        {next && (
-          <Link href={detailHref(next)} className="flex min-h-11 min-w-0 max-w-full items-center gap-1 text-slate-500 underline-offset-4 hover:underline dark:text-slate-400">
-            <span className="shrink-0 font-semibold text-sky-600 dark:text-sky-400">다음 {toDateOnly(next.startsAt) !== currentDate ? `${toDateLabel(next.startsAt)} ` : ""}{toTimeLabel(next.startsAt)}</span>
-            <span className="truncate">{scheduleBlockDisplayTitle(next)}</span>
-          </Link>
-        )}
-      </div>
-      {allDayItems.length > 0 && (
-        <div className="-mt-2 mb-4 flex flex-wrap gap-2">
-          {allDayItems.map((item) => (
-            <Link key={item.id} href={detailHref(item)} className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-full bg-slate-100 px-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              <span className="shrink-0 font-semibold">하루 종일</span>
-              <span className="truncate">{scheduleBlockDisplayTitle(item)}</span>
-            </Link>
-          ))}
-        </div>
-      )}
-
-      <div className="relative pt-3 pb-5" aria-label="현재 시간 기준 이전 1시간부터 이후 1시간까지의 일정">
-        <div className="relative" style={{ height: TIMELINE_HEIGHT }} data-home-timeline>
-          {/* 일정이 없어도 3개 시간 구간과 마지막 경계 눈금을 유지한다. */}
-          {[0, 1, 2, 3].map((index) => {
-            const tick = new Date(window.start + index * 3600000).toISOString();
-            return (
-              <div key={tick} className="pointer-events-none absolute inset-x-0" style={{ top: index * 60 * PIXELS_PER_MINUTE }} data-hour-tick={tick}>
-                <div className="absolute left-0 -translate-y-1/2 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  {toDateOnly(tick) !== currentDate && <span className="block text-[10px]">{toDateLabel(tick)}</span>}
-                  {toTimeLabel(tick)}
-                </div>
-                <div className="ml-14 border-t border-slate-200 dark:border-slate-800" />
-              </div>
-            );
-          })}
-          <div className="absolute inset-y-0 right-0 left-14">
-            {placements.length === 0 && (
-              <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-slate-500 dark:text-slate-400">이 3시간에는 등록된 일정이 없어요</p>
-            )}
-            {placements.map((entry) => {
-              const { item } = entry;
-              const title = scheduleBlockDisplayTitle(item);
-              const state = homeScheduleState(item, now);
-              const isCurrent = state === "진행 중";
-              const isNext = item.id === next?.id;
-              const isPast = state === "지난 일정" || state === "완료" || state === "미완료";
-              const isCramped = cramped.includes(entry);
-              const status = isNext ? "다음 일정" : state;
-              const label = `${title}, ${timeRange(item)}, ${status}`;
-              return (
-                <div key={item.id} data-schedule-id={item.id}
-                  className={`absolute overflow-hidden rounded-lg border-l-4 ${isCurrent ? "border-sky-500 bg-sky-100 dark:bg-sky-500/20" : isNext ? "border-sky-400 bg-sky-50 dark:bg-sky-500/10" : "border-slate-300 bg-slate-100 dark:border-slate-600 dark:bg-slate-800"}`}
-                  style={{ top: `${entry.startMinute / TIMELINE_MINUTES * 100}%`, height: `${(entry.durationMinutes || 1) / TIMELINE_MINUTES * 100}%`, left: `calc(${entry.column / entry.columns * 100}% + 2px)`, width: `calc(${100 / entry.columns}% - 4px)` }}>
-                  <Link href={scheduleHref(item)} aria-label={label} title={label} className={`block h-full overflow-hidden px-2 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-500 ${!isCramped && item.tone === "study" && item.status === "scheduled" ? "pr-12" : ""} ${isPast ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-slate-50"}`}>
-                    {isCramped ? <span className="block truncate text-xs font-semibold">{title}</span> : (
-                      <>
-                        <span className={`block truncate text-[11px] font-semibold ${isCurrent || isNext ? "text-sky-700 dark:text-sky-300" : "text-slate-500 dark:text-slate-400"}`}>{status} · {CATEGORY_LABELS[item.tone]}</span>
-                        <span className="line-clamp-2 text-sm font-bold">{title}</span>
-                        <span className="block truncate text-xs tabular-nums">{timeRange(item, false)}</span>
-                        {(entry.continuesBefore || entry.continuesAfter) && <span className="block truncate text-[11px]">{entry.continuesBefore ? "이전 시간부터 · " : ""}{entry.continuesAfter ? "이후에도 계속" : ""}</span>}
-                      </>
-                    )}
-                  </Link>
-                  {!isCramped && item.tone === "study" && item.status === "scheduled" && <Link href={detailHref(item)} aria-label={`${title} 상세 보기 및 수정`} className="absolute top-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-xs font-semibold text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-500 dark:text-sky-300">상세</Link>}
-                </div>
-              );
-            })}
-          </div>
-          <div className="pointer-events-none absolute inset-x-0 z-10" style={{ top: (now - window.start) / 60000 * PIXELS_PER_MINUTE }} data-current-time={new Date(now).toISOString()}>
-            <span className="absolute top-0 left-0 -translate-y-1/2 rounded bg-sky-500 px-1 py-0.5 text-[11px] font-bold tabular-nums text-white">{toTimeLabel(new Date(now).toISOString())}</span>
-            <span className="absolute top-0 right-0 left-14 border-t-2 border-sky-500"><span className="absolute -top-1.5 -left-1 h-2.5 w-2.5 rounded-full bg-sky-500" /></span>
-          </div>
+          <button
+            type="button"
+            onClick={openCalendar}
+            aria-label="캘린더 보기"
+            className="flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400"
+          >
+            <CalendarIcon className="h-4 w-4" />
+            캘린더
+          </button>
         </div>
       </div>
 
-      {/* 짧거나 많이 겹치는 일정은 시간 비율을 늘리지 않고, 아래에 충분한 터치 영역과 전체 정보를 제공한다. */}
-      {cramped.length > 0 && (
-        <div className="mt-2 divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800" aria-label="짧거나 겹치는 일정 상세 목록">
-          {cramped.map(({ item }) => (
-            <div key={item.id} className="flex min-w-0 items-center gap-2">
-              <Link href={scheduleHref(item)} className="min-h-11 min-w-0 flex-1 py-2 focus-visible:outline-2 focus-visible:outline-sky-500">
-                <span className="block text-sm font-semibold break-words text-slate-900 dark:text-slate-50">{scheduleBlockDisplayTitle(item)}</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">{timeRange(item)} · {item.id === next?.id ? "다음 일정" : homeScheduleState(item, now)}</span>
-              </Link>
-              {item.tone === "study" && item.status === "scheduled" && <Link href={detailHref(item)} aria-label={`${scheduleBlockDisplayTitle(item)} 상세 보기 및 수정`} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-xs font-semibold text-sky-600 dark:text-sky-400">상세</Link>}
-            </div>
+      {nextEntry && (
+        <div className="rounded-xl bg-sky-500 p-4 text-white">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-100">
+            <SparkleIcon className="h-3.5 w-3.5" />
+            다음 일정
+          </p>
+          <p className="mt-1 text-sm font-bold">{nextEntry.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-sky-100">
+            {nextEntry.timeLabel} - {nextEntry.endTimeLabel}
+          </p>
+        </div>
+      )}
+
+      {timeline.length === 0 ? (
+        <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
+      ) : (
+        <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+          {timeline.map((entry) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              isNext={entry.id === nextEntry?.id}
+              onSelect={entry.href ? () => router.push(entry.href!) : undefined}
+            />
           ))}
         </div>
       )}
-    </section>
+    </div>
   );
 }

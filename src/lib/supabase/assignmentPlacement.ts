@@ -4,6 +4,7 @@ import { isImportedAllDayEvent, placeStudyBlocks, type PlacedBlock } from "@/lib
 import { saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadProfile, dailyMaxMinutesOf } from "@/lib/supabase/profile";
+import { loadTodayCheckin } from "@/lib/supabase/checkins";
 import { addDaysIso, addMinutesToIso, todayDateOnly } from "@/lib/scheduling/format";
 import { planStudyBlockMoves } from "@/lib/scheduling/appointmentRebalance";
 import {
@@ -172,21 +173,27 @@ export async function previewAssignmentPlacement(
     throw new Error("마감일이 이미 지났어요. 마감일을 먼저 고쳐주세요.");
   }
 
-  const [semester, profile] = await Promise.all([loadSemester(supabase), loadProfile(supabase)]);
+  const [semester, profile, todayCheckin] = await Promise.all([
+    loadSemester(supabase),
+    loadProfile(supabase),
+    loadTodayCheckin(supabase).catch(() => null),
+  ]);
   if (!semester) {
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
 
   const { data: existingBlocks, error } = await supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at, calendar_import_id");
+    .select("starts_at, ends_at, tone, calendar_import_id");
   if (error) throw new Error(error.message);
 
   const result = placeStudyBlocks({
     semester,
     fixedBlocks: (existingBlocks ?? [])
       .filter((block) => !isImportedAllDayEvent(block))
-      .map((block) => ({ startsAt: block.starts_at, endsAt: block.ends_at })),
+      .map((block) => ({ startsAt: block.starts_at, endsAt: block.ends_at, tone: block.tone })),
+    // 오늘 컨디션에 따라 오늘 새로 넣는 양만 살짝 달라진다(placeStudyBlocks의 conditionMultiplier).
+    todayFatigueScore: todayCheckin?.fatigueScore ?? null,
     tasks: [
       {
         id: assignment.id,

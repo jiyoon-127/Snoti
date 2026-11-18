@@ -239,3 +239,23 @@ test("외부 캘린더의 하루 종일 일정만 빈 시간 계산에서 뺀다
     false
   );
 });
+
+test("오늘 컨디션은 오늘 새로 넣는 공부 양만 은근히 바꾸고, 이미 잡힌 공부는 오늘 몫에서 뺀다", () => {
+  const { conditionMultiplier, placeStudyBlocks: place } = require("../src/lib/scheduling/placeStudyBlocks.ts");
+  assert.deepEqual([1, 2, 3, 4, 5, null].map(conditionMultiplier), [1.1, 1.05, 1, 0.9, 0.85, 1]);
+
+  // 오늘 이미 공부 60분이 잡혀 있고, 하루 최대 180분. 오늘 넣을 수 있는 양: 좋음 138 · 보통 120 · 나쁨 93
+  const run = (score, withTone = true) => place({
+    semester: { startDate: "2026-11-02", endDate: "2026-11-30" }, now: "2026-11-16T08:00:00+09:00",
+    fixedBlocks: [{ startsAt: "2026-11-16T09:00:00+09:00", endsAt: "2026-11-16T10:00:00+09:00", ...(withTone ? { tone: "study" } : {}) }],
+    dailyMaxMinutes: 180, todayFatigueScore: score,
+    tasks: [{ id: "t", courseId: "c", title: "t", dueDate: "2026-11-20", gradeWeight: 50, estimatedMinutes: 300 }],
+  });
+  const todayMinutes = (result) => result.placed
+    .filter((block) => block.startsAt.startsWith("2026-11-16"))
+    .reduce((sum, block) => sum + (Date.parse(block.endsAt) - Date.parse(block.startsAt)) / 60000, 0);
+  assert.equal(todayMinutes(run(1)), 100); // 138분 안에서 50분 2개
+  assert.equal(todayMinutes(run(3)), 100); // 120분 안에서 50분 2개
+  assert.equal(todayMinutes(run(5)), 50); // 93분 안에서 50분 1개
+  assert.equal(todayMinutes(run(5, false)), 150); // 일정 종류를 모르면(기존 공부 옮기기) 예전처럼 180분 안에서
+});

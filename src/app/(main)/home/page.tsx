@@ -17,7 +17,7 @@ import { MissedStudyCard } from "@/components/features/home/MissedStudyCard";
 import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
 import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadScheduleBlocksOverlapping, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
@@ -30,7 +30,6 @@ import {
   type ClassCheckinSuppression,
 } from "@/lib/supabase/classCheckinDismissals";
 import { toDateOnly } from "@/lib/scheduling/format";
-import { homeScheduleRange } from "@/lib/scheduling/homeTimeline";
 import { useCurrentMinute } from "@/hooks/useCurrentMinute";
 import { reportClientError } from "@/lib/errorReporting";
 
@@ -125,7 +124,7 @@ export default function HomePage() {
           unreadCount,
           gettingStartedResult,
         ] = await Promise.all([
-          loadScheduleBlocksOverlapping(supabase, homeScheduleRange(loadedAt)),
+          loadScheduleBlocks(supabase, { from: today, to: today }),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
           loadTodayCheckin(supabase),
@@ -240,10 +239,21 @@ export default function HomePage() {
           {!loadError && todayItems === null && (
             <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
+          {/* 컨디션은 원래처럼 오늘 일정 바로 위에서 묻는다 — 맨 아래로 옮겼다가 되돌렸다(2026-11-18). */}
+          {loadedDate === toDateOnly(new Date(now).toISOString()) && (
+            <FatigueCheckinCard
+              key={loadedDate}
+              initialScore={todayFatigueScore}
+              onSubmit={async (score) => {
+                const supabase = createClient();
+                await saveTodayCheckin(supabase, score);
+                setTodayFatigueScore(score);
+              }}
+            />
+          )}
           {!loadError && todayItems !== null && (
             <TodaySchedule
               items={todayItems}
-              now={now}
               rightAction={
                 showExamPlan && (
                   <Link
@@ -299,18 +309,6 @@ export default function HomePage() {
               />
             </div>
           )}
-          {loadedDate === toDateOnly(new Date(now).toISOString()) && (
-            <FatigueCheckinCard
-              key={loadedDate}
-              initialScore={todayFatigueScore}
-              onSubmit={async (score) => {
-                const supabase = createClient();
-                await saveTodayCheckin(supabase, score);
-                setTodayFatigueScore(score);
-              }}
-            />
-          )}
-
         </div>
       </div>
     </div>
