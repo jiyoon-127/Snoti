@@ -4,9 +4,15 @@ import JSZip from "jszip";
 import { AI_MOCK_MODE, generateContentWithRetry, AI_MODEL } from "@/lib/gemini";
 import { SyllabusCourseSchema, type SyllabusCourse } from "@/lib/syllabus/schema";
 import { pickMockSyllabusCourse } from "@/lib/syllabus/mockData";
+import { mergeRetriedFields, reviewSyllabusCourse } from "@/lib/syllabus/review";
 
 // 문서가 커서 빠른 입력보다 오래 기다린다 — 라우트 제한 시간(60초) 안에 세 모델을 다 시도할 수 있게 잡았다.
 const ATTEMPT_TIMEOUTS_MS = [28000, 14000, 14000];
+// "틀린 부분만 다시 묻기"는 첫 추출부터 이 시간 안에 끝나야 한다(라우트 60초 제한에 여유를 둠).
+// 남은 시간이 MIN_RETRY_MS보다 적으면 다시 묻지 않고, 한 번 시도에 최대 RETRY_ATTEMPT_MAX_MS를 쓴다.
+const RETRY_BUDGET_MS = 52000;
+const MIN_RETRY_MS = 10000; // Gemini 서버가 받는 최소 제한 시간
+const RETRY_ATTEMPT_MAX_MS = 20000;
 
 const SYSTEM_PROMPT = `당신은 한국 대학교 강의계획서(Syllabus)에서 구조화된 정보를 추출하는 도우미입니다.
 주어진 문서(PDF 또는 사진)를 읽고 과목명, 교수명, 중간/기말고사 날짜, 과제 목록, 평가 비율, 수업 요일과 시간을 추출하세요.
@@ -211,30 +217,45 @@ export async function extractSyllabusCourse({
       ? "이 여러 장의 사진/문서는 모두 같은 강의계획서(같은 과목)의 서로 다른 페이지입니다. 전부 종합해서 하나의 과목 정보로 추출해주세요."
       : "이 강의계획서에서 정보를 추출해주세요.";
 
-  const response = await generateContentWithRetry({
-    model: AI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [...contentParts, { text: instruction }],
+  const startedAt = Date.now();
+  const ask = async (parts: Part[], attemptTimeoutsMs: number[]): Promise<unknown> => {
+    const response = await generateContentWithRetry({
+      model: AI_MODEL,
+      contents: [{ role: "user", parts }],
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: "application/json",
+        responseSchema: RESPONSE_SCHEMA,
       },
-    ],
-    config: {
-      systemInstruction: SYSTEM_PROMPT,
-      responseMimeType: "application/json",
-      responseSchema: RESPONSE_SCHEMA,
-    },
-  }, ATTEMPT_TIMEOUTS_MS);
+    }, attemptTimeoutsMs);
+    if (!response.text) throw new Error("강의계획서 정보를 추출하지 못했어요.");
+    try {
+      return JSON.parse(response.text);
+    } catch {
+      throw new Error("강의계획서 정보를 추출하지 못했어요.");
+    }
+  };
 
-  const text = response.text;
-  if (!text) {
-    throw new Error("강의계획서 정보를 추출하지 못했어요.");
+  // 1) 한 번에 추출하고, 형식을 코드로 검사·정리한다(review.ts).
+  const first = reviewSyllabusCourse(await ask([...contentParts, { text: instruction }], ATTEMPT_TIMEOUTS_MS));
+  if (first.issues.length === 0) return SyllabusCourseSchema.parse(first.course);
+
+  // 2) 못 고친 항목이 있으면 그 항목만 한 번 더 묻는다 — 라우트 제한 시간 안에 시간이 남을 때만.
+  //    문제없는 강의계획서는 AI를 한 번만 부르므로 무료 한도 사용량은 거의 그대로다.
+  const remainingMs = RETRY_BUDGET_MS - (Date.now() - startedAt);
+  if (remainingMs < MIN_RETRY_MS) return SyllabusCourseSchema.parse(first.course);
+  const retryPrompt = [
+    "방금 이 강의계획서에서 추출한 결과에 아래 문제가 있었어요. 문서를 다시 보고 이 항목들만 바로잡아 같은 JSON 형식 전체로 다시 답해주세요.",
+    "날짜는 YYYY-MM-DD, 시각은 HH:mm(24시간제), 요일은 0=일 ~ 6=토, 평가 비율은 합이 100 이하인 퍼센트 숫자입니다. 문서에서 확인할 수 없으면 null이나 빈 배열로 두세요.",
+    ...first.issues.map((issue) => `- ${issue.detail}`),
+  ].join("\n");
+  try {
+    const retried = reviewSyllabusCourse(
+      await ask([...contentParts, { text: instruction }, { text: retryPrompt }], [Math.min(remainingMs, RETRY_ATTEMPT_MAX_MS)])
+    );
+    return SyllabusCourseSchema.parse(mergeRetriedFields(first.course, first.issues, retried.course, retried.issues));
+  } catch {
+    // 다시 묻기가 실패해도 처음 결과(문제 항목은 비우고 "확인 필요")는 그대로 쓴다.
+    return SyllabusCourseSchema.parse(first.course);
   }
-
-  const parsed = SyllabusCourseSchema.safeParse(JSON.parse(text));
-  if (!parsed.success) {
-    throw new Error("강의계획서 정보를 추출하지 못했어요.");
-  }
-
-  return parsed.data;
 }

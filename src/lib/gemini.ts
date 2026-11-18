@@ -35,7 +35,12 @@ export async function generateContentWithRetry(
   params: Parameters<typeof genAI.models.generateContent>[0],
   attemptTimeoutsMs: number[] = DEFAULT_ATTEMPT_TIMEOUTS_MS
 ): ReturnType<typeof genAI.models.generateContent> {
-  const models = [params.model, ...FALLBACK_MODELS.filter((model) => model !== params.model)];
+  // 넘긴 시간 목록의 개수만큼만 시도한다(기본 3개 = 기본 모델 + 대체 모델 2개). 강의계획서의
+  // "틀린 부분만 다시 묻기"처럼 남은 시간이 짧을 때는 시간을 하나만 넘겨 한 번만 시도한다.
+  const models = [params.model, ...FALLBACK_MODELS.filter((model) => model !== params.model)].slice(
+    0,
+    Math.max(1, attemptTimeoutsMs.length)
+  );
   let lastError: unknown;
   for (const [index, model] of models.entries()) {
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));

@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { loadAllAssignments, type AssignmentListItem } from "@/lib/supabase/upcomingAssignments";
 import { todayDateOnly } from "@/lib/scheduling/format";
+import { CARD_STYLES } from "@/components/features/home/UpcomingAssignments";
 
 // `/assignments` — 과목 상관없이 과제만 한곳에 모아보는 화면. 홈 탭 "다가오는 과제" 옆
 // "과제" 버튼으로 들어온다.
@@ -91,12 +92,15 @@ export default function AssignmentsPage() {
 
         {assignments && assignments.length > 0 && (
           <div className="flex flex-col gap-2">
-            {assignments.map((assignment) => (
+            {assignments.map((assignment) => {
+              // 오늘 마감인 과제는 홈의 "다가오는 과제"처럼 빨간 카드로 강조한다.
+              const styles = assignment.dueDate === todayDateOnly() ? CARD_STYLES.dueToday : CARD_STYLES.later;
+              return (
               <button
                 key={assignment.id}
                 type="button"
                 onClick={() => router.push(`/assignments/${assignment.id}`)}
-                className="flex items-center gap-3 rounded-xl border border-violet-100 dark:border-violet-500/20 bg-violet-50 dark:bg-violet-500/10 p-4 text-left"
+                className={`flex items-center gap-3 rounded-xl border p-4 text-left ${styles.card}`}
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-base font-bold text-slate-900 dark:text-slate-50">
@@ -106,11 +110,12 @@ export default function AssignmentsPage() {
                     {assignment.courseName} · {formatDueDateLabel(assignment.dueDate)}
                   </span>
                 </div>
-                <span className="shrink-0 text-sm font-bold text-violet-600 dark:text-violet-400">
+                <span className={`shrink-0 text-sm font-bold ${styles.dDay}`}>
                   {formatDDayLabel(assignment.dueDate)}
                 </span>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

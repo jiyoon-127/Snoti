@@ -44,8 +44,8 @@ function AssignmentsHeader() {
 }
 
 // 오늘 마감인 과제만 빨간 카드로 강조한다 — 예전엔 "오늘의 일정" 타임라인에 "과제 마감" 줄로
-// 끼워 넣었는데, 거기서 빼는 대신 여기서 눈에 띄게 보여준다.
-const CARD_STYLES = {
+// 끼워 넣었는데, 거기서 빼는 대신 여기서 눈에 띄게 보여준다. 과제 목록 화면(/assignments)도 같은 색을 쓴다.
+export const CARD_STYLES = {
   dueToday: {
     card: "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10",
     dDay: "text-rose-600 dark:text-rose-400",

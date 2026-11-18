@@ -87,7 +87,7 @@ profiles ──1:N── courses ──1:N── assignments
 
 | 경로 | 역할 |
 |---|---|
-| `src/lib/syllabus/extract.ts`, `schema.ts` | 강의계획서 PDF/.docx → 과목/시험/과제/평가비율/수업시간 구조화 (Google Gemini API). .docx는 `mammoth`로 먼저 텍스트만 추출해 텍스트 파트로 넘긴다(.hwp는 미지원) |
+| `src/lib/syllabus/extract.ts`, `schema.ts` | 강의계획서 PDF/.docx → 과목/시험/과제/평가비율/수업시간 구조화 (Google Gemini API). .docx는 `mammoth`로 먼저 텍스트만 추출해 텍스트 파트로 넘긴다(.hwp는 미지원). AI는 한 번 부르고, `review.ts`가 날짜·시각·요일·평가 비율 형식을 코드로 검사·정리한다(`2026.10.20`→`2026-10-20`, `9:00`→`09:00`, 0.3→30 등). 못 고친 항목이 있을 때만 그 항목을 한 번 더 묻고(시간이 남을 때), 그래도 안 되면 그 항목만 비워 "확인 필요"로 둔다 — 예전엔 한 항목만 틀려도 과목 전체가 추출 실패였다(2026-11-18) |
 | `src/lib/quickadd/extract.ts`, `schema.ts` | 음성/사진/텍스트 → 과제·일정 구조화 |
 | `src/lib/scheduling/placeStudyBlocks.ts` | **스케줄링 엔진 본체** — 아래 4장에서 상세 설명 |
 | `src/lib/scheduling/computeUserStats.ts` | 완료 기록 → 개인화 보정 계수 계산 (순수 함수) |
