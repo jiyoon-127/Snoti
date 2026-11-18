@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { CalendarIcon, SparkleIcon } from "@/components/ui/icons";
+import { CalendarIcon } from "@/components/ui/icons";
 import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import { isImportedAllDayEvent } from "@/lib/scheduling/placeStudyBlocks";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -15,9 +15,9 @@ const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
   routine: "정기 할 일",
 };
 
-// 예전엔 오늘 마감인 과제도 "과제 마감 — ..." 줄로 이 타임라인에 끼워 넣었는데, 실제로 시간을
-// 쓰는 일정이 아니라 헷갈린다는 피드백으로 뺐다 — 오늘 마감 과제는 아래 "다가오는 과제"
-// 카드에서 빨간색으로 강조해 보여준다(UpcomingAssignments).
+// 오늘 마감인 과제도 마감 시각 자리에 빨간 "과제 마감" 줄로 끼워 넣는다(시각이 없으면 23:59).
+// 10/28에 시간을 쓰는 일정이 아니라 헷갈린다는 이유로 한 번 뺐다가, 마감인 걸 확실히 표시하는
+// 조건으로 다시 넣었다(2026-11-18). 시간을 쓰는 일정이 아니라서 파란 "다음 일정" 강조는 받지 않는다.
 type TimelineEntry = {
   id: string;
   sortKey: string; // 정렬용 "HH:MM"
@@ -28,8 +28,11 @@ type TimelineEntry = {
   isPast: boolean;
   // 외부 캘린더의 하루 종일 일정(공휴일·행사 등) — 표시용일 수 있어 "다음 일정"으로 고르지 않는다.
   isAllDay: boolean;
+  isDeadline: boolean;
   href?: string;
 };
+
+export type TodayDeadline = { id: string; title: string; courseName: string; dueDate: string; dueTime: string };
 
 function formatTimeKst(iso: string): string {
   return new Date(iso).toLocaleTimeString("ko-KR", {
@@ -52,13 +55,29 @@ function focusHref(item: UiScheduleBlock): string {
   return `/focus?${params.toString()}`;
 }
 
-function buildTimeline(items: UiScheduleBlock[]): TimelineEntry[] {
+function buildTimeline(items: UiScheduleBlock[], deadlines: TodayDeadline[]): TimelineEntry[] {
   const entries: TimelineEntry[] = items.map((item) => {
     const isAllDay = isImportedAllDayEvent({
       starts_at: item.startsAt,
       ends_at: item.endsAt,
       calendar_import_id: item.calendarImportId ?? null,
     });
+    // 과제에 연결된 0분짜리 일정 = 외부 캘린더에서 가져온 마감 시각 일정을 "과제로 등록"한 것.
+    // 등록하면서 종류가 study로 바뀌지만 공부 시간이 아니라 마감이라서 빨간 "과제 마감" 줄로 보여준다.
+    if (item.assignmentId && Date.parse(item.startsAt) === Date.parse(item.endsAt)) {
+      return {
+        id: item.id,
+        sortKey: formatTimeKst(item.startsAt),
+        timeLabel: formatTimeKst(item.startsAt),
+        endTimeLabel: formatTimeKst(item.endsAt),
+        title: scheduleBlockDisplayTitle(item),
+        categoryLabel: "과제 마감",
+        isPast: new Date(item.endsAt).getTime() < Date.now(),
+        isAllDay: false,
+        isDeadline: true,
+        href: `/assignments/${item.assignmentId}`,
+      };
+    }
     return {
       id: item.id,
       sortKey: isAllDay ? "00:00" : formatTimeKst(item.startsAt),
@@ -68,9 +87,33 @@ function buildTimeline(items: UiScheduleBlock[]): TimelineEntry[] {
       categoryLabel: CATEGORY_LABELS[item.tone],
       isPast: !isAllDay && new Date(item.endsAt).getTime() < Date.now(),
       isAllDay,
+      isDeadline: false,
       href: item.tone === "study" ? focusHref(item) : undefined,
     };
   });
+
+  // 위처럼 이미 그 과제 마감을 나타내는 일정이 있거나, 외부 캘린더(KLMS 등)에서 가져온 일정이 그
+  // 과제를 가리키면 마감 줄을 또 만들지 않는다.
+  const shownAssignmentIds = new Set(
+    items
+      .filter((item) => item.assignmentId && (item.calendarImportId || Date.parse(item.startsAt) === Date.parse(item.endsAt)))
+      .map((item) => item.assignmentId)
+  );
+  for (const deadline of deadlines) {
+    if (shownAssignmentIds.has(deadline.id)) continue;
+    entries.push({
+      id: `deadline-${deadline.id}`,
+      sortKey: deadline.dueTime,
+      timeLabel: deadline.dueTime,
+      endTimeLabel: deadline.dueTime,
+      title: withCourseBracket(deadline.courseName, deadline.title),
+      categoryLabel: "과제 마감",
+      isPast: new Date(`${deadline.dueDate}T${deadline.dueTime}:00+09:00`).getTime() < Date.now(),
+      isAllDay: false,
+      isDeadline: true,
+      href: `/assignments/${deadline.id}`,
+    });
+  }
 
   entries.sort((a, b) => {
     const startCompare = a.sortKey.localeCompare(b.sortKey);
@@ -92,7 +135,8 @@ function EntryRow({
   isNext: boolean;
   onSelect?: () => void;
 }) {
-  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < normal(나머지 예정된 일정)
+  // past(지난 일정) < next(바로 다음 일정 — 한 번에 하나만) < normal(나머지 예정된 일정).
+  // 과제 마감 줄도 시각·세로줄은 다른 일정과 같고, 아래 "과제 마감" 글자만 빨간색이다(지나면 회색).
   const state = entry.isPast ? "past" : isNext ? "next" : "normal";
   const borderClass = state === "next" ? "border-sky-400" : "border-slate-200 dark:border-slate-700";
   const timeClass =
@@ -106,6 +150,14 @@ function EntryRow({
       ? "text-slate-400 dark:text-slate-500"
       : "text-slate-900 dark:text-slate-50";
   const subtitleClass = state === "past" ? "text-slate-300 dark:text-slate-600" : "text-slate-400 dark:text-slate-500";
+  const deadlineLabelClass = state === "past" ? "" : "font-semibold text-rose-500 dark:text-rose-400";
+  const subtitle = entry.isDeadline ? (
+    <>
+      <span className={deadlineLabelClass}>과제 마감</span> · {entry.timeLabel}까지 제출
+    </>
+  ) : (
+    `${entry.categoryLabel} · ${entry.isAllDay ? "하루 종일" : `${entry.endTimeLabel}까지`}`
+  );
 
   const row = (
     <div className={`flex items-center gap-3 border-l-4 ${borderClass} py-2.5 pl-3`}>
@@ -113,7 +165,7 @@ function EntryRow({
       <div className="min-w-0 flex-1">
         <p className={`truncate text-sm font-bold ${titleClass}`}>{entry.title}</p>
         <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${subtitleClass}`}>
-          {entry.categoryLabel} · {entry.isAllDay ? "하루 종일" : `${entry.endTimeLabel}까지`}
+          {subtitle}
         </p>
       </div>
     </div>
@@ -130,9 +182,11 @@ function EntryRow({
 
 export function TodaySchedule({
   items,
+  deadlines = [],
   rightAction,
 }: {
   items: UiScheduleBlock[];
+  deadlines?: TodayDeadline[];
   // "시험 계획" 바로가기처럼, 이 섹션 헤더에 "캘린더" 버튼과 나란히 붙일 보조 버튼 — 혼자
   // 따로 한 줄 차지하면 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다.
   rightAction?: React.ReactNode;
@@ -140,8 +194,10 @@ export function TodaySchedule({
   const router = useRouter();
   const openCalendar = () => router.push(CALENDAR_ROUTE);
 
-  const timeline = buildTimeline(items);
-  const nextEntry = timeline.find((entry) => !entry.isPast && !entry.isAllDay) ?? null;
+  const timeline = buildTimeline(items, deadlines);
+  // 지금 진행 중이거나 바로 다음인 일정 한 줄만 파란색으로 강조한다. 예전엔 목록 위에 같은 일정을
+  // 큰 하늘색 "다음 일정" 카드로 한 번 더 보여줬는데, 너무 크고 눈에 띄어 복잡해 보여서 뺐다.
+  const nextEntry = timeline.find((entry) => !entry.isPast && !entry.isAllDay && !entry.isDeadline) ?? null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -160,19 +216,6 @@ export function TodaySchedule({
           </button>
         </div>
       </div>
-
-      {nextEntry && (
-        <div className="rounded-xl bg-sky-500 p-4 text-white">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-100">
-            <SparkleIcon className="h-3.5 w-3.5" />
-            다음 일정
-          </p>
-          <p className="mt-1 text-sm font-bold">{nextEntry.title}</p>
-          <p className="mt-1 flex items-center gap-2 text-sm text-sky-100">
-            {nextEntry.timeLabel} - {nextEntry.endTimeLabel}
-          </p>
-        </div>
-      )}
 
       {timeline.length === 0 ? (
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>

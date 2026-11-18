@@ -229,7 +229,8 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      {/* 머리(로고·이름)와 "오늘의 일정" 사이가 너무 붙어 보인다는 피드백으로 위 여백을 넓혔다(pt-6 → pt-10). */}
+      <div className="flex-1 overflow-y-auto px-4 pt-10 pb-24">
         <div className="flex flex-col gap-4">
           {loadError && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
@@ -251,20 +252,34 @@ export default function HomePage() {
               }}
             />
           )}
+          {/* 오늘의 일정에서 옆으로 넘기면 다가오는 과제, 시험 기간엔 그다음에 시험 일정이 나온다.
+              예전엔 과제·시험 칸이 "바로 집중하기" 아래에 따로 있었다(2026-11-18 합침). */}
           {!loadError && todayItems !== null && (
-            <TodaySchedule
-              items={todayItems}
-              rightAction={
-                showExamPlan && (
-                  <Link
-                    href="/exams"
-                    className="inline-flex min-h-11 items-center gap-1 rounded-full bg-rose-50 px-3 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-                  >
-                    <ClipboardIcon className="h-4 w-4" />
-                    시험 계획
-                  </Link>
-                )
-              }
+            <HomeCarousel
+              panels={[
+                <TodaySchedule
+                  key="today"
+                  items={todayItems}
+                  deadlines={upcomingAssignments?.filter((assignment) => assignment.dueDate === loadedDate) ?? []}
+                  rightAction={
+                    showExamPlan && (
+                      <Link
+                        href="/exams"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-full bg-rose-50 px-3 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                      >
+                        <ClipboardIcon className="h-4 w-4" />
+                        시험 계획
+                      </Link>
+                    )
+                  }
+                />,
+                ...(upcomingAssignments !== null
+                  ? [<UpcomingAssignments key="assignments" assignments={upcomingAssignments} />]
+                  : []),
+                ...(upcomingExams && upcomingExams.length > 0
+                  ? [<UpcomingExamCard key="exam" exams={upcomingExams} />]
+                  : []),
+              ]}
             />
           )}
 
@@ -296,19 +311,6 @@ export default function HomePage() {
             <PlayIcon className="h-4 w-4" />
             바로 집중하기
           </Link>
-
-          {!loadError && upcomingAssignments !== null && (
-            <div className="mt-4">
-              <HomeCarousel
-                panels={[
-                  <UpcomingAssignments key="assignments" assignments={upcomingAssignments} />,
-                  ...(upcomingExams && upcomingExams.length > 0
-                    ? [<UpcomingExamCard key="exam" exams={upcomingExams} />]
-                    : []),
-                ]}
-              />
-            </div>
-          )}
         </div>
       </div>
     </div>

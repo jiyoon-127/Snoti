@@ -8,10 +8,12 @@ export type UpcomingAssignment = {
   id: string;
   title: string;
   dueDate: string;
+  dueTime: string; // "HH:mm" — 시각이 없으면 23:59로 본다(과제 저장 기본값 defaultDueTime과 같다)
   courseName: string;
 };
 
 const DEFAULT_LIMIT = 5;
+const DEFAULT_DUE_TIME = "23:59";
 
 // 홈 화면 "다가오는 과제" 섹션용 — 오늘(포함) 이후로 마감이고 아직 완료 표시 안 한 과제를,
 // 과목 상관없이 마감일 가까운 순으로 모은다.
@@ -24,7 +26,7 @@ export async function loadUpcomingAssignments(
 
   const { data: courses, error } = await supabase
     .from("courses")
-    .select("name, assignments(id, title, due_date, is_completed)");
+    .select("name, assignments(id, title, due_date, due_time, is_completed)");
 
   if (error) {
     throw new Error(error.message);
@@ -39,12 +41,13 @@ export async function loadUpcomingAssignments(
         id: assignment.id,
         title: assignment.title,
         dueDate: assignment.due_date,
+        dueTime: assignment.due_time?.slice(0, 5) ?? DEFAULT_DUE_TIME,
         courseName: course.name,
       });
     }
   }
 
-  upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.dueTime.localeCompare(b.dueTime));
   return upcoming.slice(0, limit);
 }
 

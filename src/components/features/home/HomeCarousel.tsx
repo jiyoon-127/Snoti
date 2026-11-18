@@ -2,8 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 
-// 다가오는 과제 ↔ 시험 준비처럼, 한 자리에서 옆으로 넘겨서 보는 패널 여러 개를 감싼다.
-// 패널이 하나뿐이면(=시험 기간이 아니면) 그냥 그 패널만 보여주고 스와이프 UI는 아예 안 그린다.
+// 오늘의 일정 ↔ 다가오는 과제 ↔ 시험 준비처럼, 한 자리에서 옆으로 넘겨서 보는 패널 여러 개를 감싼다.
+// 패널이 하나뿐이면 그냥 그 패널만 보여주고 스와이프 UI는 아예 안 그린다.
 export function HomeCarousel({ panels }: { panels: ReactNode[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);

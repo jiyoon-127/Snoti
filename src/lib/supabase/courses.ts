@@ -656,11 +656,23 @@ export async function createAssignmentForScheduleBlock(
   // (직접 입력/강의계획서로 만든 과제는 이 값이 없어서 캘린더를 지워도 안 건드려진다).
   const { data: existingBlock } = await supabase
     .from("schedule_blocks")
-    .select("calendar_import_id")
+    .select("calendar_import_id, starts_at, ends_at")
     .eq("id", input.blockId)
     .maybeSingle();
 
-  const dueTime = defaultDueTime(input.dueDate, null);
+  // 0분짜리 일정(외부 캘린더의 "18:00 마감" 같은 마감 표시)이면 그 시각을 과제 마감 시각으로 쓴다 —
+  // 예전엔 항상 기본값 23:59로 저장돼서 실제 마감(18:00)과 달랐다. 길이가 있는 일정은 그대로 23:59.
+  const isDeadlineMarker =
+    existingBlock && Date.parse(existingBlock.starts_at) === Date.parse(existingBlock.ends_at);
+  const markerTime = isDeadlineMarker
+    ? new Date(existingBlock.starts_at).toLocaleTimeString("ko-KR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Asia/Seoul",
+      })
+    : null;
+  const dueTime = defaultDueTime(input.dueDate, markerTime);
   const { data: assignment, error: insertError } = await supabase
     .from("assignments")
     .insert({
