@@ -1,5 +1,6 @@
 "use client";
 
+import { afterStudySave } from "@/lib/google-calendar/client";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
@@ -87,7 +88,7 @@ export default function AssignmentPlacePage({ params }: { params: Promise<{ assi
     setError(null);
     try {
       await confirmAssignmentPlacement(createClient(), assignment, preview.placed);
-      router.push(detailRoute);
+      router.push(await afterStudySave(detailRoute));
     } catch (err) {
       setError(err instanceof Error ? err.message : "저장하지 못했어요.");
       setIsWorking(false);

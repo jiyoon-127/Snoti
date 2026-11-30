@@ -1,3 +1,5 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { isImportedAllDayEvent, placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
@@ -27,6 +29,7 @@ export async function previewRebalance(
   supabase: TypedClient,
   input: { blockId: string; remainingMinutes: number }
 ): Promise<RebalancePlacement> {
+  await refreshGoogle();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -54,11 +57,11 @@ export async function previewRebalance(
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
 
-  const { data: existingBlocks, error: blocksError } = await supabase
+  const { data: existingBlocks, error: blocksError } = await readSchedulePages((from,to)=>supabase
     .from("schedule_blocks")
     .select("starts_at, ends_at, calendar_import_id")
     .eq("user_id", user.id)
-    .neq("id", input.blockId);
+    .neq("id", input.blockId).order("id").range(from,to));
 
   if (blocksError) {
     throw new Error(blocksError.message);

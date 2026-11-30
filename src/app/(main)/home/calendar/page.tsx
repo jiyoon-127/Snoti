@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendar } from "@/components/features/settings/GoogleCalendar";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MonthCalendar, type CalendarDay } from "@/components/features/semester/MonthCalendar";
@@ -16,7 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
 import { conflictDismissalKey, dismissConflict, loadConflictDismissals } from "@/lib/supabase/conflictDismissals";
 import {
-  loadScheduleBlocks,
+  loadCalendarDisplayBlocks,
   confirmCalendarImportDuplicate,
   dismissCalendarImportDuplicate,
   type UiScheduleBlock,
@@ -90,7 +91,7 @@ function findConflict(
   blocks: UiScheduleBlock[],
   dismissed: Set<string>
 ): { studyBlock: UiScheduleBlock; otherBlock: UiScheduleBlock } | null {
-  const candidates = blocks.filter(occupiesTime);
+  const candidates = blocks.filter(block => block.googleAvailability !== "free" && occupiesTime(block));
   for (let i = 0; i < candidates.length; i++) {
     for (let j = i + 1; j < candidates.length; j++) {
       const a = candidates[i];
@@ -111,12 +112,12 @@ function findConflict(
 export default function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ resolved?: string; date?: string }>;
+  searchParams: Promise<{ resolved?: string; date?: string; googleReview?: string }>;
 }) {
   const router = useRouter();
   const { deletions, revision, restoringIds, error: undoError, undo } = useCalendarUndo();
   const deletedBlocks = deletions.flatMap((deletion) => deletion.blocks.map((block) => ({ ...block, deletionId: deletion.id })));
-  const { resolved, date } = use(searchParams);
+  const { resolved, date, googleReview } = use(searchParams);
   const [view, setView] = useState<ViewMode>("day");
   // 재배치 화면에서 방금 해결하고 돌아온 경우 — 이번 방문에서는 겹침 배너를 띄우지 않는다.
   const dismissedConflict = resolved === "1";
@@ -160,6 +161,12 @@ export default function CalendarPage({
   const [courseColorIndexById, setCourseColorIndexById] = useState<Map<string, number>>(new Map());
 
   // 마운트 시 1회: 학기 기간을 불러와서, 월 보기 이전/다음 버튼을 학기 시작~종료달로 제한한다.
+  const [googleRevision,setGoogleRevision]=useState(0);
+  useEffect(()=>{
+    const updated=()=>setGoogleRevision(n=>n+1);
+    window.addEventListener("google-calendar-synced",updated);
+    return ()=>window.removeEventListener("google-calendar-synced",updated);
+  },[]);
   useEffect(() => {
     let cancelled = false;
 
@@ -218,7 +225,7 @@ export default function CalendarPage({
 
         if (view === "day") {
           const [result, dueResult, dueExamResult] = await Promise.all([
-            loadScheduleBlocks(supabase, { from: displayedDate, to: displayedDate }),
+            loadCalendarDisplayBlocks(supabase, { from: displayedDate, to: displayedDate }),
             loadAssignmentsDueOn(supabase, displayedDate),
             loadExamsDueOn(supabase, displayedDate),
           ]);
@@ -237,7 +244,7 @@ export default function CalendarPage({
           const from = days[0].dateIso;
           const to = days[days.length - 1].dateIso;
           const [result, deadlines] = await Promise.all([
-            loadScheduleBlocks(supabase, { from, to }),
+            loadCalendarDisplayBlocks(supabase, { from, to }),
             loadCourseDeadlinesInRange(supabase, from, to),
           ]);
           if (!cancelled) {
@@ -267,7 +274,7 @@ export default function CalendarPage({
     return () => {
       cancelled = true;
     };
-  }, [view, displayedDate, weekOffset, displayedYear, displayedMonth, revision]);
+  }, [view, displayedDate, weekOffset, displayedYear, displayedMonth, revision, googleRevision]);
 
   function goToPrevDay() {
     setDisplayedDate((date) => addDaysIso(date, -1));
@@ -396,6 +403,7 @@ export default function CalendarPage({
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        {googleReview === "1" && <GoogleCalendar />}
         {loadError && (
           <div className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-400">
             {loadError}

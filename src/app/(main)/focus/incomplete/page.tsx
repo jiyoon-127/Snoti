@@ -1,5 +1,6 @@
 "use client";
 
+import { afterStudySave } from "@/lib/google-calendar/client";
 import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ export default function FocusIncompletePage({
       await confirmRebalance(supabase, { originalBlockId: blockId, placed: placement.placed });
       await logRebalanceChoice(supabase, "incomplete", "rebalanced");
       setIsDone(true);
-      router.push(HOME_ROUTE);
+      router.push(await afterStudySave(HOME_ROUTE));
     } catch (error) {
       setConfirmError(
         error instanceof Error ? error.message : "재배치를 저장하지 못했어요."

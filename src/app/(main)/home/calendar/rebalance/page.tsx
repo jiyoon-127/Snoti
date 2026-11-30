@@ -1,5 +1,6 @@
 "use client";
 
+import { afterStudySave } from "@/lib/google-calendar/client";
 import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -143,7 +144,7 @@ export default function CalendarRebalancePage({
         placed: placement.placed,
       });
       await logRebalanceChoice(supabase, "conflict", "rebalanced");
-      router.push(RESOLVED_CALENDAR_ROUTE);
+      router.push(await afterStudySave(RESOLVED_CALENDAR_ROUTE));
     } catch (error) {
       setConfirmError(
         error instanceof Error ? error.message : "저장하지 못했어요."
@@ -197,7 +198,7 @@ export default function CalendarRebalancePage({
         endsAt: addMinutesToIso(manualStartsAt, toMinutes(original.startsAt, original.endsAt)),
       });
       await logRebalanceChoice(supabase, "conflict", "manual");
-      router.push(RESOLVED_CALENDAR_ROUTE);
+      router.push(await afterStudySave(RESOLVED_CALENDAR_ROUTE));
     } catch (error) {
       setConfirmError(error instanceof Error ? error.message : "저장하지 못했어요.");
       setIsConfirming(false);

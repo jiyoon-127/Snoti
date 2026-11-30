@@ -1,3 +1,4 @@
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { planStudyBlockMoves } from "@/lib/scheduling/appointmentRebalance";
@@ -77,6 +78,7 @@ export async function loadMissedStudyBlocks(supabase: TypedClient): Promise<Miss
 }
 
 export async function previewMissedRebalance(supabase: TypedClient): Promise<StudyBlockMovePreview> {
+  await refreshGoogle();
   const [context, actionable] = await Promise.all([loadMoveContext(supabase), loadMissedStudyBlocks(supabase)]);
   // 홈 카드에 보인 것과 같은 일정만 다룬다(완료한 과제·마감 지난 과제의 공부는 제외).
   const actionableIds = new Set(actionable.map((block) => block.id));

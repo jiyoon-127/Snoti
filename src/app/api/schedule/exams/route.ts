@@ -1,3 +1,4 @@
+import { refreshBeforePlanning } from "@/lib/google-calendar/sync";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "예상 시간·진도·시험 시각을 확인해주세요." }, { status: 400 });
   try {
+    await refreshBeforePlanning(user.id);
     const body = parsed.data;
     const data = await loadExamPlanningData(supabase, user.id);
     if (!data.planningReady) return NextResponse.json({ error: EXAM_PLANNING_SETUP_MESSAGE }, { status: 409 });

@@ -1,3 +1,4 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { isImportedAllDayEvent, type PlacedBlock, type SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
@@ -47,10 +48,10 @@ export async function loadMoveContext(supabase: TypedClient): Promise<MoveContex
   }
 
   const [{ data, error }, semester, profile] = await Promise.all([
-    supabase
+    readSchedulePages((from,to)=>supabase
       .from("schedule_blocks")
       .select("id, title, tone, status, is_locked, starts_at, ends_at, course_id, assignment_id, exam_kind, calendar_import_id, courses(name)")
-      .eq("user_id", user.id),
+      .eq("user_id", user.id).order("id").range(from,to)),
     loadSemester(supabase),
     loadProfile(supabase),
   ]);

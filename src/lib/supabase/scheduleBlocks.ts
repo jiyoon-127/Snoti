@@ -277,6 +277,7 @@ export type UiScheduleBlock = {
   reasons?: { tag: string; description: string }[];
   possibleDuplicateOfAssignmentId?: string | null;
   possibleDuplicateAssignmentTitle?: string;
+  googleAvailability?: "busy" | "free";
   externalCategory?: string | null;
   // non-null이면 이 블록이 가져온 캘린더 일정(마감 등) 그 자체라는 뜻 — AI가 잡은 공부 시간을
   // 사용자가 수동으로 옮기거나 나눠도 is_ai_placed는 false가 되므로, "진짜 마감 표시"는
@@ -302,7 +303,7 @@ type ScheduleBlockWithCourseRow = Pick<
   | "external_category"
   | "calendar_import_id"
   | "routine_id"
-> & { courses: { name: string } | null; duplicate_assignment: { title: string } | null };
+> & { google_external?: boolean; courses: { name: string } | null; duplicate_assignment: { title: string } | null };
 
 export function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBlock {
   return {
@@ -323,6 +324,7 @@ export function toUiScheduleBlock(row: ScheduleBlockWithCourseRow): UiScheduleBl
       (row.placement_reasons as { tag: string; description: string }[] | null) ?? undefined,
     possibleDuplicateOfAssignmentId: row.possible_duplicate_of_assignment_id,
     possibleDuplicateAssignmentTitle: row.duplicate_assignment?.title ?? undefined,
+    googleAvailability: row.google_external ? "busy" : undefined,
     externalCategory: row.external_category,
     calendarImportId: row.calendar_import_id,
   };
@@ -361,6 +363,16 @@ export async function loadScheduleBlocks(
   return (data ?? []).map(toUiScheduleBlock);
 }
 
+function freeBlock(row: Database["public"]["Tables"]["google_free_events"]["Row"]): UiScheduleBlock {
+  return {id:row.id,title:row.title,startsAt:row.starts_at,endsAt:row.ends_at,tone:"personal",status:"scheduled",isAiPlaced:false,isLocked:true,googleAvailability:"free"};
+}
+export async function loadCalendarDisplayBlocks(supabase:TypedClient, range:{from:string;to:string}) {
+  const [busy,free]=await Promise.all([loadScheduleBlocks(supabase,range),supabase.from("google_free_events").select("*")
+    .gte("starts_at",toKstIso(range.from,"00:00")).lte("starts_at",toKstIso(range.to,"23:59"))]);
+  if(free.error && !["42P01","PGRST205"].includes(free.error.code)) throw new Error(free.error.message);
+  return [...busy,...(free.data ?? []).map(freeBlock)].sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
+}
+
 // AI 배치 이유 화면(`/semester/schedule-preview/[blockId]`)에서 블록 하나만 조회할 때 쓴다.
 export async function loadScheduleBlockById(
   supabase: TypedClient,
@@ -385,7 +397,9 @@ export async function loadScheduleBlockById(
     throw new Error(error.message);
   }
 
-  return data ? toUiScheduleBlock(data) : null;
+  if(data) return toUiScheduleBlock(data);
+  const free=await supabase.from("google_free_events").select("*").eq("user_id",user.id).eq("id",id).maybeSingle();
+  return free.data ? freeBlock(free.data) : null;
 }
 
 // 오늘 스트릭 기록을 남기고(이미 남아있으면 조용히 건너뜀), 완료 기록 기반 개인화 보정 계수를

@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendar } from "@/components/features/settings/GoogleCalendar";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -103,8 +104,8 @@ export function ExamStudyPlanner({ focusCourseId, focusKind }: { focusCourseId?:
     finally { setBusy(false); }
   }
 
-  const feedback = <ExamStudyFeedback text={text} setText={setText} busy={busy} preview={preview} saved={saved}
-    mockMode={mockMode} disabled={!planningReady} onCalculate={() => calculate(false, true)} />;
+  const feedback = <>{saved && <GoogleCalendar />}<ExamStudyFeedback text={text} setText={setText} busy={busy} preview={preview} saved={saved}
+    mockMode={mockMode} disabled={!planningReady} onCalculate={() => calculate(false, true)} /></>;
 
   if (focusCourseId) return <ExamPlanDetail exam={selected} index={selectedIndex} exams={exams} preview={preview}
     loaded={loaded} busy={busy} error={error} saved={saved} setupMessage={setupMessage} feedback={feedback}

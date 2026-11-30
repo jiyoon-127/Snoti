@@ -17,7 +17,7 @@ import { MissedStudyCard } from "@/components/features/home/MissedStudyCard";
 import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
 import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
-import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
+import { loadCalendarDisplayBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadProfile } from "@/lib/supabase/profile";
 import { loadTodayCheckin, saveTodayCheckin } from "@/lib/supabase/checkins";
@@ -101,6 +101,12 @@ export default function HomePage() {
   // 뒤 한 번에 그리도록, 로딩 종료 시점을 이 값 하나로 통일한다.
   const [isReady, setIsReady] = useState(false);
 
+  const [googleRevision,setGoogleRevision]=useState(0);
+  useEffect(()=>{
+    const updated=()=>setGoogleRevision(n=>n+1);
+    window.addEventListener("google-calendar-synced",updated);
+    return ()=>window.removeEventListener("google-calendar-synced",updated);
+  },[]);
   useEffect(() => {
     let cancelled = false;
 
@@ -124,7 +130,7 @@ export default function HomePage() {
           unreadCount,
           gettingStartedResult,
         ] = await Promise.all([
-          loadScheduleBlocks(supabase, { from: today, to: today }),
+          loadCalendarDisplayBlocks(supabase, { from: today, to: today }),
           loadUpcomingAssignments(supabase),
           loadUpcomingExam(supabase),
           loadTodayCheckin(supabase),
@@ -175,7 +181,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [currentHour]);
+  }, [currentHour, googleRevision]);
 
   // 필요한 데이터가 전부 도착할 때까지는 로딩 화면을 표시한다 (아래 isReady 주석 참고).
   if (!isReady) {

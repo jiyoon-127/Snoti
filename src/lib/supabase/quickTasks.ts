@@ -1,3 +1,5 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import {
@@ -101,14 +103,15 @@ export async function previewQuickTaskPlacement(
   draft: QuickTaskDraft,
   options?: { assignmentId?: string | null }
 ): Promise<QuickTaskPlacement> {
+  await refreshGoogle();
   const semester = await loadSemester(supabase);
   if (!semester) {
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
 
-  const { data: existingBlocks, error } = await supabase
+  const { data: existingBlocks, error } = await readSchedulePages((from,to)=>supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at, tone, calendar_import_id");
+    .select("starts_at, ends_at, tone, calendar_import_id").order("id").range(from,to));
 
   if (error) {
     throw new Error(error.message);

@@ -7,6 +7,18 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      google_calendar_links: {
+        Row: { user_id: string; state: Json; lease: string | null; lease_until: string | null };
+        Insert: { user_id: string; state?: Json; lease?: string | null; lease_until?: string | null };
+        Update: { state?: Json; lease?: string | null; lease_until?: string | null };
+        Relationships: [];
+      };
+      google_free_events: {
+        Row: { id: string; user_id: string; title: string; starts_at: string; ends_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       profiles: {
         Row: {
           id: string;
@@ -227,6 +239,7 @@ export type Database = {
           external_ends_at: string | null;
           routine_id: string | null;
           completion_method: "focus" | "manual" | "adhoc" | null;
+          google_external: boolean;
           originally_ai_placed: boolean;
           rebalanced_at: string | null;
           replaced_by_rebalance: boolean;
@@ -258,6 +271,7 @@ export type Database = {
           external_ends_at?: string | null;
           routine_id?: string | null;
           completion_method?: "focus" | "manual" | "adhoc" | null;
+          google_external?: boolean;
           originally_ai_placed?: boolean;
           rebalanced_at?: string | null;
           replaced_by_rebalance?: boolean;
@@ -289,6 +303,7 @@ export type Database = {
           external_ends_at?: string | null;
           routine_id?: string | null;
           completion_method?: "focus" | "manual" | "adhoc" | null;
+          google_external?: boolean;
           originally_ai_placed?: boolean;
           rebalanced_at?: string | null;
           replaced_by_rebalance?: boolean;
@@ -1025,6 +1040,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      google_calendar_checkpoint: {
+        Args: { p_user: string; p_lease: string; p_state: Json; p_rows?: Json };
+        Returns: undefined;
+      };
       delete_routine_recurring_schedule: {
         Args: { p_routine_id: string };
         Returns: undefined;

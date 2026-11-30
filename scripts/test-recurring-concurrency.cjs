@@ -49,7 +49,7 @@ async function run() {
     const admin = await connect();
     console.log((await admin.query("select version() as version")).rows[0].version);
     await admin.query(`
-      create role authenticated; create role anon; create schema auth;
+      create role service_role bypassrls; create role authenticated; create role anon; create schema auth;
       create table auth.users(id uuid primary key, raw_user_meta_data jsonb default '{}');
       create function auth.uid() returns uuid language sql stable as
         $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;

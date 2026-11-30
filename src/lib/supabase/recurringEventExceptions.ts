@@ -1,3 +1,4 @@
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { toUiScheduleBlock, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -75,6 +76,7 @@ export async function previewRestoreOverlap(
   supabase: TypedClient,
   restoring: UiScheduleBlock[]
 ): Promise<RestoreOverlapPlan> {
+  await refreshGoogle();
   const context = await loadMoveContext(supabase);
   const ranges = restoring.map((block) => ({ startsAt: block.startsAt, endsAt: block.endsAt }));
   // 길이가 0인 마감 표시는 시간을 차지하지 않으니 "겹친 일정"으로 보여주지 않는다(캘린더 겹침 알림과 같은 기준).

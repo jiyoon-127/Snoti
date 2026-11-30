@@ -1,3 +1,4 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -33,7 +34,7 @@ export const EXAM_PLANNING_SETUP_MESSAGE = "시험 일정 자동 배치를 사�
 export async function loadExamPlanningData(supabase: Client, userId: string) {
   const [coursesResult, blocksResult, assignmentsResult, semester, profile, fatigue] = await Promise.all([
     supabase.from("courses").select("*").eq("user_id", userId).order("id"),
-    supabase.from("schedule_blocks").select("*").eq("user_id", userId).order("id"),
+    readSchedulePages((from,to)=>supabase.from("schedule_blocks").select("*").eq("user_id", userId).order("id").range(from,to)),
     supabase.from("assignments").select("course_id,title"),
     loadSemester(supabase), loadProfile(supabase),
     loadTodayCheckin(supabase).then((checkin) => checkin?.fatigueScore ?? null).catch(() => null),

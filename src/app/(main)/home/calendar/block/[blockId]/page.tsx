@@ -492,6 +492,12 @@ export default function ScheduleBlockDetailPage({
     );
   }
 
+  if (block?.googleAvailability) return (
+    <section className="space-y-3 p-5"><h1 className="text-xl font-bold">{block.title}</h1>
+      <p>{toDateLabel(block.startsAt)} · {toTimeRangeLabel(block.startsAt,block.endsAt)}</p>
+      <p>Google Calendar에서 수정할 수 있어요. · {block.googleAvailability === "free" ? "한가함" : "바쁨"}</p>
+      <button onClick={()=>router.back()}>돌아가기</button></section>
+  );
   if (isMoving && block) {
     const days = buildCurrentWeek(weekOffset);
     const weekLabel =

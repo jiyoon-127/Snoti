@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendar } from "@/components/features/settings/GoogleCalendar";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -119,6 +120,7 @@ export default function SchedulePreviewConfirmPage({
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+        <GoogleCalendar />
         {stats && (
           <div className="mb-4">
             <AIWorkSummaryCard stats={stats} />

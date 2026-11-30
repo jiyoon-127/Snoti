@@ -42,7 +42,7 @@ async function run() {
         const q={select(){return q},eq(key,value){filters.push(row=>row[key]===value);return q},
           gte(key,value){filters.push(row=>Date.parse(row[key])>=Date.parse(value));return q},
           lte(key,value){filters.push(row=>Date.parse(row[key])<=Date.parse(value));return q},
-          order(){return q},or(){return q},maybeSingle(){single=true;return q},
+          order(){return q},range(){return q},or(){return q},maybeSingle(){single=true;return q},
           then(done){const data=(table==="schedule_blocks"?state.rows:table==="semesters"?[{id:"semester",is_current:true,start_date:date.slice(0,4)+"-01-01",end_date:date.slice(0,4)+"-12-31"}]:[]).filter(row=>filters.every(f=>f(row)));return Promise.resolve({data:single?data[0]??null:data,error:null}).then(done)}
         };return q;
       }
@@ -83,7 +83,8 @@ async function run() {
       ? reject(error ?? new Error(stats.toString({ all: false, errors: true }))) : done()));
   });
   const server = http.createServer((req, res) => {
-    if (req.url === "/bundle.js") { res.setHeader("Content-Type", "text/javascript"); res.end(fs.readFileSync(path.join(directory, "bundle.js"))); }
+    if (req.url === "/api/calendar/google") {res.setHeader("Content-Type","application/json");res.end(JSON.stringify({connected:false,configured:true}));}
+    else if (req.url === "/bundle.js") { res.setHeader("Content-Type", "text/javascript"); res.end(fs.readFileSync(path.join(directory, "bundle.js"))); }
     else res.end('<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:12px}button{min-height:44px}button:disabled{opacity:.5}.opacity-50{opacity:.5}.line-through{text-decoration:line-through}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>');
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -152,8 +153,9 @@ async function run() {
     await evaluate('window.testDb.failRestore=true');
     await click('[data-deleted-block] button');
     assert.equal(await evaluate('document.querySelector("[data-deleted-block] button").disabled'), true);
-    await waitFor('Boolean(document.querySelector("[role=alert]"))');
-    assert.equal(await evaluate('document.querySelector("[role=alert]").textContent.includes("해당 시간에 다른 일정")'), true);
+    await waitFor('Boolean(document.querySelector("[role=dialog]"))');
+    assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("이 시간에 다른 일정")'), true);
+    await clickText("취소");
     assert.equal(await evaluate('Boolean(document.querySelector("[data-deleted-block]"))'), true);
     await evaluate('window.testDb.failRestore=false');
     await click('[data-deleted-block] button');
@@ -175,6 +177,13 @@ async function run() {
     await waitFor('document.body.textContent.includes("오늘은 등록된 일정이 없어요")');
     assert.equal(await evaluate('Boolean(document.querySelector("[data-deleted-block]"))'), false);
     assert.equal(await evaluate('window.testDb.rows.length'), 0, "leaving removes the UI log, not the saved exception");
+    await evaluate('window.testDb.rows=[{...window.testDb.original,google_external:true,tone:"personal",routine_id:null,title:"[Google] 세미나",is_locked:true}]');
+    await click("#detail");
+    await waitFor('document.body.textContent.includes("Google Calendar에서 수정")');
+    assert.equal(await evaluate('document.body.textContent.includes("일정만 삭제")'),false);
+    await click("#return");
+    await waitFor('document.body.textContent.includes("[Google] 세미나")');
+    console.log("PASS: Google busy event is visible and read-only (390px viewport)");
     console.log("PASS: actual detail/day/week/month pages, explicit date-only action, faded placeholder, undo, failure/retry, duplicate clicks, calendar-exit lifetime (390px viewport)");
   } finally {
     socket?.close(); browser.kill(); server.closeAllConnections(); server.close(); await pause(500);

@@ -80,6 +80,7 @@ function client() {
       const where = [], params = [];
       let order = "", single = false;
       const bind = (value) => { params.push(value); return `$${params.length}`; };
+      let page="";
       const query = {
         select(value = "*") { columns = value; return query; },
         insert(value) { mode = "insert"; payload = value; return query; },
@@ -89,6 +90,7 @@ function client() {
         in(key, values) { where.push(`b.${identifier(key)} in (${values.map(bind).join(",")})`); return query; },
         gte(key, value) { where.push(`b.${identifier(key)} >= ${bind(value)}`); return query; },
         lte(key, value) { where.push(`b.${identifier(key)} <= ${bind(value)}`); return query; },
+        range(from,to) { page = ` limit ${Number(to-from+1)} offset ${Number(from)}`; return query; },
         order(key) { order = ` order by b.${identifier(key)}`; return query; },
         maybeSingle() { single = true; return query; },
         async then(resolve) {
@@ -115,7 +117,7 @@ function client() {
               } else if (columns !== "*") {
                 select = columns.split(",").map((c) => `b.${identifier(c.trim())}`).join(",");
               }
-              rows = (await db.query(`select ${select} from public.${identifier(table)} b${joins}${suffix}${order}`, params)).rows;
+              rows = (await db.query(`select ${select} from public.${identifier(table)} b${joins}${suffix}${order}${page}`, params)).rows;
             }
             return resolve({ data: single ? rows[0] ?? null : rows, error: null });
           } catch (error) { return resolve({ data: null, error }); }
@@ -146,7 +148,7 @@ async function check(name, fn) {
 
 async function main() {
   await db.exec(`
-    create role authenticated;
+    create role service_role bypassrls; create role authenticated;
     create role anon;
     create schema auth;
     create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
@@ -165,6 +167,29 @@ async function main() {
     assert.ok(triggers.some((row) => /BEFORE INSERT.*FOR EACH ROW EXECUTE FUNCTION.*apply_recurring_event_exception/.test(row.definition)));
   });
   await db.query("insert into auth.users(id) values ($1), ($2)", [owner, other]);
+  await check("Google snapshots, stale leases, read-only events, ownership and AI conflict checks", async () => {
+    const lease="60000000-0000-0000-0000-000000000001";
+    const rows=[{id:"70000000-0000-0000-0000-000000000001",busy:true,title:"Busy",start:"2031-03-04T00:00:00Z",end:"2031-03-04T02:00:00Z"},
+      {id:"70000000-0000-0000-0000-000000000002",busy:false,title:"Free",start:"2031-03-04T03:00:00Z",end:"2031-03-04T04:00:00Z"}];
+    await db.query("insert into public.google_calendar_links(user_id,lease,lease_until) values ($1,$2,now()+interval '3 minutes')",[owner,lease]);
+    const save=(lock,events)=>db.query("select public.google_calendar_checkpoint($1,$2,$3,$4)",[owner,lock,'{}',JSON.stringify(events)]);
+    await save(lease,rows);await save(lease,rows);
+    await assert.rejects(save(other,[]),/expired/);
+    await asUser(owner);
+    await assert.rejects(db.query("select state from public.google_calendar_links"),/permission denied/);
+    await assert.rejects(save(lease,[]),/permission denied/);
+    assert.equal((await db.query("update public.schedule_blocks set title='changed' where google_external returning id")).rows.length,0);
+    assert.equal((await db.query("delete from public.schedule_blocks where google_external returning id")).rows.length,0);
+    assert.equal((await db.query("select id from public.schedule_blocks where google_external")).rows.length,1);
+    assert.equal((await db.query("select id from public.google_free_events")).rows.length,1);
+    await assert.rejects(db.query("insert into public.schedule_blocks(user_id,title,tone,starts_at,ends_at,is_ai_placed) values ($1,'study','study',$2,$3,true)",[owner,rows[0].start,rows[0].end]),/Google/);
+    await asUser(other);
+    assert.equal((await db.query("select id from public.google_free_events")).rows.length,0);
+    assert.equal((await db.query("select id from public.schedule_blocks where google_external")).rows.length,0);
+    await db.exec("reset role");
+    await save(lease,[]);
+    assert.equal((await db.query("select id from public.schedule_blocks where google_external")).rows.length,0);
+  });
   await db.query("insert into public.courses(id,user_id,name) values ($1,$2,'수업'), ($3,$4,'다른 사용자 수업')", [course, owner, foreignCourse, other]);
   await db.query("insert into public.routines(id,user_id,name) values ($1,$2,'동아리'), ($3,$2,'별도 일정'), ($4,$2,'자정 일정')", [routine, owner, otherRoutine, midnightRoutine]);
   await db.query("insert into public.course_meetings(course_id,weekday,start_time,end_time) values ($1,1,'10:00','12:00')", [course]);

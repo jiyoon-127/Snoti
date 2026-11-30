@@ -1,3 +1,5 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import { isImportedAllDayEvent, placeStudyBlocks, type PlacedBlock } from "@/lib/scheduling/placeStudyBlocks";
@@ -135,6 +137,7 @@ export async function moveAssignmentBlocksBeforeDeadline(
   supabase: TypedClient,
   assignmentId: string
 ): Promise<{ movedCount: number; leftCount: number }> {
+  await refreshGoogle();
   const context = await loadMoveContext(supabase);
   const ownBlocks = await attachAssignmentDeadlines(
     supabase,
@@ -168,6 +171,7 @@ export async function previewAssignmentPlacement(
   assignment: AssignmentForPlacement,
   minutes: number
 ): Promise<{ placed: PlacedBlock[]; unplacedMinutes: number }> {
+  await refreshGoogle();
   const today = todayDateOnly();
   if (assignment.dueDate && assignment.dueDate < today) {
     throw new Error("마감일이 이미 지났어요. 마감일을 먼저 고쳐주세요.");
@@ -182,9 +186,9 @@ export async function previewAssignmentPlacement(
     throw new Error("먼저 학기 시작일/종료일을 등록해주세요.");
   }
 
-  const { data: existingBlocks, error } = await supabase
+  const { data: existingBlocks, error } = await readSchedulePages((from,to)=>supabase
     .from("schedule_blocks")
-    .select("starts_at, ends_at, tone, calendar_import_id");
+    .select("starts_at, ends_at, tone, calendar_import_id").order("id").range(from,to));
   if (error) throw new Error(error.message);
 
   const result = placeStudyBlocks({

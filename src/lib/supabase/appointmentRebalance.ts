@@ -1,3 +1,4 @@
+import { refreshGoogle } from "@/lib/google-calendar/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import {
@@ -27,6 +28,7 @@ export async function previewAppointmentRebalance(
   supabase: TypedClient,
   appointment: AppointmentRange
 ): Promise<AppointmentRebalancePreview> {
+  await refreshGoogle();
   const context = await loadMoveContext(supabase);
   const displaced = await attachAssignmentDeadlines(
     supabase,

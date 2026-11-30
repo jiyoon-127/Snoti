@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendar } from "@/components/features/settings/GoogleCalendar";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
@@ -357,6 +358,7 @@ export default function SettingsPage() {
             </div>
 
             <CalendarImportField />
+            <GoogleCalendar settings />
 
             <FeedbackField />
 

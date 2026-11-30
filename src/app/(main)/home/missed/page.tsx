@@ -1,5 +1,6 @@
 "use client";
 
+import { afterStudySave } from "@/lib/google-calendar/client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
@@ -44,7 +45,7 @@ export default function MissedStudyPage() {
       const supabase = createClient();
       await confirmMissedRebalance(supabase, preview);
       await logRebalanceChoice(supabase, "missed", "rebalanced", preview.moves.length);
-      router.push(HOME_ROUTE);
+      router.push(await afterStudySave(HOME_ROUTE));
     } catch (err) {
       setError(err instanceof Error ? err.message : "저장하지 못했어요.");
       setIsSaving(false);

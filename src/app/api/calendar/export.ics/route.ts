@@ -44,6 +44,7 @@ export async function GET() {
   const { data: blocks, error: blocksError } = await supabase
     .from("schedule_blocks")
     .select("id, title, starts_at, ends_at")
+    .or("external_category.is.null,external_category.neq.google,calendar_import_id.not.is.null")
     .eq("user_id", user.id)
     .gte("starts_at", rangeStart)
     .lte("starts_at", rangeEnd);

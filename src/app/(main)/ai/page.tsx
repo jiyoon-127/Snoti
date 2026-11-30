@@ -1,5 +1,6 @@
 "use client";
 
+import { afterStudySave } from "@/lib/google-calendar/client";
 import { useShowPlacementReasons } from "@/hooks/useShowPlacementReasons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -140,10 +141,10 @@ export default function QuickAddPage() {
   }
 
   // 지금 일정을 저장했거나 건너뛴 뒤 — 남은 할 일이 있으면 그걸 보여주고, 없으면 홈으로 간다.
-  function finishTask() {
+  async function finishTask(studySaved=false) {
     const [next, ...rest] = pendingTasks;
     if (!next) {
-      router.push(HOME_ROUTE);
+      router.push(studySaved ? await afterStudySave(HOME_ROUTE) : HOME_ROUTE);
       return;
     }
     setPendingTasks(rest);
@@ -252,7 +253,7 @@ export default function QuickAddPage() {
           placement.squeeze.moves.length
         );
       }
-      finishTask();
+      await finishTask(true);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -332,7 +333,7 @@ export default function QuickAddPage() {
         moveStudy ? "moved_study" : "appointment_only",
         appointmentPreview?.moves.length ?? 0
       );
-      finishTask();
+      await finishTask(moveStudy);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "저장 중 오류가 발생했어요.");
       setIsSaving(false);
@@ -790,7 +791,7 @@ export default function QuickAddPage() {
               </p>
               <button
                 type="button"
-                onClick={finishTask}
+                onClick={()=>void finishTask()}
                 disabled={isSaving || isPlacing}
                 className="mt-2 text-sm font-semibold text-amber-700 underline disabled:opacity-60 dark:text-amber-300"
               >

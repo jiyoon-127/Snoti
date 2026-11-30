@@ -1,3 +1,5 @@
+import { readSchedulePages } from "@/lib/supabase/readSchedulePages";
+import { refreshBeforePlanning } from "@/lib/google-calendar/sync";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isImportedAllDayEvent, placeStudyBlocks, type PlacementTask } from "@/lib/scheduling/placeStudyBlocks";
@@ -42,6 +44,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    await refreshBeforePlanning(user.id);
     const { data: semester, error: semesterError } = await supabase
       .from("semesters")
       .select("start_date, end_date")
@@ -65,9 +68,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: coursesError.message }, { status: 500 });
     }
 
-    const { data: existingBlocks, error: blocksError } = await supabase
+    const { data: existingBlocks, error: blocksError } = await readSchedulePages((from,to)=>supabase
       .from("schedule_blocks")
-      .select("starts_at, ends_at, tone, assignment_id, calendar_import_id");
+      .select("starts_at, ends_at, tone, assignment_id, calendar_import_id").order("id").range(from,to));
 
     if (blocksError) {
       return NextResponse.json({ error: blocksError.message }, { status: 500 });
