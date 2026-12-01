@@ -11,6 +11,7 @@ import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
 import { NotificationTypesField } from "@/components/features/settings/NotificationTypesField";
+import { StatusCardField } from "@/components/features/settings/StatusCardField";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
@@ -300,6 +301,7 @@ export default function SettingsPage() {
                 <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
               )}
               {pushEnabled && <NotificationTypesField />}
+              {pushEnabled && <StatusCardField />}
             </div>
 
             <EditableField

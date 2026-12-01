@@ -84,3 +84,44 @@ test("아침 요약의 친구 알림은 전날 저녁 리마인더를 보낸 시
   // 자정 넘어 자면 기준은 오늘 새벽
   assert.equal(since("01:00"), new Date(at("2026-12-02", "00:30")).toISOString());
 });
+
+const { buildStatusCard } = require("../src/lib/notifications/statusCard.ts");
+
+test("알림창 오늘 일정: 지금 일정·다음 일정·오늘 마감을 시간에 맞춰 보여준다", () => {
+  const blocks = [
+    { label: "[자료구조] 과제1 공부", startsAt: at("2026-12-01", "14:00"), endsAt: at("2026-12-01", "14:50") },
+    { label: "운영체제", startsAt: at("2026-12-01", "16:00"), endsAt: at("2026-12-01", "17:15") },
+  ];
+  const deadlines = [
+    { label: "[자료구조] 과제1", dueAt: at("2026-12-01", "23:59") },
+    { label: "[운영체제] 퀴즈", dueAt: at("2026-12-01", "18:00") },
+  ];
+  // 일정 사이: 다음 일정이 제목
+  assert.deepEqual(buildStatusCard(at("2026-12-01", "13:00"), blocks, deadlines), {
+    title: "다음 14:00 · [자료구조] 과제1 공부",
+    body: "오늘 마감 2개 · [운영체제] 퀴즈 18:00 외 1개",
+  });
+  // 진행 중: 지금 일정이 제목, 다음 일정은 본문
+  assert.deepEqual(buildStatusCard(at("2026-12-01", "14:10"), blocks, deadlines), {
+    title: "지금 · [자료구조] 과제1 공부 (~14:50)",
+    body: "다음 16:00 · 운영체제\n오늘 마감 2개 · [운영체제] 퀴즈 18:00 외 1개",
+  });
+  // 마감이 하나 지나면 남은 하나만
+  assert.deepEqual(buildStatusCard(at("2026-12-01", "18:30"), blocks, deadlines), {
+    title: "오늘 남은 일정이 없어요",
+    body: "오늘 마감 · [자료구조] 과제1 23:59",
+  });
+  // 다 끝나면
+  assert.deepEqual(buildStatusCard(at("2026-12-02", "00:10"), blocks, deadlines), {
+    title: "오늘 남은 일정이 없어요",
+    body: "오늘 하루 수고했어요",
+  });
+});
+
+test("알림창 오늘 일정: 시간이 흘러도 경계(시작·끝·마감)를 지나기 전엔 내용이 같다", () => {
+  const blocks = [{ label: "운영체제", startsAt: at("2026-12-01", "16:00"), endsAt: at("2026-12-01", "17:15") }];
+  const a = buildStatusCard(at("2026-12-01", "16:05"), blocks, []);
+  const b = buildStatusCard(at("2026-12-01", "17:10"), blocks, []);
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(b, buildStatusCard(at("2026-12-01", "17:20"), blocks, []));
+});

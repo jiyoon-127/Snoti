@@ -16,6 +16,7 @@ import type { FocusStartPayload } from "@/lib/notifications/messageFor";
 import type { Json } from "@/lib/supabase/types";
 import { withCourseBracket } from "@/lib/scheduling/format";
 import { sendEveningReminders } from "@/lib/notifications/sendEveningReminders";
+import { sendStatusCards } from "@/lib/notifications/sendStatusCards";
 
 export const runtime = "nodejs";
 
@@ -25,6 +26,7 @@ export const runtime = "nodejs";
 // ③ 곧 시작하는 공부 중 알림 보낼 것을 골라 notifications에 넣기(→ 웹훅이 푸시 발송).
 //    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
 // ④ 잠들기 30분 전인 사람에게 저녁 리마인더 보내기(sendEveningReminders) — 사람마다 시각이 달라서 여기서 함께 돈다.
+// ⑤ 안드로이드 "알림창에 오늘 일정" — 내용이 바뀐 기기에만 다시 보낸다(sendStatusCards).
 const MINUTE_MS = 60 * 1000;
 
 function kstDayRange(iso: string): { startIso: string; endIso: string } {
@@ -205,8 +207,17 @@ export async function POST(request: Request) {
     evening = { error: (eveningError as Error).message };
   }
 
+  // ⑤ 상태 알림 — 마찬가지로 실패해도 위 결과는 그대로 둔다.
+  let statusCards: { sent: number } | { error: string };
+  try {
+    statusCards = await sendStatusCards(supabase, now);
+  } catch (statusError) {
+    statusCards = { error: (statusError as Error).message };
+  }
+
   return NextResponse.json({
     evening,
+    statusCards,
     evaluated: pendingAlerts?.length ?? 0,
     autoDisabled,
     candidates: candidateUserIds.length,

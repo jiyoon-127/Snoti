@@ -789,6 +789,8 @@ export type Database = {
           p256dh: string;
           auth_key: string;
           created_at: string;
+          status_card_enabled: boolean;
+          status_card_last: string | null;
         };
         Insert: {
           id?: string;
@@ -797,6 +799,8 @@ export type Database = {
           p256dh: string;
           auth_key: string;
           created_at?: string;
+          status_card_enabled?: boolean;
+          status_card_last?: string | null;
         };
         Update: {
           id?: string;
@@ -805,6 +809,8 @@ export type Database = {
           p256dh?: string;
           auth_key?: string;
           created_at?: string;
+          status_card_enabled?: boolean;
+          status_card_last?: string | null;
         };
         Relationships: [];
       };

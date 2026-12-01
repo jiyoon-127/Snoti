@@ -1,6 +1,8 @@
 // Snoti 웹 푸시 서비스워커. 오프라인 캐싱 등은 다루지 않고, 딱 두 가지만 한다:
 // 1) 서버가 보낸 푸시를 받아서 알림으로 띄운다
 // 2) 그 알림을 누르면 앱을 열거나(이미 열려 있으면) 포커스한다
+// 안드로이드 "알림창에 오늘 일정"(sendStatusCards.ts)은 tag가 같은 알림을 소리 없이(silent) 바꿔 끼워서
+// 알림창에 하나가 계속 떠 있는 것처럼 보이게 하고(sticky), 눌러도 닫지 않는다.
 
 self.addEventListener("push", (event) => {
   let payload = { title: "Snoti", body: "새 알림이 있어요", url: "/notifications" };
@@ -17,13 +19,16 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(payload.title, {
       body: payload.body,
       icon: "/icon-192x192.png",
-      data: { url: payload.url },
+      data: { url: payload.url, sticky: payload.sticky === true },
+      ...(payload.tag ? { tag: payload.tag, renotify: false } : {}),
+      ...(payload.silent ? { silent: true } : {}),
+      ...(payload.sticky ? { requireInteraction: true } : {}),
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
+  if (!event.notification.data?.sticky) event.notification.close();
   const targetUrl = event.notification.data?.url ?? "/notifications";
 
   event.waitUntil(
