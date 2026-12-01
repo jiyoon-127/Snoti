@@ -463,16 +463,6 @@ export default function SettingsPage() {
   );
 }
 
-// 묶음 안의 칸들은 원래 각자 카드 모양(테두리·둥근 모서리)이라, 묶음 큰 카드 안에서는 그 모양을 지우고
-// 위쪽 얇은 구분선만 남긴다 — 칸 컴포넌트를 하나하나 고치지 않으려고 여기서 바로 아래 자식들에만 덮어쓴다.
-// 마지막 칸은 큰 카드의 둥근 아래 모서리를 가리지 않게 아래쪽만 둥글게 둔다.
-const SECTION_BODY_CLASS = [
-  "flex flex-col",
-  "[&>*]:rounded-none! [&>*:last-child]:rounded-b-xl!",
-  "[&>*]:border-x-0! [&>*]:border-b-0! [&>*]:border-t!",
-  "[&>*]:border-slate-100! dark:[&>*]:border-slate-800!",
-].join(" ");
-
 // 설정 화면의 묶음(프로필·알림·공부 계획·캘린더·화면·도움말·계정). 예전엔 카드가 구분 없이 한 줄로 이어져서
 // 원하는 설정을 찾기 어려웠다 — 처음엔 묶음 제목만 보이고, 누르면 그 안의 카드가 펼쳐진다.
 // 제목 줄을 카드 모양 버튼으로 만들어서 누를 수 있다는 게 보이게 했다.
@@ -499,7 +489,8 @@ function SettingsSection({
     if (openedByHash) document.getElementById(openedByHash)?.scrollIntoView({ block: "start" });
   }, [openedByHash]);
   return (
-    <section className="rounded-xl border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">
+    // 큰 카드(연한 회색) 안에 칸들이 원래 모양(흰 작은 카드) 그대로 들어간다.
+    <section className="rounded-2xl border border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40">
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
@@ -511,7 +502,7 @@ function SettingsSection({
           className={`h-5 w-5 text-slate-400 transition-transform dark:text-slate-500 ${isOpen ? "-rotate-90" : "rotate-90"}`}
         />
       </button>
-      {isOpen && <div className={SECTION_BODY_CLASS}>{children}</div>}
+      {isOpen && <div className="flex flex-col gap-3 px-3 pb-3">{children}</div>}
     </section>
   );
 }
