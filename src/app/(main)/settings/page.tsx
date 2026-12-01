@@ -346,14 +346,17 @@ export default function SettingsPage() {
               )}
             </SettingsSection>
             <SettingsSection title="캘린더" openForHashes={["calendar-import", "google-calendar"]}>
-              {/* Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)를 한 카드로 보여준다. */}
+              {/* 내보내기(스노티 → 다른 캘린더) 먼저, 가져오기(다른 캘린더 → 스노티)는 맨 아래 — 섞여 있으면 헷갈린다는 피드백.
+                  Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)는 한 카드로 보여준다. */}
               <GoogleCalendarSyncField />
-              <CalendarImportField />
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                  캘린더 앱으로 내보내기
+                  파일로 내보내기 (.ics)
                 </p>
-                <HelpText text="지금 일정을 파일로 받아 다른 캘린더에 넣어요" />
+                <HelpText
+                  text="지금 일정을 파일로 한 번 저장해요"
+                  more="파일을 받은 그 순간의 일정만 들어가고, 계획이 바뀌어도 따라 바뀌지 않아요. 계속 맞춰 보려면 위의 Google 연결이나 구독 주소를 쓰세요."
+                />
                 <a
                   href="/api/calendar/export.ics"
                   download
@@ -363,6 +366,7 @@ export default function SettingsPage() {
                   .ics 파일 다운로드
                 </a>
               </div>
+              <CalendarImportField />
             </SettingsSection>
             <SettingsSection title="화면">
               <ThemeToggle />
