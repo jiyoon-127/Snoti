@@ -1,7 +1,7 @@
 # 작업명세서 #27 — 문서(PPTX/DOCX/HWP) → PDF/이미지 변환 서비스
 
 > 처음 작성할 때는 #17로 적었지만, docs에 이미 #17(인앱 피드백 루프)이 있어서 #27로 저장했다.
-> 상태: **보류(나중에 진행)** — 2026-12-01 결정. 진행 전에 맨 아래 "검토 메모"를 먼저 반영할 것.
+> 상태: **코드 구현 완료, 배포 전** (2026-12-01). 맨 아래 "구현 메모"가 실제 코드 기준이다 — 4·5절 코드와 다르다.
 
 ## 1. 목적
 
@@ -229,3 +229,35 @@ export async function convertToPdf(file: File): Promise<Buffer> {
 - **개인정보**: 강의계획서가 Google 외에 Railway도 거쳐 간다 → 베타 참가자 안내("Google로만 전송")와 IRB 자료 수정 필요.
 - **배포**: Railway 계정·배포·`CONVERTER_TOKEN` 설정(Vercel·Railway 양쪽)은 사람이 직접 해야 한다.
 - **로컬 시험**: 개발 PC에 Docker가 없다(2026-12-01 기준). Docker Desktop을 설치하면 배포 전에 로컬에서 변환 품질을 확인할 수 있다.
+
+---
+
+## 구현 메모 (2026-12-01, 실제 코드 기준)
+
+### 만든 것
+- `converter/server.js`, `converter/Dockerfile` — 변환 서버. express/multer 없이 Node 기본 기능만 쓴다(보안 취약점·의존성 없음).
+  파일은 multipart가 아니라 **본문에 파일 그대로**, 확장자는 `x-file-ext` 헤더로 받는다. PDF만 만든다(PNG 변환 뺌).
+  한 번에 하나씩 변환하고, 기다리는 요청이 3개를 넘으면 503. 20MB 초과는 413. 변환 제한 45초.
+- `src/app/api/syllabus/convert/route.ts` — 로그인 확인 후 변환 서버로 전달(GET은 켜짐 여부만 알려 줌).
+- `src/lib/syllabus/convertible.ts` — 변환 대상 확장자(.hwp .hwpx .doc .docx .ppt .pptx).
+- 분석 화면(`semester/analyzing`) — 분석 전에 변환, "파일을 PDF로 바꾸는 중이에요" 표시.
+  실패하면 .docx/.pptx는 예전 글자 추출로 이어 가고, 한글·옛 형식은 "PDF로 저장해서 올려주세요".
+- 업로드 화면 — 변환이 켜져 있을 때만 .hwp/.hwpx/.doc/.ppt 선택 가능, 문구도 그때만 바뀐다.
+- 분석 API — 변환 안 된 한글 파일이 오면 PDF로 오인하지 않고 바로 안내.
+
+### 켜고 끄는 법
+Vercel 환경변수 `CONVERTER_URL`·`CONVERTER_TOKEN`이 **둘 다 있으면 켜지고, 없으면 예전과 완전히 똑같다.**
+→ 코드는 먼저 배포해도 참가자에게 바뀌는 게 없다. 켜는 시점은 개인정보 안내를 고친 뒤로.
+
+### Railway 배포 순서 (사람이 직접)
+1. railway.com 가입 → New Project → Deploy from GitHub repo → snoti 저장소 선택.
+2. 서비스 Settings → **Root Directory를 `converter`** 로 (그래야 Dockerfile을 찾는다).
+3. Variables에 `CONVERTER_TOKEN` = 긴 랜덤 문자열 (예: PowerShell에서 `[guid]::NewGuid().ToString() + [guid]::NewGuid().ToString()`).
+4. Settings → Networking → Generate Domain → 주소 복사. 브라우저로 `주소/health`가 `ok`면 성공.
+5. Vercel → Settings → Environment Variables에 `CONVERTER_URL`(4번 주소), `CONVERTER_TOKEN`(3번과 같은 값) → Redeploy.
+6. 실제 강의계획서 .hwp·.docx·.pptx로 업로드해 보고, 한글이 깨지지 않는지·표가 읽히는지 확인.
+
+### 남은 주의
+- Vercel 함수는 요청·응답 크기가 약 4.5MB까지다(분석 API도 같음). 변환된 PDF가 그보다 크면 실패한다 — 강의계획서는 보통 훨씬 작다.
+- 메모리: LibreOffice는 수백 MB를 쓴다. Railway에서 메모리 부족으로 꺼지면 사양을 올린다.
+- 개인정보: 켜면 강의계획서가 Railway도 거쳐 간다(저장 안 함) → 참가자 공지·IRB 자료 문구 수정 후 켤 것.

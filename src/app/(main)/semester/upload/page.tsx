@@ -19,11 +19,24 @@ import {
 // (학기 화면의 "+ 과목 추가"로 다시 들어올 수 있음).
 type AttachedFile = { id: string; file: File };
 
+const DOCUMENT_ACCEPT =
+  "application/pdf,.docx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation";
+// 변환 서버(작업명세서 #27)가 켜져 있을 때만 한글·옛 오피스 파일도 고를 수 있다.
+const CONVERTIBLE_ACCEPT = ",.hwp,.hwpx,.doc,.ppt";
+
 export default function SyllabusUploadPage() {
   const router = useRouter();
   const { setFileGroups, setCourses } = useSyllabusUpload();
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [canConvert, setCanConvert] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/syllabus/convert")
+      .then((response) => response.json())
+      .then((body: { enabled?: boolean }) => setCanConvert(Boolean(body.enabled)))
+      .catch(() => {});
+  }, []);
 
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -128,7 +141,7 @@ export default function SyllabusUploadPage() {
         <div className="flex flex-col gap-3">
           <UploadMethodCard
             icon={<DocumentIcon className="h-5 w-5" />}
-            title="PDF/워드/PPT 업로드"
+            title={canConvert ? "PDF/한글/워드/PPT 업로드" : "PDF/워드/PPT 업로드"}
             subtitle="파일에서 바로"
             onClick={() => pdfInputRef.current?.click()}
           />
@@ -152,7 +165,10 @@ export default function SyllabusUploadPage() {
         </div>
         <p className="mt-2 px-1 text-xs text-slate-400 dark:text-slate-500">
           여기서 올리는 자료는 모두 한 과목으로 합쳐서 분석돼요. 다른 과목은 이 화면을 다시 열어서
-          따로 올려주세요. 한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요
+          따로 올려주세요.{" "}
+          {canConvert
+            ? "한글·워드·PPT 파일은 PDF로 바꿔서 분석해요"
+            : "한글(.hwp) 파일은 먼저 PDF로 내보낸 뒤 업로드해주세요"}
         </p>
 
         {files.length > 0 && (
@@ -200,7 +216,7 @@ export default function SyllabusUploadPage() {
       <input
         ref={pdfInputRef}
         type="file"
-        accept="application/pdf,.docx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        accept={canConvert ? DOCUMENT_ACCEPT + CONVERTIBLE_ACCEPT : DOCUMENT_ACCEPT}
         multiple
         hidden
         onChange={(event) => handleFilesPicked(event.target.files)}

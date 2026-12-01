@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AI_MOCK_MODE } from "@/lib/gemini";
 import { extractSyllabusCourse } from "@/lib/syllabus/extract";
 import type { SyllabusCourse } from "@/lib/syllabus/schema";
+import { CONVERSION_REQUIRED_MESSAGE, requiresConversion } from "@/lib/syllabus/convertible";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -116,6 +117,16 @@ export async function POST(request: Request) {
     MAX_CONCURRENT_ANALYSES,
     async (group): Promise<AnalyzedSyllabusCourse> => {
       const sourceFileName = group.map((file) => file.name).join(", ");
+      // 한글 파일 등은 브라우저가 종류를 비워 보내서 아래에서 PDF로 잘못 넘어간다 — 변환 안 된 채 오면 바로 안내한다.
+      if (group.some((file) => requiresConversion(file.name))) {
+        return {
+          id: crypto.randomUUID(),
+          sourceFileName,
+          status: "error",
+          data: FALLBACK_COURSE,
+          errorMessage: CONVERSION_REQUIRED_MESSAGE,
+        };
+      }
       try {
         const groupFiles = await Promise.all(
           group.map(async (file) => {
