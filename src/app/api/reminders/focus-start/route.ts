@@ -15,6 +15,7 @@ import {
 import type { FocusStartPayload } from "@/lib/notifications/messageFor";
 import type { Json } from "@/lib/supabase/types";
 import { withCourseBracket } from "@/lib/scheduling/format";
+import { sendEveningReminders } from "@/lib/notifications/sendEveningReminders";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,7 @@ export const runtime = "nodejs";
 // 한 번 돌 때마다: ① 지난 알림에 반응했는지 판단 ② 5번 연속 무시한 사람은 알림 끄기
 // ③ 곧 시작하는 공부 중 알림 보낼 것을 골라 notifications에 넣기(→ 웹훅이 푸시 발송).
 //    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
+// ④ 잠들기 30분 전인 사람에게 저녁 리마인더 보내기(sendEveningReminders) — 사람마다 시각이 달라서 여기서 함께 돈다.
 const MINUTE_MS = 60 * 1000;
 
 function kstDayRange(iso: string): { startIso: string; endIso: string } {
@@ -195,7 +197,16 @@ export async function POST(request: Request) {
     }
   }
 
+  // ④ 저녁 리마인더 — 여기서 실패해도 위의 집중 시작 알림은 이미 처리됐으니 결과에 오류만 적는다.
+  let evening: { remindersSent: number; checkedUsers: number } | { error: string };
+  try {
+    evening = await sendEveningReminders(supabase, now);
+  } catch (eveningError) {
+    evening = { error: (eveningError as Error).message };
+  }
+
   return NextResponse.json({
+    evening,
     evaluated: pendingAlerts?.length ?? 0,
     autoDisabled,
     candidates: candidateUserIds.length,

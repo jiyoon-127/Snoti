@@ -98,9 +98,11 @@ export async function proxy(request: NextRequest) {
   ];
   // 구글 로그인(OAuth) 콜백은 아직 세션이 생기기 전에 먼저 도착하는 요청이라, 이 경로만
   // 로그인 없이도 통과시켜줘야 그 안에서 code를 세션으로 교환할 수 있다.
+  // 구글 캘린더 구독 주소도 구글 서버가 세션 없이 가져간다 — 주소 안의 비밀 토큰으로 스스로를 보호한다.
   const isPublicPath =
     PUBLIC_PATHS.includes(request.nextUrl.pathname) ||
     request.nextUrl.pathname.startsWith("/auth/callback") ||
+    request.nextUrl.pathname.startsWith("/api/calendar/feed/") ||
     CRON_PATHS.includes(request.nextUrl.pathname);
 
   if (!user && !isPublicPath && !isAuthCheckUnavailable) {

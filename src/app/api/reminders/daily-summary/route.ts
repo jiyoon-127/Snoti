@@ -3,6 +3,7 @@ import { isCronRequest } from "@/lib/serverSecrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TodaySummaryPayload } from "@/lib/notifications/messageFor";
 import { countUnreadFriendNotifications } from "@/lib/notifications/friendDigest";
+import { eveningReminderSendAt } from "@/lib/notifications/eveningReminder";
 
 export const runtime = "nodejs";
 
@@ -11,14 +12,19 @@ export const runtime = "nodejs";
 // 아침에 오늘 할 일을 한눈에 보여주는 알림으로 비슷한 역할을 하게 한다.
 // 마감 알림(기획안 9-f)은 알림 수를 늘리지 않으려고 따로 보내지 않고, 여기에 "⏰ ○○ 내일 마감"으로 합친다.
 // 3일 안에 마감인데 공부 일정이 하나도 없는 과제도 "📌 공부 시간이 안 잡힌 과제 N개"로 같이 알려준다.
-// 전날 밤 9시 이후 온 친구 알림도 따로 푸시하지 않고 "👋 친구 알림 N개"로 여기에 묶는다.
+// 전날 저녁 리마인더(잠들기 30분 전) 이후 온 친구 알림도 따로 푸시하지 않고 "👋 친구 알림 N개"로 여기에 묶는다.
+// KLMS 등에서 가져왔는데 아직 과제로 등록할지 답하지 않은 일정도 "📥 가져온 일정 N개"로 알려준다 —
+// 등록해야 과제가 되고 위의 "내일 마감" 알림에도 잡히는데, 예전엔 자동 동기화로 들어온 건 아무도 묻지 않았다.
 const UNPLANNED_LOOKAHEAD_DAYS = 3;
+// 가져온 일정 후보는 앞으로 일주일 안에 있는 것만 센다(팀이 정한 값).
+const IMPORT_OFFER_LOOKAHEAD_DAYS = 7;
 
 function todayKstRange(): {
   todayIso: string;
   yesterdayIso: string;
   tomorrowIso: string;
   unplannedUntilIso: string;
+  importOfferUntilIso: string;
   startIso: string;
   endIso: string;
 } {
@@ -40,6 +46,7 @@ function todayKstRange(): {
     yesterdayIso: daysLater(-1),
     tomorrowIso: daysLater(1),
     unplannedUntilIso: daysLater(UNPLANNED_LOOKAHEAD_DAYS),
+    importOfferUntilIso: daysLater(IMPORT_OFFER_LOOKAHEAD_DAYS),
     startIso: `${todayIso}T00:00:00+09:00`,
     endIso: `${todayIso}T23:59:59+09:00`,
   };
@@ -51,9 +58,10 @@ export async function POST(request: Request) {
   }
 
   const supabase = createAdminClient();
-  const { todayIso, yesterdayIso, tomorrowIso, unplannedUntilIso, startIso, endIso } = todayKstRange();
+  const { todayIso, yesterdayIso, tomorrowIso, unplannedUntilIso, importOfferUntilIso, startIso, endIso } =
+    todayKstRange();
 
-  const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments] = await Promise.all([
+  const [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments, importOffers] = await Promise.all([
     supabase.from("courses").select("user_id, midterm_date, final_date"),
     supabase
       .from("assignments")
@@ -82,9 +90,20 @@ export async function POST(request: Request) {
       .gte("due_date", todayIso)
       .lte("due_date", unplannedUntilIso)
       .eq("is_completed", false),
+    // 설정 화면의 후보 목록(loadPendingImportAssignmentOffers)과 같은 기준.
+    supabase
+      .from("schedule_blocks")
+      .select("user_id")
+      .not("calendar_import_id", "is", null)
+      .not("course_id", "is", null)
+      .is("assignment_id", null)
+      .is("possible_duplicate_of_assignment_id", null)
+      .is("assignment_offer_dismissed_at", null)
+      .gte("ends_at", new Date().toISOString())
+      .lte("ends_at", `${importOfferUntilIso}T23:59:59+09:00`),
   ]);
 
-  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments]) {
+  for (const result of [examCourses, dueAssignments, classBlocks, alreadyNotified, tomorrowAssignments, soonAssignments, importOffers]) {
     if (result.error) {
       return NextResponse.json({ error: result.error.message }, { status: 500 });
     }
@@ -118,6 +137,11 @@ export async function POST(request: Request) {
     summary.tomorrowDue = [...(summary.tomorrowDue ?? []), `${course.name} ${assignment.title}`];
   }
 
+  for (const block of importOffers.data ?? []) {
+    const summary = summaryFor(block.user_id);
+    summary.importOfferCount = (summary.importOfferCount ?? 0) + 1;
+  }
+
   // 곧 마감인 과제 중 공부 일정이 하나도 연결 안 된 것.
   const soonIds = (soonAssignments.data ?? []).map((assignment) => assignment.id);
   if (soonIds.length > 0) {
@@ -138,9 +162,17 @@ export async function POST(request: Request) {
     }
   }
 
-  // 전날 저녁 알림(21:00) 이후 온 친구 알림.
+  // 전날 저녁 리마인더 이후 온 친구 알림 — 리마인더 시각이 사람마다 달라서(잠들기 30분 전) 각자의 수면
+  // 시간으로 기준을 정한다. 자정 넘어 자는 사람은 기준이 오늘 새벽이 된다.
   try {
-    const friendCounts = await countUnreadFriendNotifications(supabase, `${yesterdayIso}T21:00:00+09:00`);
+    const { data: sleepRows, error: sleepError } = await supabase.from("profiles").select("id, bedtime");
+    if (sleepError) throw new Error(sleepError.message);
+    const bedtimeByUser = new Map((sleepRows ?? []).map((row) => [row.id, row.bedtime]));
+    const friendCounts = await countUnreadFriendNotifications(
+      supabase,
+      `${yesterdayIso}T00:00:00+09:00`,
+      (userId) => eveningReminderSendAt(yesterdayIso, bedtimeByUser.get(userId) ?? null)
+    );
     for (const [userId, friendCount] of friendCounts) {
       summaryFor(userId).friendCount = friendCount;
     }

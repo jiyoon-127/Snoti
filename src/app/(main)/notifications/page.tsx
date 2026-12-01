@@ -27,8 +27,10 @@ const TYPE_ICON: Record<AppNotification["type"], typeof UserPlusIcon> = {
 };
 
 function routeFor(type: AppNotification["type"], payload: AppNotification["payload"]): string {
-  // 집중 시작 알림은 푸시를 눌렀을 때처럼 그 공부의 집중 모드로 바로 간다.
-  if (type === "focus_start") return notificationUrl(type, payload);
+  // 푸시를 눌렀을 때 가는 곳이 따로 있으면 그대로 간다 — 집중 시작 알림은 그 공부의 집중 모드로,
+  // 남은 공부가 담긴 저녁 리마인더는 다시 배치 화면으로.
+  const pushUrl = notificationUrl(type, payload);
+  if (pushUrl !== "/notifications") return pushUrl;
   if (type === "daily_reminder" || type === "today_summary") return HOME_ROUTE;
   return "/friends";
 }

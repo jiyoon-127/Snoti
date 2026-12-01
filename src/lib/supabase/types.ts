@@ -221,6 +221,7 @@ export type Database = {
           calendar_import_id: string | null;
           external_uid: string | null;
           possible_duplicate_of_assignment_id: string | null;
+          assignment_offer_dismissed_at: string | null;
           external_category: string | null;
           external_title: string | null;
           external_starts_at: string | null;
@@ -252,6 +253,7 @@ export type Database = {
           calendar_import_id?: string | null;
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
+          assignment_offer_dismissed_at?: string | null;
           external_category?: string | null;
           external_title?: string | null;
           external_starts_at?: string | null;
@@ -283,6 +285,7 @@ export type Database = {
           calendar_import_id?: string | null;
           external_uid?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
+          assignment_offer_dismissed_at?: string | null;
           external_category?: string | null;
           external_title?: string | null;
           external_starts_at?: string | null;
@@ -488,6 +491,24 @@ export type Database = {
           other_block_id?: string;
           study_starts_at?: string;
           other_starts_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      calendar_feed_tokens: {
+        Row: {
+          user_id: string;
+          token: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          token: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          token?: string;
           created_at?: string;
         };
         Relationships: [];

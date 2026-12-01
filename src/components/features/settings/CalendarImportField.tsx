@@ -9,6 +9,8 @@ import {
   setCalendarAutoSyncEnabled,
   renameCalendarImport,
   deleteCalendarImport,
+  dismissImportAssignmentOffer,
+  loadPendingImportAssignmentOffers,
   type CalendarImportSummary,
 } from "@/lib/supabase/calendarImports";
 import { loadCourseSummaries, createAssignmentForScheduleBlock, type SavedCourseSummary } from "@/lib/supabase/courses";
@@ -67,6 +69,18 @@ function formatSyncedAt(iso: string | null): string {
   return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 }
 
+// 아침 요약 알림의 "📥 가져온 일정 N개, 과제로 등록할지 확인해주세요"를 누르면 이 칸으로 온다.
+export const CALENDAR_IMPORT_ANCHOR = "calendar-import";
+
+// 같은 일정이 두 번 뜨지 않게 blockId로 합친다(동기화 결과 + 화면에 들어올 때 불러온 후보).
+function mergeOffers(
+  current: PendingAssignmentCandidate[],
+  incoming: PendingAssignmentCandidate[]
+): PendingAssignmentCandidate[] {
+  const seen = new Set(current.map((item) => item.blockId));
+  return [...current, ...incoming.filter((item) => !seen.has(item.blockId))];
+}
+
 // 옵트인 원칙(스펙 #13과 동일): 직접 "지금 동기화"를 누르거나, 각 캘린더의 "자동 정기 동기화" 토글을
 // 사용자가 직접 켰을 때만 동기화가 일어난다. 토글을 켜지 않으면 자동/백그라운드 동기화는 없다.
 export function CalendarImportField() {
@@ -105,6 +119,7 @@ export function CalendarImportField() {
 
   // 과목은 밝혀졌지만 아직 과제로 등록은 안 한 가져온 일정들 — 과목 매핑처럼, 가져오기 직후에
   // "이거 과제로 등록할까요?" 하고 한 번 물어본다(예전엔 묻지 않고 바로 등록했었음).
+  // 자동 동기화로 들어와 아직 답하지 않은 후보도 화면에 들어올 때 다시 불러온다.
   const [pendingAssignments, setPendingAssignments] = useState<PendingAssignmentCandidate[]>([]);
   const [savingAssignmentBlockId, setSavingAssignmentBlockId] = useState<string | null>(null);
   const [assignmentActionError, setAssignmentActionError] = useState<string | null>(null);
@@ -130,6 +145,25 @@ export function CalendarImportField() {
         if (!cancelled) {
           setListError(error instanceof Error ? error.message : "목록을 불러오지 못했어요.");
         }
+      }
+    })();
+    (async () => {
+      try {
+        const supabase = createClient();
+        const offers = await loadPendingImportAssignmentOffers(supabase);
+        if (cancelled || offers.length === 0) return;
+        const courseList = await loadCourseSummaries(supabase);
+        if (cancelled) return;
+        setCourses((current) => current ?? courseList);
+        setPendingAssignments((current) => mergeOffers(current, offers));
+        // 알림을 눌러 들어왔으면 후보 목록이 보이게 이 칸까지 내려준다.
+        if (window.location.hash === `#${CALENDAR_IMPORT_ANCHOR}`) {
+          requestAnimationFrame(() =>
+            document.getElementById(CALENDAR_IMPORT_ANCHOR)?.scrollIntoView({ behavior: "smooth", block: "start" })
+          );
+        }
+      } catch {
+        // 후보를 못 불러와도 가져오기 기능 자체는 그대로 쓸 수 있으니 조용히 넘어간다.
       }
     })();
     return () => {
@@ -242,7 +276,7 @@ export function CalendarImportField() {
     const assignmentCandidates: PendingAssignmentCandidate[] = body.pendingAssignmentCandidates ?? [];
     setPendingCategories(unmapped);
     setPendingTitleTokens(unmappedTokens);
-    setPendingAssignments(assignmentCandidates);
+    setPendingAssignments((current) => mergeOffers(assignmentCandidates, current));
     if ((unmapped.length > 0 || unmappedTokens.length > 0 || assignmentCandidates.length > 0) && courses === null) {
       try {
         const supabase = createClient();
@@ -338,14 +372,26 @@ export function CalendarImportField() {
     }
   }
 
-  // "아니에요" — 과제로는 안 만들고, 그냥 가져온 개인 일정으로 둔다. 다음 동기화 때 이 일정은
-  // 이미 과목이 정해진 상태라 다시 묻지 않는다(한 번만 물어보는 게 과목 매핑과 같은 원칙).
-  function handleDismissPendingAssignment(blockId: string) {
-    setPendingAssignments((current) => current.filter((item) => item.blockId !== blockId));
+  // "아니에요" — 과제로는 안 만들고, 그냥 가져온 개인 일정으로 둔다. 화면에 들어올 때마다 후보를 다시
+  // 불러오므로, 다시 묻지 않게 답을 계정에 남긴다(0050 마이그레이션).
+  async function handleDismissPendingAssignment(blockId: string) {
+    setSavingAssignmentBlockId(blockId);
+    setAssignmentActionError(null);
+    try {
+      await dismissImportAssignmentOffer(createClient(), blockId);
+      setPendingAssignments((current) => current.filter((item) => item.blockId !== blockId));
+    } catch (error) {
+      setAssignmentActionError(error instanceof Error ? error.message : "저장하지 못했어요.");
+    } finally {
+      setSavingAssignmentBlockId(null);
+    }
   }
 
   return (
-    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <div
+      id={CALENDAR_IMPORT_ANCHOR}
+      className="scroll-mt-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+    >
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">캘린더 가져오기</p>
         <button

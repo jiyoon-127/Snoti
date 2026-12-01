@@ -27,9 +27,9 @@ const ITEMS: { key: NotificationPreferenceKey; label: string; description: strin
   {
     key: "eveningReminder",
     label: "저녁 스트릭 알림",
-    description: "밤 9시까지 아무것도 안 했을 때만 알려줘요",
+    description: "잠들기 30분 전, 그날 아무것도 안 했거나 남은 공부가 있을 때 알려줘요",
   },
-  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 아침 8시·밤 9시 알림에 모아서 알려줘요" },
+  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 아침 8시·잠들기 전 알림에 모아서 알려줘요" },
 ];
 
 export function NotificationTypesField() {

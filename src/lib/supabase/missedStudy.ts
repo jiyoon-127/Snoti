@@ -17,7 +17,7 @@ type TypedClient = SupabaseClient<Database>;
 // "예정" 상태로 남아 그 시간만큼 공부가 사라졌다. 홈에서 이런 공부를 모아 보여주고 한 번에 다시 배치한다.
 
 // 너무 오래된 건 이미 의미가 없으니 최근 일주일 것만 본다.
-const MISSED_LOOKBACK_DAYS = 7;
+export const MISSED_LOOKBACK_DAYS = 7;
 
 export function isMissedStudyBlock(block: MovableStudyBlock, now: string): boolean {
   const end = Date.parse(block.endsAt);

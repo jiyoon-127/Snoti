@@ -53,7 +53,10 @@ export type IcsEvent = {
   category?: string | null;
 };
 
-export function buildIcsCalendar(events: IcsEvent[]): string {
+// calendarName을 주면(구독 주소) 구글 캘린더 등에서 그 이름의 캘린더 하나로 묶여 보인다 — 색을 따로
+// 정하거나 켜고 끌 수 있다. REFRESH-INTERVAL은 다시 가져올 간격 제안인데, 구글은 무시하고 자기 주기
+// (보통 몇 시간~하루)로 가져온다.
+export function buildIcsCalendar(events: IcsEvent[], options: { calendarName?: string } = {}): string {
   const dtstamp = toIcsUtc(new Date().toISOString());
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -61,6 +64,14 @@ export function buildIcsCalendar(events: IcsEvent[]): string {
     "PRODID:-//Snoti//Schedule Export//KO",
     "CALSCALE:GREGORIAN",
   ];
+  if (options.calendarName) {
+    lines.push(
+      `X-WR-CALNAME:${escapeIcsText(options.calendarName)}`,
+      "X-WR-TIMEZONE:Asia/Seoul",
+      "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+      "X-PUBLISHED-TTL:PT1H"
+    );
+  }
 
   for (const event of events) {
     lines.push(

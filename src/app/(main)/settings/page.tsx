@@ -6,6 +6,7 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
+import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
@@ -339,6 +340,8 @@ export default function SettingsPage() {
             {preferencesError && (
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}
+
+            <CalendarFeedField />
 
             <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">

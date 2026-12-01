@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarIcon } from "@/components/ui/icons";
 import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
@@ -26,6 +27,7 @@ type TimelineEntry = {
   title: string;
   categoryLabel: string;
   isPast: boolean;
+  hasStarted: boolean; // 시작 시각이 지났는지 — 안 지났고(isPast=false) 시작했으면 "지금 진행 중"
   // 외부 캘린더의 하루 종일 일정(공휴일·행사 등) — 표시용일 수 있어 "다음 일정"으로 고르지 않는다.
   isAllDay: boolean;
   isDeadline: boolean;
@@ -73,6 +75,7 @@ function buildTimeline(items: UiScheduleBlock[], deadlines: TodayDeadline[]): Ti
         title: scheduleBlockDisplayTitle(item),
         categoryLabel: "과제 마감",
         isPast: new Date(item.endsAt).getTime() < Date.now(),
+        hasStarted: new Date(item.startsAt).getTime() <= Date.now(),
         isAllDay: false,
         isDeadline: true,
         href: `/assignments/${item.assignmentId}`,
@@ -86,6 +89,7 @@ function buildTimeline(items: UiScheduleBlock[], deadlines: TodayDeadline[]): Ti
       title: scheduleBlockDisplayTitle(item),
       categoryLabel: CATEGORY_LABELS[item.tone],
       isPast: !isAllDay && new Date(item.endsAt).getTime() < Date.now(),
+      hasStarted: new Date(item.startsAt).getTime() <= Date.now(),
       isAllDay,
       isDeadline: false,
       href: item.tone === "study" ? focusHref(item) : undefined,
@@ -109,6 +113,7 @@ function buildTimeline(items: UiScheduleBlock[], deadlines: TodayDeadline[]): Ti
       title: withCourseBracket(deadline.courseName, deadline.title),
       categoryLabel: "과제 마감",
       isPast: new Date(`${deadline.dueDate}T${deadline.dueTime}:00+09:00`).getTime() < Date.now(),
+      hasStarted: new Date(`${deadline.dueDate}T${deadline.dueTime}:00+09:00`).getTime() <= Date.now(),
       isAllDay: false,
       isDeadline: true,
       href: `/assignments/${deadline.id}`,
@@ -180,6 +185,15 @@ function EntryRow({
   );
 }
 
+// 진행 중인 일정이 없을 때 "지금은 여기" 위치를 알려주는 파란 선 — 왼쪽 세로줄 자리에 점을 찍는다.
+function NowLine() {
+  return (
+    <div aria-label="지금" className="relative h-0.5 bg-sky-400">
+      <span className="absolute -top-[3px] left-0 h-2 w-2 rounded-full bg-sky-400" />
+    </div>
+  );
+}
+
 export function TodaySchedule({
   items,
   deadlines = [],
@@ -195,9 +209,17 @@ export function TodaySchedule({
   const openCalendar = () => router.push(CALENDAR_ROUTE);
 
   const timeline = buildTimeline(items, deadlines);
-  // 지금 진행 중이거나 바로 다음인 일정 한 줄만 파란색으로 강조한다. 예전엔 목록 위에 같은 일정을
-  // 큰 하늘색 "다음 일정" 카드로 한 번 더 보여줬는데, 너무 크고 눈에 띄어 복잡해 보여서 뺐다.
-  const nextEntry = timeline.find((entry) => !entry.isPast && !entry.isAllDay && !entry.isDeadline) ?? null;
+  // 지금 진행 중인 일정 한 줄만 파란색으로 강조한다. 진행 중인 게 없으면(일정 사이 빈 시간) 줄을
+  // 강조하지 않고, 지난 일정과 다음 일정 사이에 파란 "지금" 선만 긋는다 — 예전엔 다음 일정을 강조해서
+  // 지금 하고 있는 일정처럼 보였다. (예전엔 목록 위 큰 하늘색 "다음 일정" 카드도 있었는데 뺐다.)
+  const nextEntry =
+    timeline.find((entry) => !entry.isPast && entry.hasStarted && !entry.isAllDay && !entry.isDeadline) ?? null;
+  const nowLineIndex = nextEntry || timeline.every((entry) => entry.isAllDay)
+    ? -1
+    : (() => {
+        const index = timeline.findIndex((entry) => !entry.isAllDay && !entry.hasStarted);
+        return index === -1 ? timeline.length : index;
+      })();
 
   return (
     <div className="flex flex-col gap-3">
@@ -221,14 +243,17 @@ export function TodaySchedule({
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
       ) : (
         <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
-          {timeline.map((entry) => (
-            <EntryRow
-              key={entry.id}
-              entry={entry}
-              isNext={entry.id === nextEntry?.id}
-              onSelect={entry.href ? () => router.push(entry.href!) : undefined}
-            />
+          {timeline.map((entry, index) => (
+            <Fragment key={entry.id}>
+              {index === nowLineIndex && <NowLine />}
+              <EntryRow
+                entry={entry}
+                isNext={entry.id === nextEntry?.id}
+                onSelect={entry.href ? () => router.push(entry.href!) : undefined}
+              />
+            </Fragment>
           ))}
+          {nowLineIndex === timeline.length && <NowLine />}
         </div>
       )}
     </div>
