@@ -181,7 +181,7 @@ export default function SchedulePreviewPage() {
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {isSleepUnset && (
           <Link
-            href="/settings"
+            href="/settings#sleep"
             className="mb-4 block rounded-xl bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300"
           >
             지금은 08:00~23:00 사이에 배치했어요. 설정에서 수면 시간을 알려주시면 그 시간을 피해서 다시 배치해요 →

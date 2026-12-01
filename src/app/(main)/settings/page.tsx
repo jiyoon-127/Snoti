@@ -16,7 +16,7 @@ import { StatusCardField } from "@/components/features/settings/StatusCardField"
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
-import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { requestTutorialReplay } from "@/lib/tutorial";
@@ -273,7 +273,7 @@ export default function SettingsPage() {
         )}
 
         {account && displayName !== null && (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
             <SettingsSection title="프로필">
               <EditableField
                 label="표시 이름"
@@ -333,7 +333,7 @@ export default function SettingsPage() {
                 {pushEnabled && <StatusCardField />}
               </div>
             </SettingsSection>
-            <SettingsSection title="공부 계획">
+            <SettingsSection title="공부 계획" openForHashes={["sleep"]}>
               <PreferredWindowsField
                 windows={preferredWindows}
                 onChange={handleChangeWindows}
@@ -345,7 +345,7 @@ export default function SettingsPage() {
                 <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
               )}
             </SettingsSection>
-            <SettingsSection title="캘린더">
+            <SettingsSection title="캘린더" openForHashes={["calendar-import", "google-calendar"]}>
               {/* Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)를 한 카드로 보여준다. */}
               <GoogleCalendarSyncField />
               <CalendarImportField />
@@ -459,13 +459,45 @@ export default function SettingsPage() {
   );
 }
 
-// 설정 화면의 묶음(프로필·알림·공부 계획·캘린더·화면·도움말·계정) — 작은 회색 제목 아래에 카드들을 모은다.
-// 예전엔 카드가 구분 없이 한 줄로 이어져서 원하는 설정을 찾기 어려웠다.
-function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+// 설정 화면의 묶음(프로필·알림·공부 계획·캘린더·화면·도움말·계정). 예전엔 카드가 구분 없이 한 줄로 이어져서
+// 원하는 설정을 찾기 어려웠다 — 처음엔 묶음 제목만 보이고, 누르면 그 안의 카드가 펼쳐진다.
+// 제목 줄을 카드 모양 버튼으로 만들어서 누를 수 있다는 게 보이게 했다.
+// openForHashes: 알림 등에서 설정 안의 특정 칸(#calendar-import, #google-calendar)으로 들어오면 그 묶음은 펼친 채 시작한다
+// (그래야 그 칸이 스스로 화면으로 내려올 수 있다). 설정 화면은 데이터를 불러온 뒤에 그려지므로 window를 바로 읽어도 된다.
+function SettingsSection({
+  title,
+  openForHashes = [],
+  children,
+}: {
+  title: string;
+  openForHashes?: string[];
+  children: React.ReactNode;
+}) {
+  const [openedByHash] = useState(() =>
+    typeof window !== "undefined" && openForHashes.includes(window.location.hash.slice(1))
+      ? window.location.hash.slice(1)
+      : null
+  );
+  const [isOpen, setIsOpen] = useState(openedByHash !== null);
+
+  // 링크로 들어와 펼친 경우 그 칸으로 내려간다(캘린더 가져오기 칸처럼 스스로 내려가는 칸도 있지만, 없는 칸도 있어서).
+  useEffect(() => {
+    if (openedByHash) document.getElementById(openedByHash)?.scrollIntoView({ block: "start" });
+  }, [openedByHash]);
   return (
     <section>
-      <h2 className="px-1 text-xs font-semibold text-slate-400 dark:text-slate-500">{title}</h2>
-      <div className="mt-2 flex flex-col gap-3">{children}</div>
+      <button
+        type="button"
+        onClick={() => setIsOpen((current) => !current)}
+        aria-expanded={isOpen}
+        className="flex w-full items-center justify-between rounded-xl border border-slate-100 bg-white px-4 py-3.5 text-left dark:border-slate-800 dark:bg-slate-900"
+      >
+        <span className="text-base font-bold text-slate-700 dark:text-slate-200">{title}</span>
+        <ChevronRightIcon
+          className={`h-5 w-5 text-slate-400 transition-transform dark:text-slate-500 ${isOpen ? "-rotate-90" : "rotate-90"}`}
+        />
+      </button>
+      {isOpen && <div className="mt-2 mb-3 flex flex-col gap-3">{children}</div>}
     </section>
   );
 }

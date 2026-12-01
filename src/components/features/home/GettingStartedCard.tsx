@@ -49,7 +49,7 @@ export function GettingStartedCard({
     {
       label: "수면 시간 알려주기",
       description: "자는 시간엔 공부 일정을 넣지 않아요",
-      href: "/settings",
+      href: "/settings#sleep",
       done: hasSleep,
       optional: true,
     },

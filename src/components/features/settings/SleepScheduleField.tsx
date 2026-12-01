@@ -21,7 +21,8 @@ export function SleepScheduleField({
   const [windowStart, windowEnd] = studyWindowFromSleep(sleep);
 
   return (
-    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    // id: "수면 시간 알려주기" 안내 링크(/settings#sleep)가 이 칸으로 바로 내려오게.
+    <div id="sleep" className="scroll-mt-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <p className="text-sm text-slate-400 dark:text-slate-500">수면 시간</p>
 
       {isSet ? (
