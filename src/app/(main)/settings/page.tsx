@@ -489,8 +489,8 @@ function SettingsSection({
     if (openedByHash) document.getElementById(openedByHash)?.scrollIntoView({ block: "start" });
   }, [openedByHash]);
   return (
-    // 큰 카드(연한 회색) 안에 칸들이 원래 모양(흰 작은 카드) 그대로 들어간다.
-    <section className="rounded-2xl border border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40">
+    // 큰 카드(흰색·테두리) 안에 칸들이 원래 모양(작은 카드) 그대로 들어간다.
+    <section className="rounded-xl border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">
       <button
         type="button"
         onClick={() => setIsOpen((current) => !current)}
