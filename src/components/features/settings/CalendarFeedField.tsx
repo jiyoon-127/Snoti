@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { HelpText } from "@/components/features/settings/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { calendarFeedUrl, issueCalendarFeedToken, loadCalendarFeedToken } from "@/lib/supabase/calendarFeed";
 
@@ -113,8 +114,7 @@ export function CalendarFeedField({ embedded = false }: { embedded?: boolean }) 
           </div>
           {notice && <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}
           <p className="mt-2 text-xs leading-5 text-slate-400 dark:text-slate-500">
-            {embedded ? "캘린더 앱이" : "Google이"} 몇 시간마다 가져가서 바뀐 계획은 조금 늦게 보일 수 있어요. 이 주소를 아는
-            사람은 내 일정을 볼 수 있으니 다른 사람에게 보내지 마세요.
+            몇 시간 늦게 반영될 수 있어요. 주소는 다른 사람에게 보내지 마세요.
           </p>
           <button
             type="button"
@@ -155,10 +155,7 @@ export function CalendarFeedField({ embedded = false }: { embedded?: boolean }) 
         </button>
         {isOpen && (
           <>
-            <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-              구독 주소를 캘린더 앱에 한 번 추가해 두면 스노티 일정이 &lsquo;Snoti&rsquo; 캘린더로 함께 보이고 계획이
-              바뀌면 따라 바뀌어요
-            </p>
+            <HelpText text="캘린더 앱에 구독 주소를 추가하면 일정이 함께 보여요" size="xs" className="mt-2" />
             {body}
           </>
         )}
@@ -169,10 +166,10 @@ export function CalendarFeedField({ embedded = false }: { embedded?: boolean }) 
   return (
     <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Google 캘린더에서 보기</p>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        구독 주소를 한 번 추가해 두면, 스노티가 잡은 공부 시간과 일정이 Google 캘린더에 &lsquo;Snoti&rsquo;
-        캘린더로 함께 보이고 계획이 바뀌면 따라 바뀌어요
-      </p>
+      <HelpText
+        text="구독 주소를 추가하면 Google 캘린더에 일정이 함께 보여요"
+        more="Google에 'Snoti' 캘린더로 보이고, 계획이 바뀌면 따라 바뀌어요. 다만 Google이 몇 시간마다 가져가서 늦게 보일 수 있어요."
+      />
       {body}
     </div>
   );

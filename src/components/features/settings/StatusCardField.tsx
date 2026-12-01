@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { HelpText } from "@/components/features/settings/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { getExistingPushSubscription } from "@/lib/notifications/push";
 import { STATUS_CARD_TAG } from "@/lib/notifications/statusCard";
@@ -71,9 +72,12 @@ export function StatusCardField() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{LABEL}</p>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            알림창에 지금 일정·다음 일정·오늘 마감 과제를 띄워 두고 시간에 맞춰 바꿔요. 소리는 나지 않아요 (이 휴대폰에만)
-          </p>
+          <HelpText
+            text="알림창에 지금·다음 일정과 오늘 마감을 띄워요"
+            more="시간에 맞춰 내용이 바뀌고 소리는 나지 않아요. 이 휴대폰에만 적용돼요."
+            size="xs"
+            className="mt-0.5"
+          />
         </div>
         <ToggleSwitch checked={enabled} onChange={handleChange} label={LABEL} />
       </div>

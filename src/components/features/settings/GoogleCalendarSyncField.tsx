@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
+import { HelpText } from "@/components/features/settings/HelpText";
 
 // 구글 캘린더로 바로 보내기(0053) — 구글 계정을 연결하면 Snoti 일정(가져온 일정 제외)이 구글의 'Snoti' 캘린더에
 // 5분 안에 자동으로 들어간다. 구독 주소(CalendarFeedField)는 같은 일을 하는 다른 방법이라(늦게 반영되지만
@@ -109,10 +110,10 @@ export function GoogleCalendarSyncField() {
   return (
     <div id="google-calendar" className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
       <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Google 캘린더에서 보기</p>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Google 계정을 연결하면 스노티 일정이 Google 캘린더의 &lsquo;Snoti&rsquo; 캘린더에 5분 안에 자동으로 들어가요
-        (다른 캘린더에서 가져온 일정은 빼요). 스노티는 이 캘린더만 다루고, 다른 Google 일정은 보지 않아요
-      </p>
+      <HelpText
+        text="연결하면 스노티 일정이 5분 안에 Google 캘린더에 들어가요"
+        more="Google에 'Snoti' 캘린더를 만들어 그 캘린더만 다뤄요. 다른 Google 일정은 보지 않고, 다른 캘린더에서 가져온 일정은 보내지 않아요."
+      />
 
       {!status.connected ? (
         <a
@@ -150,7 +151,7 @@ export function GoogleCalendarSyncField() {
           {status.editedCount > 0 && (
             <div className="mt-3 rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2">
               <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
-                Google에서 직접 고치거나 지운 일정 {status.editedCount}개는 스노티가 바꾸지 않고 그대로 둬요
+                Google에서 고친 일정 {status.editedCount}개는 그대로 둬요
               </p>
               <button
                 type="button"
@@ -163,7 +164,7 @@ export function GoogleCalendarSyncField() {
             </div>
           )}
           <p className="mt-2 text-xs leading-5 text-slate-400 dark:text-slate-500">
-            예전에 구독 주소를 Google 캘린더에 추가해 두었다면, 일정이 두 번 보이지 않게 Google 캘린더에서 그 구독은 지워주세요.
+            구독 주소도 추가해 두었다면 Google에서 지워주세요(두 번 보여요).
           </p>
           <button
             type="button"

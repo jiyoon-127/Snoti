@@ -410,7 +410,7 @@ export function CalendarImportField() {
         </button>
       </div>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        다른 캘린더의 일정을 가져와서, 자동 배치가 그 시간을 피하게 할 수 있어요
+        다른 캘린더 일정을 가져와, 그 시간은 피해서 공부를 넣어요
       </p>
 
       {showGuide && (

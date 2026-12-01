@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { HelpText } from "@/components/features/settings/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { FOCUS_START_DAILY_LIMIT_OPTIONS } from "@/lib/notifications/focusStart";
 import {
@@ -13,24 +14,31 @@ import {
 } from "@/lib/supabase/notificationPreferences";
 
 // "알림 받기"를 켰을 때 그 아래에 보이는 종류별 스위치 (기획안 12-c 알림 피로도).
-const ITEMS: { key: NotificationPreferenceKey; label: string; description: string }[] = [
+const ITEMS: { key: NotificationPreferenceKey; label: string; description: string; more?: string }[] = [
   {
     key: "focusStart",
     label: "집중 시작 알림",
-    description: "그날 첫 공부, 또는 2시간 넘게 쉰 뒤의 공부 직전에 알려줘요",
+    description: "공부 시작 직전에 알려줘요",
+    more: "그날 첫 공부, 또는 2시간 넘게 쉰 뒤의 공부 직전에만 보내요.",
   },
   {
     key: "morningSummary",
     label: "아침 요약 · 마감 알림",
-    description: "아침 8시에 오늘 일정과 내일 마감인 과제를 알려줘요",
+    description: "아침 8시 · 오늘 일정과 내일 마감",
   },
   {
     key: "eveningReminder",
     label: "저녁 스트릭 알림",
-    description: "잠들기 30분 전, 그날 아무것도 안 했거나 남은 공부가 있을 때 알려줘요",
+    description: "잠들기 30분 전에 알려줘요",
+    more: "그날 아무것도 안 했거나 남은 공부가 있을 때만 보내요.",
   },
-  { key: "friends", label: "친구 알림", description: "친구 요청과 수락을 아침 8시·잠들기 전 알림에 모아서 알려줘요" },
-];
+  {
+    key: "friends",
+    label: "친구 알림",
+    description: "친구 요청·수락을 모아서 알려줘요",
+    more: "아침 8시와 잠들기 전 알림에 함께 넣어 보내요.",
+  },
+]
 
 export function NotificationTypesField() {
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -86,7 +94,7 @@ export function NotificationTypesField() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{item.label}</p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.description}</p>
+              <HelpText text={item.description} more={item.more} size="xs" className="mt-0.5" />
             </div>
             <ToggleSwitch
               checked={preferences[item.key]}

@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import { GoogleCalendarSyncField } from "@/components/features/settings/GoogleCalendarSyncField";
+import { HelpText } from "@/components/features/settings/HelpText";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
@@ -272,186 +273,199 @@ export default function SettingsPage() {
         )}
 
         {account && displayName !== null && (
-          <div className="flex flex-col gap-4">
-            <ThemeToggle />
-
-            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    공부 시작·아침 요약·저녁 리마인더·친구 알림을 푸시로 받아요. 꺼져 있어도 알림함은 계속 동작해요
-                  </p>
+          <div className="flex flex-col gap-6">
+            <SettingsSection title="프로필">
+              <EditableField
+                label="표시 이름"
+                value={displayName}
+                onChange={handleSaveDisplayName}
+              />
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">프로필 색</p>
+                <div className="mt-3 flex items-center gap-3">
+                  <FriendAvatar colorClass={avatarColor ?? DEFAULT_AVATAR_COLOR} />
+                  <div className="flex flex-wrap gap-2">
+                    {AVATAR_COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`프로필 색 ${color}`}
+                        onClick={() => handleSaveAvatarColor(color)}
+                        className={`h-8 w-8 rounded-full ${color} ${
+                          avatarColor === color
+                            ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-offset-slate-900 dark:ring-slate-50"
+                            : ""
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <ToggleSwitch
-                  checked={pushEnabled}
-                  onChange={handleTogglePush}
-                  label="알림 받기"
-                />
               </div>
-              {!pushSupported && (
-                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-                  이 브라우저는 웹 푸시를 지원하지 않아요.
-                </p>
-              )}
-              {isTogglingPush && (
-                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">처리 중...</p>
-              )}
-              {pushError && (
-                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
-              )}
-              {pushEnabled && <NotificationTypesField />}
-              {pushEnabled && <StatusCardField />}
-            </div>
-
-            <EditableField
-              label="표시 이름"
-              value={displayName}
-              onChange={handleSaveDisplayName}
-            />
-
-            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">프로필 색</p>
-              <div className="mt-3 flex items-center gap-3">
-                <FriendAvatar colorClass={avatarColor ?? DEFAULT_AVATAR_COLOR} />
-                <div className="flex flex-wrap gap-2">
-                  {AVATAR_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-label={`프로필 색 ${color}`}
-                      onClick={() => handleSaveAvatarColor(color)}
-                      className={`h-8 w-8 rounded-full ${color} ${
-                        avatarColor === color
-                          ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-offset-slate-900 dark:ring-slate-50"
-                          : ""
-                      }`}
+            </SettingsSection>
+            <SettingsSection title="알림">
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
+                    <HelpText
+                      text="공부 시작·아침·저녁·친구 알림을 받아요"
+                      more="휴대폰 알림(푸시)으로 보내요. 꺼 두어도 앱 안의 알림함에는 계속 쌓여요."
                     />
-                  ))}
+                  </div>
+                  <ToggleSwitch
+                    checked={pushEnabled}
+                    onChange={handleTogglePush}
+                    label="알림 받기"
+                  />
                 </div>
-              </div>
-            </div>
-
-            <PreferredWindowsField
-              windows={preferredWindows}
-              onChange={handleChangeWindows}
-              dailyMaxMinutes={dailyMaxMinutesInput}
-              onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
-            />
-            <SleepScheduleField sleep={sleep} onChange={handleSleepChange} />
-            {preferencesError && (
-              <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
-            )}
-
-            {/* Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)를 한 카드로 보여준다. */}
-            <GoogleCalendarSyncField />
-
-            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                캘린더 앱으로 내보내기
-              </p>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                지금까지의 일정을 파일로 내려받아 Google 캘린더 등에서 가져오기 하실 수 있어요
-              </p>
-              <a
-                href="/api/calendar/export.ics"
-                download
-                className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-600 dark:text-slate-300"
-              >
-                <ArrowDownIcon className="h-4 w-4" />
-                .ics 파일 다운로드
-              </a>
-            </div>
-
-            <CalendarImportField />
-
-            <FeedbackField />
-
-            <button
-              type="button"
-              onClick={() => { requestTutorialReplay(); router.push(HOME_ROUTE); }}
-              className="rounded-xl border border-slate-200 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
-            >
-              <span className="block text-sm font-semibold text-slate-600 dark:text-slate-300">튜토리얼 다시 보기</span>
-              <span className="mt-1 block text-sm text-slate-500 dark:text-slate-400">핵심 기능 5가지를 실제 화면에서 살펴봐요</span>
-            </button>
-
-            {account.isAnonymous ? (
-              <>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">게스트로 사용 중</p>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
-                    지금까지 등록한 과목·일정·스트릭 기록을 그대로 이어서 쓸 수 있어요.
+                {!pushSupported && (
+                  <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+                    이 브라우저는 웹 푸시를 지원하지 않아요.
                   </p>
-                </div>
+                )}
+                {isTogglingPush && (
+                  <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">처리 중...</p>
+                )}
+                {pushError && (
+                  <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
+                )}
+                {pushEnabled && <NotificationTypesField />}
+                {pushEnabled && <StatusCardField />}
+              </div>
+            </SettingsSection>
+            <SettingsSection title="공부 계획">
+              <PreferredWindowsField
+                windows={preferredWindows}
+                onChange={handleChangeWindows}
+                dailyMaxMinutes={dailyMaxMinutesInput}
+                onDailyMaxMinutesChange={handleDailyMaxMinutesChange}
+              />
+              <SleepScheduleField sleep={sleep} onChange={handleSleepChange} />
+              {preferencesError && (
+                <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
+              )}
+            </SettingsSection>
+            <SettingsSection title="캘린더">
+              {/* Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)를 한 카드로 보여준다. */}
+              <GoogleCalendarSyncField />
+              <CalendarImportField />
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  캘린더 앱으로 내보내기
+                </p>
+                <HelpText text="지금 일정을 파일로 받아 다른 캘린더에 넣어요" />
+                <a
+                  href="/api/calendar/export.ics"
+                  download
+                  className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  <ArrowDownIcon className="h-4 w-4" />
+                  .ics 파일 다운로드
+                </a>
+              </div>
+            </SettingsSection>
+            <SettingsSection title="화면">
+              <ThemeToggle />
+            </SettingsSection>
+            <SettingsSection title="도움말">
+              <button
+                type="button"
+                onClick={() => { requestTutorialReplay(); router.push(HOME_ROUTE); }}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
+              >
+                <span className="block text-sm font-semibold text-slate-600 dark:text-slate-300">튜토리얼 다시 보기</span>
+                <span className="mt-1 block text-sm text-slate-500 dark:text-slate-400">핵심 기능 5가지를 실제 화면에서 살펴봐요</span>
+              </button>
+              <FeedbackField />
+            </SettingsSection>
+            <SettingsSection title="계정">
+              {account.isAnonymous ? (
+                <>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+                    <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">게스트로 사용 중</p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
+                      지금까지 등록한 과목·일정·스트릭 기록을 그대로 이어서 쓸 수 있어요.
+                    </p>
+                  </div>
 
-                <form onSubmit={handleCreateAccount} className="flex flex-col gap-3">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="이메일"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                  />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder={`비밀번호 (${MIN_PASSWORD_LENGTH}자 이상)`}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-                  />
+                  <form onSubmit={handleCreateAccount} className="flex flex-col gap-3">
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="이메일"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                    />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder={`비밀번호 (${MIN_PASSWORD_LENGTH}자 이상)`}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                    />
 
-                  {createError && (
-                    <p className="text-sm text-rose-600 dark:text-rose-400">{createError}</p>
-                  )}
-                  {createNotice && (
-                    <p className="text-sm text-emerald-600 dark:text-emerald-400">{createNotice}</p>
-                  )}
+                    {createError && (
+                      <p className="text-sm text-rose-600 dark:text-rose-400">{createError}</p>
+                    )}
+                    {createNotice && (
+                      <p className="text-sm text-emerald-600 dark:text-emerald-400">{createNotice}</p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isCreatingAccount}
+                      className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                    >
+                      {isCreatingAccount ? "만드는 중..." : "이메일로 계정 만들기"}
+                    </button>
+                  </form>
 
                   <button
-                    type="submit"
-                    disabled={isCreatingAccount}
-                    className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+                    type="button"
+                    onClick={() => router.push(LOGIN_ROUTE)}
+                    className="text-sm font-semibold text-sky-600 dark:text-sky-400"
                   >
-                    {isCreatingAccount ? "만드는 중..." : "이메일로 계정 만들기"}
+                    이미 계정이 있으신가요? 로그인
                   </button>
-                </form>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+                    <p className="text-sm text-slate-400 dark:text-slate-500">이메일</p>
+                    <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{account.email}</p>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => router.push(LOGIN_ROUTE)}
-                  className="text-sm font-semibold text-sky-600 dark:text-sky-400"
-                >
-                  이미 계정이 있으신가요? 로그인
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
-                  <p className="text-sm text-slate-400 dark:text-slate-500">이메일</p>
-                  <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{account.email}</p>
-                </div>
+                  <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+                    다시 들어올 땐 이메일·비밀번호(또는 구글)로 로그인해요. 기록은 그대로 남아요.
+                  </div>
 
-                <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-                  로그아웃하면 다음 방문 때 새 게스트 계정으로 자동 로그인돼요. 이 계정으로
-                  다시 들어오려면 로그인 화면에서 이메일/비밀번호를 입력해야 해요.
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  disabled={isLoggingOut}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
-                >
-                  <LogOutIcon className="h-4 w-4" />
-                  {isLoggingOut ? "로그아웃 중..." : "로그아웃"}
-                </button>
-              </>
-            )}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    disabled={isLoggingOut}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-4 text-base font-bold text-slate-600 dark:text-slate-300 disabled:opacity-60"
+                  >
+                    <LogOutIcon className="h-4 w-4" />
+                    {isLoggingOut ? "로그아웃 중..." : "로그아웃"}
+                  </button>
+                </>
+              )}
+            </SettingsSection>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+// 설정 화면의 묶음(프로필·알림·공부 계획·캘린더·화면·도움말·계정) — 작은 회색 제목 아래에 카드들을 모은다.
+// 예전엔 카드가 구분 없이 한 줄로 이어져서 원하는 설정을 찾기 어려웠다.
+function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="px-1 text-xs font-semibold text-slate-400 dark:text-slate-500">{title}</h2>
+      <div className="mt-2 flex flex-col gap-3">{children}</div>
+    </section>
   );
 }
