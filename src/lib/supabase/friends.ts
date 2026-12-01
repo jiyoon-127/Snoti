@@ -167,6 +167,28 @@ export async function rejectFriendRequest(
   }
 }
 
+// 친구 삭제 — 누가 요청을 보냈든(user_id/friend_user_id 어느 쪽이든) 그 친구 관계를 지운다.
+// 양쪽 모두 지울 수 있는 정책이 이미 있다(0005). 삭제에는 알림 트리거가 없어서 상대에게 알림은 가지 않고,
+// 서로의 목록에서 사라지며 스트릭·집중 상태 공유도 끝난다(공유 함수들이 accepted 관계만 본다).
+export async function removeFriend(supabase: TypedClient, friendId: string): Promise<void> {
+  const user = await requireUser(supabase);
+
+  const { data, error } = await supabase
+    .from("friendships")
+    .delete()
+    .or(
+      `and(user_id.eq.${user.id},friend_user_id.eq.${friendId}),and(user_id.eq.${friendId},friend_user_id.eq.${user.id})`
+    )
+    .select("id");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new Error("친구를 삭제하지 못했어요. 새로고침 후 다시 시도해주세요.");
+  }
+}
+
 // 친구 목록 + 실제 스트릭 + "지금 집중 중" 여부까지 한 번에 계산해서 돌려준다.
 // schedule_blocks/streak_activity 테이블을 직접 열람하지 않고, RPC 두 개(get_friend_streak_activity,
 // get_friend_focus_status)로만 친구 정보를 가져온다 — 과목명 등 세부 내용은 그 함수들이 애초에 select하지 않는다.

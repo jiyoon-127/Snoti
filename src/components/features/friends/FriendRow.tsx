@@ -20,13 +20,17 @@ function emojiFor(reaction: CheerReaction): string {
 export function FriendRow({
   friend,
   onCheer,
+  onRemove,
 }: {
   friend: Friend;
   onCheer: (id: string, reaction: CheerReaction) => void;
+  // "⋯ → 친구 삭제"를 누르면 부른다 — 확인 창은 친구 화면이 띄운다.
+  onRemove: (friend: Friend) => void;
 }) {
   // "응원" 버튼 하나만 있으면 불만 보낼 수 있었는데, 어떤 반응인지 골라서 보낼 수 있게 해달라는
   // 피드백으로 버튼을 누르면 5가지 반응이 뜨는 작은 팝업으로 바꿨다.
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   function handlePick(reaction: CheerReaction) {
     onCheer(friend.id, reaction);
@@ -79,6 +83,35 @@ export function FriendRow({
           )}
         </div>
       )}
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((current) => !current)}
+          aria-expanded={menuOpen}
+          aria-label={`${friend.name} 더보기`}
+          className="flex h-8 w-6 items-center justify-center text-lg leading-none text-slate-300 dark:text-slate-600"
+        >
+          ⋯
+        </button>
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+            <div className="absolute right-0 top-full z-20 mt-1 rounded-xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 py-1 shadow-lg">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onRemove(friend);
+                }}
+                className="whitespace-nowrap px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400"
+              >
+                친구 삭제
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

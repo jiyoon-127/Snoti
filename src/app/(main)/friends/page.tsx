@@ -8,6 +8,7 @@ import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
 import { UserPlusIcon, FlameIcon } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
 import { markFriendNotificationsRead, notifyNotificationsChanged } from "@/lib/supabase/notifications";
 import { loadProfile } from "@/lib/supabase/profile";
@@ -20,6 +21,8 @@ import {
   rejectFriendRequest,
   loadFriends,
   sendCheer,
+  removeFriend,
+  type Friend,
   type IncomingRequest,
   type FriendListResult,
   type CheerReaction,
@@ -54,6 +57,7 @@ export default function FriendsPage() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [friendToRemove, setFriendToRemove] = useState<Friend | null>(null);
 
   async function refreshFriendData() {
     const supabase = createClient();
@@ -174,6 +178,25 @@ export default function FriendsPage() {
       });
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "응원을 보내지 못했어요.");
+    }
+  }
+
+  async function handleRemoveFriend() {
+    const target = friendToRemove;
+    setFriendToRemove(null);
+    if (!target) return;
+    try {
+      await removeFriend(createClient(), target.id);
+      setFriendData((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          friends: current.friends.filter((friend) => friend.id !== target.id),
+          liveFocus: current.liveFocus?.friend.id === target.id ? null : current.liveFocus,
+        };
+      });
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "친구를 삭제하지 못했어요.");
     }
   }
 
@@ -326,10 +349,21 @@ export default function FriendsPage() {
         )}
         <div className="mt-1 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
           {friendData?.friends.map((friend) => (
-            <FriendRow key={friend.id} friend={friend} onCheer={handleCheer} />
+            <FriendRow key={friend.id} friend={friend} onCheer={handleCheer} onRemove={setFriendToRemove} />
           ))}
         </div>
       </div>
+
+      {friendToRemove && (
+        <ConfirmDialog
+          title={`${friendToRemove.name}님을 친구에서 삭제할까요?`}
+          message={"서로의 친구 목록에서 사라지고 스트릭·집중 상태도 더 이상 공유되지 않아요.\n상대에게 알림은 가지 않아요. 다시 친구가 되려면 친구 코드로 요청하면 돼요."}
+          confirmLabel="삭제"
+          cancelLabel="아니요"
+          onConfirm={handleRemoveFriend}
+          onCancel={() => setFriendToRemove(null)}
+        />
+      )}
 
       <button
         type="button"
