@@ -26,6 +26,7 @@ import {
 } from "@/lib/supabase/scheduleBlocks";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
+import { importedEventDeadline } from "@/lib/scheduling/syncCalendarImport";
 import { useCalendarUndo } from "@/components/features/schedule/CalendarUndoProvider";
 import {
   recurringSeriesForBlock,
@@ -115,6 +116,8 @@ export default function ScheduleBlockDetailPage({
   const [linkCourses, setLinkCourses] = useState<SavedCourseSummary[] | null>(null);
   const [linkCourseId, setLinkCourseId] = useState("");
   const [isLinkingAssignment, setIsLinkingAssignment] = useState(false);
+  // 가져온 하루 종일 일정을 과제로 등록할 때 고르는 마감 시각(시각을 알 수 없어서 묻는다).
+  const [linkDueTime, setLinkDueTime] = useState("23:59");
 
   // "시간 바꾸기" 모드
   const [isMoving, setIsMoving] = useState(false);
@@ -221,6 +224,9 @@ export default function ScheduleBlockDetailPage({
     };
   }, [block]);
 
+  const isAllDayImport =
+    block !== null && Boolean(block.calendarImportId) && importedEventDeadline(block.startsAt, block.endsAt).isAllDay;
+
   async function handleLinkAssignment() {
     if (!block) return;
     const courseId = block.courseId ?? linkCourseId;
@@ -234,7 +240,10 @@ export default function ScheduleBlockDetailPage({
         blockId: block.id,
         courseId,
         title: block.title,
-        dueDate: toDateOnly(block.startsAt),
+        // 하루 종일 일정은 끝이 다음 날 0시라 마감 날짜는 그 전날(마지막 날)로, 시각은 사용자가 고른 값으로.
+        ...(isAllDayImport
+          ? { dueDate: importedEventDeadline(block.startsAt, block.endsAt).dueDate, dueTime: linkDueTime }
+          : { dueDate: toDateOnly(block.startsAt) }),
       });
       const courseName =
         block.courseName ?? (linkCourses ?? []).find((entry) => entry.id === courseId)?.name ?? null;
@@ -891,6 +900,12 @@ export default function ScheduleBlockDetailPage({
                       </select>
                     )}
                   </>
+                )}
+                {isAllDayImport && (
+                  <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                    <span className="text-sm text-slate-500 dark:text-slate-400">하루 종일 일정이에요 · 마감 시각</span>
+                    <TimeSelect value={linkDueTime} onChange={setLinkDueTime} />
+                  </div>
                 )}
                 {assignmentError && (
                   <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{assignmentError}</p>

@@ -51,6 +51,10 @@ export type IcsEvent = {
   // 과목 자동 분류(calendar_import_course_mappings)에 쓴다 — 여러 개면 첫 번째 것만 쓴다.
   // buildIcsCalendar(내보내기)는 이 값을 안 쓰므로 선택 필드다.
   category?: string | null;
+  // 내보내기 전용 — true면 dtstart/dtend가 "YYYY-MM-DD"(끝은 다음 날, 규격상 끝 날짜는 포함 안 됨)이고
+  // 하루 종일 일정(DTSTART;VALUE=DATE)으로 쓴다. 시각으로 흉내 내면 구글 캘린더에서 하루 밀려 보이거나
+  // "오전 9시~다음 날 오전 9시"처럼 보인다.
+  allDay?: boolean;
 };
 
 // calendarName을 주면(구독 주소) 구글 캘린더 등에서 그 이름의 캘린더 하나로 묶여 보인다 — 색을 따로
@@ -78,8 +82,9 @@ export function buildIcsCalendar(events: IcsEvent[], options: { calendarName?: s
       "BEGIN:VEVENT",
       `UID:${event.uid}`,
       `DTSTAMP:${dtstamp}`,
-      `DTSTART:${toIcsUtc(event.dtstart)}`,
-      `DTEND:${toIcsUtc(event.dtend)}`,
+      ...(event.allDay
+        ? [`DTSTART;VALUE=DATE:${event.dtstart.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${event.dtend.replace(/-/g, "")}`]
+        : [`DTSTART:${toIcsUtc(event.dtstart)}`, `DTEND:${toIcsUtc(event.dtend)}`]),
       `SUMMARY:${escapeIcsText(event.summary)}`,
       "END:VEVENT"
     );
@@ -87,6 +92,18 @@ export function buildIcsCalendar(events: IcsEvent[], options: { calendarName?: s
 
   lines.push("END:VCALENDAR");
   return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+// 하루 종일 일정(DTSTART;VALUE=DATE)은 node-ical이 "서버 시간대의 그날 0시"로 만들어 준다 — 서버(Vercel)는
+// 세계 표준시라, 12/5 하루 종일 일정이 그대로 저장하면 "12/5 09:00 ~ 12/6 09:00(한국 시간)"이 됐다. 날짜만
+// 꺼내서 한국 시간 그날 0시로 다시 만든다(끝은 다음 날 0시라 길이 24시간 — isImportedAllDayEvent 기준 그대로).
+function allDayKstIso(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T00:00:00+09:00`;
+}
+
+function toStoredIso(date: Date, isAllDay: boolean): string {
+  return isAllDay ? allDayKstIso(date) : date.toISOString();
 }
 
 // 과거 데이터까지 다 가져올 필요는 없어서 -7일부터만 가져오되, 미래 쪽은 한 학기(보통 16주 안팎)를
@@ -141,8 +158,8 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
       for (const instance of instances) {
         result.push({
           uid: `${event.uid}-${instance.start.toISOString()}`,
-          dtstart: instance.start.toISOString(),
-          dtend: instance.end.toISOString(),
+          dtstart: toStoredIso(instance.start, instance.isFullDay),
+          dtend: toStoredIso(instance.end, instance.isFullDay),
           summary: textOf(instance.summary, "제목 없음", isMoodleSource),
           category,
         });
@@ -152,15 +169,16 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
 
     if (!event.start) continue;
     const start = event.start;
-    // DTEND가 없는 이벤트는 드물지만 규격상 허용되므로, 1시간짜리로 취급한다.
-    const end = event.end ?? new Date(start.getTime() + 60 * 60 * 1000);
+    const isAllDay = start.dateOnly === true;
+    // DTEND가 없는 이벤트는 드물지만 규격상 허용되므로, 1시간짜리로 취급한다(하루 종일이면 하루).
+    const end = event.end ?? new Date(start.getTime() + (isAllDay ? 24 : 1) * 60 * 60 * 1000);
 
     if (end < rangeStart || start > rangeEnd) continue;
 
     result.push({
       uid: event.uid,
-      dtstart: start.toISOString(),
-      dtend: end.toISOString(),
+      dtstart: toStoredIso(start, isAllDay),
+      dtend: toStoredIso(end, isAllDay),
       summary: textOf(event.summary, "제목 없음", isMoodleSource),
       category,
     });
@@ -168,7 +186,10 @@ export function parseIcsCalendar(icsText: string): IcsEvent[] {
 
   for (const todo of todos) {
     if (!todo.due) continue; // 마감일 자체가 없는 할 일은 캘린더에 앉힐 기준이 없어 건너뛴다
-    const due = todo.due;
+    // 날짜만 있는 마감(DUE;VALUE=DATE)은 서버 시간대 0시가 아니라 한국 시간 그날 23:59로 본다(과제 목록과 같은 기준).
+    const due = todo.due.dateOnly
+      ? new Date(allDayKstIso(todo.due).replace("T00:00:00", "T23:59:00"))
+      : todo.due;
     // VTODO는 "그 시각까지 끝내야 하는 일" 한 시점이라, 마감 직전 1시간짜리 일정으로 표시한다.
     const start = new Date(due.getTime() - 60 * 60 * 1000);
 

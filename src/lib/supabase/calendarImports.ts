@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import type { PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
-import { toDateOnly } from "@/lib/scheduling/format";
+import { importedEventDeadline, type PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
 
 type TypedClient = SupabaseClient<Database>;
 
@@ -85,7 +84,7 @@ export async function setCalendarAutoSyncEnabled(
 export async function loadPendingImportAssignmentOffers(supabase: TypedClient): Promise<PendingAssignmentCandidate[]> {
   const { data, error } = await supabase
     .from("schedule_blocks")
-    .select("id, course_id, title, external_title, ends_at")
+    .select("id, course_id, title, external_title, starts_at, ends_at")
     .not("calendar_import_id", "is", null)
     .not("course_id", "is", null)
     .is("assignment_id", null)
@@ -98,7 +97,7 @@ export async function loadPendingImportAssignmentOffers(supabase: TypedClient): 
     blockId: row.id,
     courseId: row.course_id!,
     title: row.external_title ?? row.title,
-    dueDate: toDateOnly(row.ends_at),
+    ...importedEventDeadline(row.starts_at, row.ends_at),
   }));
 }
 

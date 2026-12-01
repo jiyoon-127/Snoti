@@ -649,7 +649,8 @@ export async function updateAssignmentById(
 // courses/assignments와 아무 연결이 없던 것도 여기서 과목을 고르면 바로 연결까지 끝난다.
 export async function createAssignmentForScheduleBlock(
   supabase: TypedClient,
-  input: { blockId: string; courseId: string; title: string; dueDate: string | null }
+  // dueTime: 사용자가 직접 고른 마감 시각("HH:mm") — 하루 종일 일정을 등록할 때 묻는다. 없으면 아래 규칙대로.
+  input: { blockId: string; courseId: string; title: string; dueDate: string | null; dueTime?: string }
 ): Promise<AssignmentInput & { id: string }> {
   // 이 블록이 캘린더 가져오기로 생긴 거면(calendar_import_id 있음), 그 출처를 과제에도 남겨둔다 —
   // 나중에 그 캘린더 가져오기를 지우면 "거기서 생긴" 이 과제도 같이 정리되게 하기 위함
@@ -672,7 +673,7 @@ export async function createAssignmentForScheduleBlock(
         timeZone: "Asia/Seoul",
       })
     : null;
-  const dueTime = defaultDueTime(input.dueDate, markerTime);
+  const dueTime = defaultDueTime(input.dueDate, input.dueTime ?? markerTime);
   const { data: assignment, error: insertError } = await supabase
     .from("assignments")
     .insert({

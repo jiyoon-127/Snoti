@@ -91,7 +91,21 @@ export type PendingAssignmentCandidate = {
   courseId: string;
   title: string;
   dueDate: string;
+  // 하루 종일 일정이면 마감 시각을 알 수 없어서, 등록할 때 사용자에게 묻는다.
+  isAllDay: boolean;
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 가져온 일정을 과제로 등록할 때의 마감 날짜·하루 종일 여부. 하루 종일 일정은 끝이 "다음 날 0시"라
+// 끝 날짜를 그대로 쓰면 하루 뒤로 밀렸다 — 끝 바로 전 순간의 날짜(여러 날짜리면 마지막 날)를 쓴다.
+export function importedEventDeadline(startsAt: string, endsAt: string): { dueDate: string; isAllDay: boolean } {
+  const isAllDay = Date.parse(endsAt) - Date.parse(startsAt) >= DAY_MS;
+  return {
+    dueDate: toDateOnly(isAllDay ? new Date(Date.parse(endsAt) - 1).toISOString() : endsAt),
+    isAllDay,
+  };
+}
 
 export type SyncResult = {
   importedCount: number;
@@ -169,7 +183,7 @@ export async function syncIcsEventsIntoScheduleBlocks(
   const pendingAssignmentCandidates: PendingAssignmentCandidate[] = [];
   // 신규 삽입 이벤트 중 "과제로 등록할지 물어볼" 대상은, insert 전에는 아직 blockId가 없어서
   // uid로만 표시해뒀다가 insert 응답으로 받은 id와 uid를 맞춰 붙인다.
-  const newBlockAssignmentOffers = new Map<string, { courseId: string; title: string; dueDate: string }>();
+  const newBlockAssignmentOffers = new Map<string, Omit<PendingAssignmentCandidate, "blockId">>();
 
   for (const event of events) {
     seenUids.add(event.uid);
@@ -270,7 +284,7 @@ export async function syncIcsEventsIntoScheduleBlocks(
           blockId: existing.id,
           courseId: offerAssignmentCourseId,
           title: event.summary,
-          dueDate: toDateOnly(event.dtend),
+          ...importedEventDeadline(event.dtstart, event.dtend),
         });
       }
     } else {
@@ -294,7 +308,7 @@ export async function syncIcsEventsIntoScheduleBlocks(
         newBlockAssignmentOffers.set(event.uid, {
           courseId: offerAssignmentCourseId,
           title: event.summary,
-          dueDate: toDateOnly(event.dtend),
+          ...importedEventDeadline(event.dtstart, event.dtend),
         });
       }
     }

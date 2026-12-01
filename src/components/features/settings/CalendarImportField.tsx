@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { UploadIcon, RefreshIcon, HelpCircleIcon, TrashIcon, PencilIcon } from "@/components/ui/icons";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { TimeSelect } from "@/components/ui/TimeSelect";
+import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 import { createClient } from "@/lib/supabase/client";
 import {
   loadCalendarImports,
@@ -122,6 +124,8 @@ export function CalendarImportField() {
   // 자동 동기화로 들어와 아직 답하지 않은 후보도 화면에 들어올 때 다시 불러온다.
   const [pendingAssignments, setPendingAssignments] = useState<PendingAssignmentCandidate[]>([]);
   const [savingAssignmentBlockId, setSavingAssignmentBlockId] = useState<string | null>(null);
+  // 하루 종일 일정은 마감 시각을 알 수 없어서 등록 전에 고르게 한다 — blockId → "HH:mm"(기본 23:59).
+  const [allDayDueTimes, setAllDayDueTimes] = useState<Record<string, string>>({});
   const [assignmentActionError, setAssignmentActionError] = useState<string | null>(null);
 
   async function refreshImports() {
@@ -363,6 +367,7 @@ export function CalendarImportField() {
         courseId: candidate.courseId,
         title: candidate.title,
         dueDate: candidate.dueDate,
+        ...(candidate.isAllDay ? { dueTime: allDayDueTimes[candidate.blockId] ?? "23:59" } : {}),
       });
       setPendingAssignments((current) => current.filter((item) => item.blockId !== candidate.blockId));
     } catch (error) {
@@ -553,7 +558,8 @@ export function CalendarImportField() {
           {pendingAssignments.map((candidate) => {
             const courseName = courses?.find((course) => course.id === candidate.courseId)?.name ?? "";
             return (
-              <div key={candidate.blockId} className="flex items-center gap-2">
+              <div key={candidate.blockId} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
                   {courseName ? `[${courseName}] ` : ""}
                   {candidate.title}
@@ -574,6 +580,18 @@ export function CalendarImportField() {
                 >
                   {savingAssignmentBlockId === candidate.blockId ? "등록 중..." : "과제로 등록"}
                 </button>
+              </div>
+              {candidate.isAllDay && (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2 py-1 dark:bg-slate-900/50">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    하루 종일 일정이에요 · {formatKoreanDateWithWeekday(candidate.dueDate)} 마감 시각
+                  </span>
+                  <TimeSelect
+                    value={allDayDueTimes[candidate.blockId] ?? "23:59"}
+                    onChange={(next) => setAllDayDueTimes((current) => ({ ...current, [candidate.blockId]: next }))}
+                  />
+                </div>
+              )}
               </div>
             );
           })}
