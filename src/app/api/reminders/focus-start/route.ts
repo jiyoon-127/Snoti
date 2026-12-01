@@ -17,6 +17,8 @@ import type { Json } from "@/lib/supabase/types";
 import { withCourseBracket } from "@/lib/scheduling/format";
 import { sendEveningReminders } from "@/lib/notifications/sendEveningReminders";
 import { sendStatusCards } from "@/lib/notifications/sendStatusCards";
+import { isGoogleCalendarConfigured } from "@/lib/googleCalendar/google";
+import { syncAllGoogleCalendars } from "@/lib/googleCalendar/exportSync";
 
 export const runtime = "nodejs";
 
@@ -27,6 +29,7 @@ export const runtime = "nodejs";
 //    하루 개수는 사용자가 고른 값에서 연속 무시 횟수만큼 줄인 값이다(effectiveFocusStartDailyLimit).
 // ④ 잠들기 30분 전인 사람에게 저녁 리마인더 보내기(sendEveningReminders) — 사람마다 시각이 달라서 여기서 함께 돈다.
 // ⑤ 안드로이드 "알림창에 오늘 일정" — 내용이 바뀐 기기에만 다시 보낸다(sendStatusCards).
+// ⑥ 구글 캘린더로 바로 보내기(0053) — 연결한 사람의 바뀐 일정만 구글에 반영한다(syncAllGoogleCalendars).
 const MINUTE_MS = 60 * 1000;
 
 function kstDayRange(iso: string): { startIso: string; endIso: string } {
@@ -215,9 +218,20 @@ export async function POST(request: Request) {
     statusCards = { error: (statusError as Error).message };
   }
 
+  // ⑥ 구글 캘린더 — 25초 안에 못 한 건 다음 차례(5분 뒤)에 이어서 한다.
+  let googleCalendar: { users: number; applied: number; failed: number } | { error: string } | null = null;
+  if (isGoogleCalendarConfigured()) {
+    try {
+      googleCalendar = await syncAllGoogleCalendars(supabase, { budgetMs: 25_000 });
+    } catch (googleError) {
+      googleCalendar = { error: (googleError as Error).message };
+    }
+  }
+
   return NextResponse.json({
     evening,
     statusCards,
+    googleCalendar,
     evaluated: pendingAlerts?.length ?? 0,
     autoDisabled,
     candidates: candidateUserIds.length,

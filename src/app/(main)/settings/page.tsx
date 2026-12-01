@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
 import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
+import { GoogleCalendarSyncField } from "@/components/features/settings/GoogleCalendarSyncField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
@@ -342,6 +343,8 @@ export default function SettingsPage() {
             {preferencesError && (
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}
+
+            <GoogleCalendarSyncField />
 
             <CalendarFeedField />
 

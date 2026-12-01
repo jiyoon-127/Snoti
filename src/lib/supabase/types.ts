@@ -513,6 +513,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      google_calendar_exports: {
+        Row: {
+          user_id: string;
+          refresh_token_sealed: string;
+          calendar_id: string;
+          synced_events: Json;
+          google_edited: Json;
+          needs_reconnect: boolean;
+          last_synced_at: string | null;
+          last_error: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          refresh_token_sealed: string;
+          calendar_id: string;
+          synced_events?: Json;
+          google_edited?: Json;
+          needs_reconnect?: boolean;
+          last_synced_at?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          refresh_token_sealed?: string;
+          calendar_id?: string;
+          synced_events?: Json;
+          google_edited?: Json;
+          needs_reconnect?: boolean;
+          last_synced_at?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       semesters: {
         Row: {
           id: string;
