@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ChevronRightIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { calendarFeedUrl, issueCalendarFeedToken, loadCalendarFeedToken } from "@/lib/supabase/calendarFeed";
 
@@ -143,15 +144,15 @@ export function CalendarFeedField({ embedded = false }: { embedded?: boolean }) 
 
   if (embedded) {
     return (
-      <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <div className="mt-3">
         <button
           type="button"
           onClick={() => setIsOpen((current) => !current)}
           aria-expanded={isOpen}
-          className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-500 dark:text-slate-400"
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-3 text-sm font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
         >
-          애플·아웃룩 등 다른 캘린더 앱을 쓰나요?
-          <span aria-hidden>{isOpen ? "▴" : "▾"}</span>
+          애플·아웃룩 캘린더에서 보기
+          <ChevronRightIcon className={`h-4 w-4 transition-transform ${isOpen ? "-rotate-90" : "rotate-90"}`} />
         </button>
         {isOpen && (
           <>
