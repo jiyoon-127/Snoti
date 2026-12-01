@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ReportFriendsSwitch } from "@/components/features/report/ReportFriendsSwitch";
 import { useRouter } from "next/navigation";
 import { FriendRow } from "@/components/features/friends/FriendRow";
 import { LiveFocusCard } from "@/components/features/friends/LiveFocusCard";
@@ -189,9 +190,11 @@ export default function FriendsPage() {
       <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-10 w-auto" />
         <div className="text-right">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">친구</h1>
+          {/* 친구는 리포트 탭 안의 '친구' 칸이라 제목도 리포트로 맞춘다(ReportFriendsSwitch 참고). */}
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">리포트</h1>
         </div>
       </div>
+      <ReportFriendsSwitch active="friends" />
 
       {showAddPanel && (
         <div className="mx-6 mt-3 flex flex-col gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">

@@ -2,12 +2,10 @@
 
 import { Fragment } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarIcon } from "@/components/ui/icons";
 import { toMinutes, withCourseBracket, scheduleBlockDisplayTitle } from "@/lib/scheduling/format";
 import { isImportedAllDayEvent } from "@/lib/scheduling/placeStudyBlocks";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 
-const CALENDAR_ROUTE = "/home/calendar";
 
 const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
   class: "전공",
@@ -201,12 +199,12 @@ export function TodaySchedule({
 }: {
   items: UiScheduleBlock[];
   deadlines?: TodayDeadline[];
-  // "시험 계획" 바로가기처럼, 이 섹션 헤더에 "캘린더" 버튼과 나란히 붙일 보조 버튼 — 혼자
-  // 따로 한 줄 차지하면 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다.
+  // "시험 계획" 바로가기처럼, 이 섹션 헤더("오늘의 일정" 옆)에 붙일 보조 버튼 — 혼자 따로 한 줄 차지하면
+  // 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다. (예전엔 옆에 "캘린더" 버튼도
+  // 있었는데, 하단에 캘린더 탭이 생겨서 뺐다.)
   rightAction?: React.ReactNode;
 }) {
   const router = useRouter();
-  const openCalendar = () => router.push(CALENDAR_ROUTE);
 
   const timeline = buildTimeline(items, deadlines);
   // 지금 진행 중인 일정 한 줄만 파란색으로 강조한다. 진행 중인 게 없으면(일정 사이 빈 시간) 줄을
@@ -227,15 +225,6 @@ export function TodaySchedule({
         <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
         <div className="flex items-center gap-2">
           {rightAction}
-          <button
-            type="button"
-            onClick={openCalendar}
-            aria-label="캘린더 보기"
-            className="flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-600 dark:text-sky-400"
-          >
-            <CalendarIcon className="h-4 w-4" />
-            캘린더
-          </button>
         </div>
       </div>
 

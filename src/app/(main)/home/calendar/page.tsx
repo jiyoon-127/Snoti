@@ -56,7 +56,6 @@ const VIEW_OPTIONS: { key: ViewMode; label: string }[] = [
 ];
 
 const REBALANCE_ROUTE = "/home/calendar/rebalance";
-const HOME_ROUTE = "/home";
 
 // "YYYY-MM"을 정렬·비교하기 쉬운 정수로 바꾼다 (년*12+월) — /semester 페이지와 같은 방식.
 function monthKey(year: number, month: number): number {
@@ -363,17 +362,8 @@ export default function CalendarPage({
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-4 pt-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => router.push(HOME_ROUTE)}
-            aria-label="뒤로"
-            className="text-slate-400 dark:text-slate-500"
-          >
-            <ChevronLeftIcon className="h-5 w-5" />
-          </button>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
-        </div>
+        {/* 하단 탭이 된 뒤로(예전 "친구" 탭 자리) 홈으로 돌아가는 뒤로 버튼은 뺐다. */}
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
         <div className="mt-4 flex gap-2">
           {VIEW_OPTIONS.map((option) => {
             const selected = option.key === view;

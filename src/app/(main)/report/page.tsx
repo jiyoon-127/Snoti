@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ReportFriendsSwitch } from "@/components/features/report/ReportFriendsSwitch";
 import { StreakCard } from "@/components/features/home/StreakCard";
 import { ReportEntryCard } from "@/components/features/report/ReportEntryCard";
 import {
@@ -79,6 +80,7 @@ export default function ReportPage() {
           <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-50">리포트</h1>
         </div>
       </div>
+      <ReportFriendsSwitch active="report" />
 
       <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
         {loadError && (

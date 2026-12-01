@@ -265,7 +265,7 @@ export default function HomePage() {
                     showExamPlan && (
                       <Link
                         href="/exams"
-                        className="inline-flex min-h-11 items-center gap-1 rounded-full bg-rose-50 px-3 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                        className="flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
                       >
                         <ClipboardIcon className="h-4 w-4" />
                         시험 계획

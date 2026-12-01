@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChartIcon,
+  CalendarIcon,
   GraduationCapIcon,
   HomeIcon,
-  UsersIcon,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -25,24 +25,27 @@ type Tab = {
   isActive: (pathname: string) => boolean;
 };
 
-// "친구" 탭 배지는 친구 요청/수락/응원 알림만, "홈" 탭 배지는 그 외 나머지(daily_reminder,
-// today_summary 같은 "메인 알림")만 센다 — 같은 알림이 두 탭에 같이 뜨지 않도록 서로 배타적이다.
+// "리포트" 탭 배지는 친구 요청/수락/응원 알림만(친구 화면이 리포트 안 '친구' 칸으로 들어갔다), "홈" 탭
+// 배지는 그 외 나머지(daily_reminder, today_summary 같은 "메인 알림")만 센다 — 같은 알림이 두 탭에 같이
+// 뜨지 않도록 서로 배타적이다.
 const UNREAD_POLL_INTERVAL_MS = 30_000;
 
 const TABS: Tab[] = [
+  // 예전 "친구" 탭 자리 — 주 단위 캘린더는 구글 캘린더로 익숙한 방식이라 탭으로 바로 열게 했다(동료 피드백).
+  // 친구는 리포트 탭 안 '내 기록 | 친구' 전환으로 옮겼다(ReportFriendsSwitch).
   {
-    key: "friends",
-    label: "친구",
-    href: "/friends",
-    icon: UsersIcon,
-    isActive: (p) => p.startsWith("/friends"),
+    key: "calendar",
+    label: "캘린더",
+    href: "/home/calendar",
+    icon: CalendarIcon,
+    isActive: (p) => p.startsWith("/home/calendar"),
   },
   {
     key: "home",
     label: "홈",
     href: "/home",
     icon: HomeIcon,
-    isActive: (p) => p.startsWith("/home") || p.startsWith("/focus"),
+    isActive: (p) => (p.startsWith("/home") && !p.startsWith("/home/calendar")) || p.startsWith("/focus"),
   },
   {
     key: "semester",
@@ -63,6 +66,7 @@ const TABS: Tab[] = [
     icon: BarChartIcon,
     isActive: (p) =>
       p.startsWith("/report") ||
+      p.startsWith("/friends") ||
       p.startsWith("/semester/report") ||
       p.startsWith("/semester/streak-record"),
   },
@@ -73,7 +77,7 @@ export function BottomNav() {
   const [friendUnreadCount, setFriendUnreadCount] = useState(0);
   const [generalUnreadCount, setGeneralUnreadCount] = useState(0);
   const badgeCountByTabKey: Record<string, number> = {
-    friends: friendUnreadCount,
+    report: friendUnreadCount,
     home: generalUnreadCount,
   };
 
