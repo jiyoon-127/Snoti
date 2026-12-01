@@ -48,6 +48,8 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 ```
 
 ### 4. 공개 상태 — 권한 등급에 따라
+> 2026-12-02 확인: Snoti 프로젝트의 데이터 액세스에서 `calendar.app.created`는 **민감하지 않은 범위**로 표시됐다 → 심사 없이 게시(In production) 가능.
+
 - **민감이 아니면**: Audience에서 **Publish app(In production)**. 누구나 연결할 수 있고 7일 만료가 없다.
   (앱 이름·로고를 동의 화면에 보이려면 브랜드 확인이 따로 필요할 수 있다.)
 - **민감이면**: 심사 전에는 **Testing**으로 두고 Audience → Test users에 참가자 Google 이메일을 등록(최대 100명).

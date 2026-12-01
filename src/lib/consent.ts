@@ -5,7 +5,9 @@
 // CONSENT_VERSION을 올려서 모두에게 다시 동의를 받는다.
 // ⚠️ 법률 검토를 거친 문구가 아니다. 파일럿 전에 팀·지도교수님과 확인하고 필요하면 고친다.
 // v2(2026-11): 이용 기록에 "사용 선택 기록"(0043)을, 외부 전송에 Google Analytics를 추가해 다시 동의를 받는다.
-export const CONSENT_VERSION = "2026-11-pilot-v2";
+// v3(2026-12): 외부 전송에 Google 캘린더 보내기(선택, 0053)와 Railway(강의계획서 문서 변환)를, 수집 항목에
+// Google 캘린더 연결 정보를 추가해 다시 동의를 받는다. 이 문구는 /privacy(공개 개인정보처리방침)에도 그대로 나온다.
+export const CONSENT_VERSION = "2026-12-pilot-v3";
 
 export type PrivacyConsent = { version: string; agreedAt: string };
 
@@ -29,7 +31,8 @@ export const CONSENT_SECTIONS: { title: string; body: string }[] = [
       "· 빠른 입력: 음성 녹음, 사진, 직접 입력한 문장\n" +
       "· 이용 기록: 앱을 연 날짜, 앱 오류 정보(오류 내용, 발생 화면, 시각, 기기 종류 — 입력하신 내용은 포함되지 않음)\n" +
       "· 사용 선택 기록: 일정을 다시 배치·옮기기·완료할 때 어떤 선택을 했는지(종류와 시각만 — 과제 이름 등 입력 내용은 포함되지 않음)\n" +
-      "· 사용 통계: 본 화면 경로, 화면에 머문 시간, 스크롤, 기기·브라우저 종류",
+      "· 사용 통계: 본 화면 경로, 화면에 머문 시간, 스크롤, 기기·브라우저 종류\n" +
+      "· Google 캘린더 연결(직접 연결한 경우만): Google 연결 정보(암호화해 저장)",
   },
   {
     title: "이용 목적",
@@ -42,6 +45,8 @@ export const CONSENT_SECTIONS: { title: string; body: string }[] = [
     body:
       "· Google(Gemini): 음성·사진·문장·강의계획서를 AI가 분석하도록 전송합니다\n" +
       "· Google(Analytics): 위 사용 통계를 집계합니다 — 화면 내용·입력 내용·이메일은 보내지 않습니다\n" +
+      "· Google(캘린더): 직접 연결한 경우에만, Snoti 일정을 내 Google 캘린더의 'Snoti' 캘린더로 보냅니다 — 다른 Google 일정은 보지 않습니다\n" +
+      "· Railway: 한글·워드·PPT 강의계획서를 PDF로 바꾸려고 잠깐 거쳐 갑니다 — 저장하지 않습니다\n" +
       "· Supabase: 데이터 저장\n" +
       "· Vercel: 앱 서버 운영",
   },
