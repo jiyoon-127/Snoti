@@ -121,6 +121,7 @@ export function BottomNav() {
           <Link
             key={tab.key}
             href={tab.href}
+            data-tutorial={tab.key}
             // 미리 불러오기(prefetch)를 켜두면 다른 탭에 있는 동안 홈 화면을 미리 한 번 그려두는데,
             // 그 시점엔 아직 체크인·일정 같은 데이터를 못 가져온 상태라 그 "빈 상태"가 그대로
             // 캐시됐다가 실제로 탭을 누르면 다시 보여지는 문제가 있었다(오늘 컨디션 체크를 이미

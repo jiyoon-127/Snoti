@@ -16,6 +16,7 @@ import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudy
 import { ChevronLeftIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
+import { requestTutorialReplay } from "@/lib/tutorial";
 import { loadProfile, updateDisplayName, updateAvatarColor, updatePreferences, updateSleepSchedule } from "@/lib/supabase/profile";
 import {
   isPushSupported,
@@ -359,6 +360,15 @@ export default function SettingsPage() {
             <CalendarImportField />
 
             <FeedbackField />
+
+            <button
+              type="button"
+              onClick={() => { requestTutorialReplay(); router.push(HOME_ROUTE); }}
+              className="rounded-xl border border-slate-200 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span className="block text-sm font-semibold text-slate-600 dark:text-slate-300">튜토리얼 다시 보기</span>
+              <span className="mt-1 block text-sm text-slate-500 dark:text-slate-400">핵심 기능 5가지를 실제 화면에서 살펴봐요</span>
+            </button>
 
             {account.isAnonymous ? (
               <>

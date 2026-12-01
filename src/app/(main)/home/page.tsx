@@ -189,7 +189,7 @@ export default function HomePage() {
   const recentlyEndedClass = todayItems ? findRecentlyEndedClass(todayItems, checkinSuppression) : null;
 
   return (
-    <div className={`${pretendard.className} mx-auto flex w-full max-w-3xl flex-1 flex-col`}>
+    <div className={`${pretendard.className} mx-auto flex w-full max-w-3xl flex-1 flex-col`} data-tutorial-ready="true">
       <div className="flex items-center justify-between px-4 pt-6">
         <div className="flex items-center gap-2">
           <Logo className="h-10 w-auto" />
@@ -306,6 +306,7 @@ export default function HomePage() {
               "지금 할 게 없네" 싶을 때 바로 누르도록 일정 아래에 둔다. */}
           <Link
             href="/focus?mode=stopwatch"
+            data-tutorial="focus"
             className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-50 dark:bg-sky-500/10 py-3 text-sm font-bold text-sky-600 dark:text-sky-400"
           >
             <PlayIcon className="h-4 w-4" />
