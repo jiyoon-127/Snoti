@@ -6,7 +6,6 @@ import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
-import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
 import { GoogleCalendarSyncField } from "@/components/features/settings/GoogleCalendarSyncField";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
@@ -344,9 +343,8 @@ export default function SettingsPage() {
               <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
             )}
 
+            {/* Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)를 한 카드로 보여준다. */}
             <GoogleCalendarSyncField />
-
-            <CalendarFeedField />
 
             <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">

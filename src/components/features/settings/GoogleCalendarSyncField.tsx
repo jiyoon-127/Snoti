@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
 
 // 구글 캘린더로 바로 보내기(0053) — 구글 계정을 연결하면 Snoti 일정(가져온 일정 제외)이 구글의 'Snoti' 캘린더에
-// 5분 안에 자동으로 들어간다. 구독 주소(CalendarFeedField)는 구글이 몇 시간마다 가져가서 늦게 보이는 대신,
-// 구글 연결 없이 쓸 수 있어서 함께 둔다. 서버에 GOOGLE_CALENDAR_* 환경변수가 없으면 이 칸은 보이지 않는다.
+// 5분 안에 자동으로 들어간다. 구독 주소(CalendarFeedField)는 같은 일을 하는 다른 방법이라(늦게 반영되지만
+// 애플·아웃룩에서도 됨) 헷갈리지 않게 이 카드 아래에 접어서 넣었다. 서버에 GOOGLE_CALENDAR_* 환경변수가 없으면
+// 예전처럼 구독 주소 카드만 보여준다.
 type Status =
   | { enabled: false }
   | {
@@ -59,14 +61,15 @@ export function GoogleCalendarSyncField() {
     const message = result ? RESULT_MESSAGES[result] : undefined;
     if (message) window.history.replaceState(null, "", `${window.location.pathname}#google-calendar`);
     fetchStatus()
+      .catch(() => null)
       .then((next) => {
-        if (next) setStatus(next);
+        // 상태를 못 불러오면 예전처럼 구독 주소 카드라도 보여준다.
+        setStatus(next ?? { enabled: false });
         if (!message) return;
         if (result === "connected") setNotice(message);
         else setError(message);
         shouldScrollRef.current = true;
-      })
-      .catch(() => {});
+      });
   }, []);
 
   // 돌아온 결과를 보여줄 때 이 칸이 화면에 보이게 내린다(칸은 상태를 불러온 뒤에 그려진다).
@@ -100,11 +103,12 @@ export function GoogleCalendarSyncField() {
     }
   }
 
-  if (!status || !status.enabled) return null;
+  if (!status) return null;
+  if (!status.enabled) return <CalendarFeedField />;
 
   return (
     <div id="google-calendar" className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Google 캘린더에 바로 보내기</p>
+      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Google 캘린더에서 보기</p>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Google 계정을 연결하면 스노티 일정이 Google 캘린더의 &lsquo;Snoti&rsquo; 캘린더에 5분 안에 자동으로 들어가요
         (다른 캘린더에서 가져온 일정은 빼요). 스노티는 이 캘린더만 다루고, 다른 Google 일정은 보지 않아요
@@ -159,7 +163,7 @@ export function GoogleCalendarSyncField() {
             </div>
           )}
           <p className="mt-2 text-xs leading-5 text-slate-400 dark:text-slate-500">
-            아래 구독 주소를 Google 캘린더에 추가해 두었다면, 일정이 두 번 보이지 않게 Google 캘린더에서 그 구독은 지워주세요.
+            예전에 구독 주소를 Google 캘린더에 추가해 두었다면, 일정이 두 번 보이지 않게 Google 캘린더에서 그 구독은 지워주세요.
           </p>
           <button
             type="button"
@@ -174,6 +178,8 @@ export function GoogleCalendarSyncField() {
 
       {notice && <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}
       {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{error}</p>}
+
+      <CalendarFeedField embedded />
 
       {isConfirmingDisconnect && (
         <ConfirmDialog
