@@ -240,6 +240,16 @@ export default function HomePage() {
           {!loadError && todayItems === null && (
             <p className="px-1 text-sm text-slate-400 dark:text-slate-500">불러오는 중...</p>
           )}
+          {/* 수업 직후 "새 과제 있나요?" — 알림처럼 홈 맨 위(오늘 일정 위)에 띄운다. 답하면(과제 추가·없었어요) 사라진다. */}
+          {recentlyEndedClass && recentlyEndedClass.courseId && (
+            <QuickCheckInCard
+              courseId={recentlyEndedClass.courseId}
+              courseLabel={recentlyEndedClass.courseName ?? recentlyEndedClass.title}
+              contextLabel="수업 직후 알림"
+              question="새 과제 있나요?"
+              classEndsAt={recentlyEndedClass.endsAt}
+            />
+          )}
           {/* 컨디션은 원래처럼 오늘 일정 바로 위에서 묻는다 — 맨 아래로 옮겼다가 되돌렸다(2026-11-18). */}
           {loadedDate === toDateOnly(new Date(now).toISOString()) && (
             <FatigueCheckinCard
@@ -291,15 +301,6 @@ export default function HomePage() {
             />
           )}
           <MissedStudyCard />
-          {recentlyEndedClass && recentlyEndedClass.courseId && (
-            <QuickCheckInCard
-              courseId={recentlyEndedClass.courseId}
-              courseLabel={recentlyEndedClass.courseName ?? recentlyEndedClass.title}
-              contextLabel="수업 직후 알림"
-              question="새 과제 있나요?"
-              classEndsAt={recentlyEndedClass.endsAt}
-            />
-          )}
 
           {/* 미리 짜둔 일정 없이, 지금 당장 집중하고 싶을 때 바로 시작하는 입구 — 끝나면
               /focus/log에서 무슨 과목·과제였는지 나중에 고르게 한다. 오늘 일정을 먼저 보고

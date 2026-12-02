@@ -19,6 +19,7 @@ const REASON_TONE_CLASS: Record<string, string> = {
 
 // 캡처 직후(아직 배치 계산 전) 화면에 보여줄 요약 필드.
 export function toQuickTaskSummary(task: AnalyzedQuickTask): {
+  title: string;
   subject: string;
   type: string;
   dueFieldLabel: string;
@@ -32,6 +33,7 @@ export function toQuickTaskSummary(task: AnalyzedQuickTask): {
   const hasExactTime =
     task.category === "appointment" && !!task.dueAt && !task.dueAt.includes("T23:59:00");
   return {
+    title: task.title,
     subject: task.courseNameGuess ?? CATEGORY_LABELS[task.category],
     type: CATEGORY_LABELS[task.category],
     dueFieldLabel: isDeadlineLike ? "마감" : "날짜",
@@ -74,9 +76,8 @@ export function toParsedRequest(
       : []);
 
   return {
-    title: task.title,
     transcript,
-    ...toQuickTaskSummary(task),
+    ...toQuickTaskSummary(task), // 제목(title)도 여기 들어 있다
     sessions,
     reasons,
   };

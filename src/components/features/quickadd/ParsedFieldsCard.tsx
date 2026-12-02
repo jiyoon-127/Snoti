@@ -5,15 +5,16 @@ export function ParsedFieldsCard({
   request,
   onEdit,
 }: {
-  request: Pick<ParsedRequest, "subject" | "type" | "dueFieldLabel" | "dueLabel" | "preference">;
+  request: Pick<ParsedRequest, "title" | "subject" | "type" | "dueFieldLabel" | "dueLabel">;
   // 음성/사진 인식이 틀렸을 때(예: 과목명을 잘못 알아들음) 바로 고칠 수 있게 하는 버튼 — 없으면 숨긴다.
   onEdit?: () => void;
 }) {
+  // 제목 / 과목 / 종류 / 마감 — "선호"(한 번에 수행 등)는 잘 안 쓰이는 정보라 빼고, 무엇을 등록하는지 바로 보이게 제목을 넣었다.
   const rows: { label: string; value: string }[] = [
+    { label: "제목", value: request.title },
     { label: "과목", value: request.subject },
     { label: "종류", value: request.type },
     { label: request.dueFieldLabel, value: request.dueLabel },
-    { label: "선호", value: request.preference },
   ];
 
   return (
