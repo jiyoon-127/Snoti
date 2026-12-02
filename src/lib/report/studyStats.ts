@@ -44,6 +44,8 @@ export type SubjectStat = {
   studyMinutes: number;
   plannedMinutes: number; // 기록된 계획만
   executedMinutes: number;
+  // 아직 시간이 안 된 계획(이번 주·이번 학기 안) — 공부 기록이 아직 없는 과목도 과목별 목록에 보이게.
+  remainingMinutes: number;
   rate: number | null;
 };
 
@@ -93,10 +95,11 @@ export function computeStudyStats(blocks: StudyStatBlock[], now: Date): StudySta
     if (!subject) {
       subject = {
         courseId: block.courseId ?? null,
-        courseName: block.courseName ?? "기타",
+        courseName: block.courseName ?? "과목 없는 공부",
         studyMinutes: 0,
         plannedMinutes: 0,
         executedMinutes: 0,
+        remainingMinutes: 0,
         rate: null,
       };
       subjects.set(key, subject);
@@ -118,6 +121,10 @@ export function computeStudyStats(blocks: StudyStatBlock[], now: Date): StudySta
       else recovery.notDone += 1;
     }
 
+    if (block.status === "scheduled" && Date.parse(block.endsAt) > nowMs && !block.replacedByRebalance) {
+      subjectOf(block).remainingMinutes += plannedMinutesOf(block);
+    }
+
     if (!isPlanEvaluable(block, nowMs)) continue;
     const { planned, executed } = planAndExecutedOf(block);
     plannedMinutes += planned;
@@ -134,7 +141,7 @@ export function computeStudyStats(blocks: StudyStatBlock[], now: Date): StudySta
 
   const subjectList = [...subjects.values()]
     .map((subject) => ({ ...subject, rate: rateOf(subject.executedMinutes, subject.plannedMinutes) }))
-    .sort((a, b) => b.studyMinutes - a.studyMinutes);
+    .sort((a, b) => b.studyMinutes - a.studyMinutes || b.remainingMinutes - a.remainingMinutes);
 
   const laggingSubject =
     subjectList

@@ -93,25 +93,32 @@ export function RecoveryCard({ recovery }: { recovery: RecoveryStat }) {
   );
 }
 
+// "계획의 0%" 같은 비율 대신 시간으로 보여준다(점수처럼 보이지 않게) — "계획 1h 30m 중 50m · 남은 계획 2h".
+function subjectDetail(subject: SubjectStat): string {
+  const parts: string[] = [];
+  if (subject.plannedMinutes > 0) {
+    parts.push(`계획 ${formatMinutesEnglish(subject.plannedMinutes)} 중 ${formatMinutesEnglish(subject.executedMinutes)}`);
+  }
+  if (subject.remainingMinutes > 0) parts.push(`남은 계획 ${formatMinutesEnglish(subject.remainingMinutes)}`);
+  return parts.join(" · ");
+}
+
 function SubjectRow({ subject }: { subject: SubjectStat }) {
+  const detail = subjectDetail(subject);
   return (
     <div>
-      <div className="flex items-center justify-between gap-3 text-sm">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{subject.courseName}</span>
         <span className="shrink-0 font-bold text-slate-700 dark:text-slate-200">
           {formatMinutesEnglish(subject.studyMinutes)}
-          {subject.rate !== null && (
-            <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
-              계획의 {percent(subject.rate)}
-            </span>
-          )}
         </span>
       </div>
-      {subject.rate !== null && (
-        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+      {detail && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{detail}</p>}
+      {subject.plannedMinutes > 0 && (
+        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className="h-2 rounded-full bg-sky-400"
-            style={{ width: `${Math.max(2, Math.round(subject.rate * 100))}%` }}
+            style={{ width: `${Math.max(2, Math.round((subject.executedMinutes / subject.plannedMinutes) * 100))}%` }}
           />
         </div>
       )}
@@ -121,12 +128,18 @@ function SubjectRow({ subject }: { subject: SubjectStat }) {
 
 // 리포트 탭·학기 리포트 공용 — 흰 카드 안에 제목과 과목 막대를 함께 둔다(리포트 카드 모양 통일).
 export function SubjectProgressList({ subjects }: { subjects: SubjectStat[] }) {
+  // 공부한 시간도, 지나간 계획도, 남은 계획도 없는 과목(예: 1분도 안 된 기록만 있던 과목)은 보여줄 게 없어서 뺀다.
+  const visible = subjects.filter(
+    (subject) => subject.studyMinutes > 0 || subject.plannedMinutes > 0 || subject.remainingMinutes > 0
+  );
   return (
     <section className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">과목별 공부</p>
       <div className="mt-3 flex flex-col gap-4">
-        {subjects.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">아직 공부 기록이 없어요</p>}
-        {subjects.map((subject) => (
+        {visible.length === 0 && (
+          <p className="text-sm text-slate-400 dark:text-slate-500">공부 기록이나 계획이 생기면 과목별로 보여드려요</p>
+        )}
+        {visible.map((subject) => (
           <SubjectRow key={subject.courseId ?? "none"} subject={subject} />
         ))}
       </div>

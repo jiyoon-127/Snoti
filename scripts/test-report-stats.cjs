@@ -130,3 +130,31 @@ test("학기 이름은 모든 화면에서 같은 규칙이고, 직접 정한 �
   assert.equal(effectiveSemesterLabel(named), "2026 가을");
   assert.match(semesterProgressLabel(named), /^2026 가을 · \d+일째$/);
 });
+
+test("과목별: 아직 안 온 계획은 '남은 계획'으로 세고, 과목 없는 공부는 이름을 붙인다", () => {
+  const future = (extra) => ({
+    startsAt: "2026-11-21T10:00:00+09:00",
+    endsAt: "2026-11-21T11:30:00+09:00",
+    status: "scheduled",
+    actualMinutes: null,
+    completionMethod: null,
+    ...extra,
+  });
+  const s = computeStudyStats(
+    [
+      block(9, "completed", 50),
+      future({ courseId: "c1", courseName: "확률통계" }),
+      future({ courseId: "c2", courseName: "선형대수" }),
+      future({ courseId: null, courseName: null, replacedByRebalance: true }), // 다시 배치로 대체된 건 남은 계획이 아니다
+    ],
+    now
+  );
+  const byName = Object.fromEntries(s.subjects.map((subject) => [subject.courseName, subject]));
+  assert.equal(byName["확률통계"].remainingMinutes, 90);
+  assert.equal(byName["확률통계"].studyMinutes, 50);
+  assert.equal(byName["선형대수"].remainingMinutes, 90);
+  assert.equal(byName["선형대수"].studyMinutes, 0);
+  assert.equal(byName["과목 없는 공부"], undefined);
+  // 공부한 과목이 먼저, 그다음 남은 계획이 많은 순
+  assert.deepEqual(s.subjects.map((subject) => subject.courseName), ["확률통계", "선형대수"]);
+});

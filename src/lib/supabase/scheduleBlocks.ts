@@ -417,11 +417,17 @@ async function markTodayActiveAndRecomputeStats(
 // 집중 모드에서 "완료하기"를 눌렀을 때: 블록을 완료 처리하고, 오늘 스트릭 기록을 남긴다.
 // streak_activity는 (user_id, activity_date)가 unique라서, 오늘 이미 기록돼 있으면
 // upsert + ignoreDuplicates로 조용히 건너뛴다 (같은 날 여러 블록을 완료해도 중복 저장 안 됨).
+// 타이머를 켜자마자 끝낸 기록(1분 미만)은 저장하지 않는다 — 리포트에 "0m"짜리 과목이 생겨 헷갈렸다.
+// 계획된 공부는 그대로 남아서, 실제로 따로 공부했다면 나중에 "완료" 표시를 하면 된다.
+export const MIN_RECORDED_STUDY_MINUTES = 1;
+const TOO_SHORT_MESSAGE = "1분보다 짧게 집중해서 기록하지 않았어요. 조금 더 집중한 뒤 완료해 주세요.";
+
 export async function completeScheduleBlock(
   supabase: TypedClient,
   blockId: string,
   actualMinutes: number
 ): Promise<void> {
+  if (actualMinutes < MIN_RECORDED_STUDY_MINUTES) throw new Error(TOO_SHORT_MESSAGE);
   await updateStudyResult(supabase, blockId, { status: "completed", actual_minutes: actualMinutes }, "focus");
 
   const {
@@ -473,6 +479,7 @@ export async function logAdHocStudyBlock(
     actualMinutes: number;
   }
 ): Promise<{ id: string }> {
+  if (input.actualMinutes < MIN_RECORDED_STUDY_MINUTES) throw new Error(TOO_SHORT_MESSAGE);
   const {
     data: { user },
   } = await supabase.auth.getUser();
