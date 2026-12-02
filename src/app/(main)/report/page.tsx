@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ReportFriendsSwitch } from "@/components/features/report/ReportFriendsSwitch";
 import Link from "next/link";
-import { WeeklyHeroCard } from "@/components/features/report/WeeklyHeroCard";
+import { ReportHeroCard } from "@/components/features/report/ReportHeroCard";
 import {
   NextActionCard,
   ReportSummaryCard,
@@ -90,13 +90,23 @@ export default function ReportPage() {
 
         {!loadError && report && (
           <div className="flex flex-col gap-4">
-            <WeeklyHeroCard
-              rangeLabel={report.rangeLabel}
+            <ReportHeroCard
+              periodLabel={`이번 주 · ${report.rangeLabel}`}
               studyMinutes={report.stats.studyMinutes}
-              comparison={comparedToLastWeek(report)}
+              subLine={comparedToLastWeek(report)}
               executionRate={report.stats.executionRate}
-              streakDays={report.currentStreakDays}
-              days={report.days}
+              streak={{
+                label: `${report.currentStreakDays}일`,
+                ariaLabel: `${report.currentStreakDays}일 연속 학습 중, 스트릭 보기`,
+              }}
+              bars={report.days.map((day) => ({
+                key: day.date,
+                axisLabel: day.weekdayLabel,
+                ariaName: `${day.weekdayLabel}요일`,
+                minutes: day.minutes,
+                isCurrent: day.isToday,
+                isFuture: day.isFuture,
+              }))}
             />
             <ReportSummaryCard summary={report.summary} />
             <SubjectProgressList subjects={report.stats.subjects} />

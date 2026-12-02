@@ -138,8 +138,18 @@ export function semesterProgressLabel(semester: {
   return `${effectiveSemesterLabel(semester)} · ${dayCount}일째`;
 }
 
+// 학기 주별 공부 시간 — 학기 리포트 큰 카드의 막대. 1주차는 개강일부터 7일씩 끊는다(달력의 월~일과 다를 수 있다).
+export type SemesterWeek = {
+  weekNumber: number;
+  startDate: string;
+  minutes: number;
+  isCurrent: boolean;
+  isFuture: boolean;
+};
+
 export type SemesterReport = {
   stats: StudyStats;
+  weeks: SemesterWeek[];
   summary: string;
   nextAction: ReportNextAction | null;
   totalMinutes: number;
@@ -190,8 +200,29 @@ export async function loadSemesterReport(
       ? Math.round((Number(schedulingStats.duration_correction_factor) - 1) * 100)
       : null;
 
+  const now = new Date();
+  const weekCount = Math.max(1, Math.ceil((daysBetweenIso(semester.startDate, semester.endDate) + 1) / 7));
+  const weeks: SemesterWeek[] = Array.from({ length: weekCount }, (_, index) => {
+    const startDate = addDaysIso(semester.startDate, index * 7);
+    const endDate = addDaysIso(startDate, 6);
+    return {
+      weekNumber: index + 1,
+      startDate,
+      minutes: computeStudyStats(
+        blocks.filter((block) => {
+          const date = toDateOnly(block.startsAt);
+          return date >= startDate && date <= endDate;
+        }),
+        now
+      ).studyMinutes,
+      isCurrent: today >= startDate && today <= endDate,
+      isFuture: startDate > today,
+    };
+  });
+
   return {
     stats,
+    weeks,
     summary: buildReportSummary(stats, "이번 학기"),
     nextAction: await loadLaggingSubjectAction(supabase, stats),
     totalMinutes: stats.studyMinutes,

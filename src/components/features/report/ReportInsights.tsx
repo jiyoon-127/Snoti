@@ -1,18 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { StatTile } from "@/components/features/schedule/StatTile";
 import { SparkleIcon } from "@/components/ui/icons";
 import { formatMinutesEnglish } from "@/lib/duration";
-import type { RecoveryStat, StudyStats, SubjectStat } from "@/lib/report/studyStats";
+import type { StudyStats, SubjectStat } from "@/lib/report/studyStats";
 import type { ReportNextAction } from "@/lib/supabase/report";
 
 // 이번 주 리포트와 학기 리포트가 같이 쓰는 카드들. 문구는 사람이 아니라 과제에 대해 말하고
 // (Kluger & DeNisi, 1996), 점수·등급이나 빨간색 경고는 쓰지 않는다.
-
-function percent(rate: number | null): string {
-  return rate === null ? "-" : `${Math.round(rate * 100)}%`;
-}
 
 export function ReportSummaryCard({ summary }: { summary: string }) {
   return (
@@ -26,7 +21,7 @@ export function ReportSummaryCard({ summary }: { summary: string }) {
 // 돌아본 뒤 바로 할 수 있는 다음 행동 하나 (Li 외, 2010).
 export function NextActionCard({ action }: { action: ReportNextAction }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-100 p-4 dark:border-slate-800">
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
       <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">가장 밀린 과목의 다음 과제</p>
         <p className="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-slate-50">{action.description}</p>
@@ -34,61 +29,6 @@ export function NextActionCard({ action }: { action: ReportNextAction }) {
       <Link href={action.href} className="shrink-0 rounded-lg bg-sky-500 px-3 py-2 text-sm font-bold text-white">
         {action.label}
       </Link>
-    </div>
-  );
-}
-
-export function StudyStatTiles({ stats, studyNote }: { stats: StudyStats; studyNote?: string }) {
-  const planNote =
-    stats.plannedMinutes - stats.unrecordedMinutes > 0
-      ? `${formatMinutesEnglish(stats.executedMinutes)} / ${formatMinutesEnglish(stats.plannedMinutes - stats.unrecordedMinutes)}`
-      : undefined;
-  const splitNote =
-    stats.manualMinutes > 0
-      ? `집중 모드 ${formatMinutesEnglish(stats.focusMinutes)} · 직접 완료 ${formatMinutesEnglish(stats.manualMinutes)}`
-      : undefined;
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <StatTile
-        label="공부 시간"
-        value={formatMinutesEnglish(stats.studyMinutes)}
-        note={[splitNote, studyNote].filter(Boolean).join(" · ") || undefined}
-      />
-      <StatTile label="계획 실행" value={percent(stats.executionRate)} note={planNote} />
-    </div>
-  );
-}
-
-// 시간이 지났는데 아무 표시가 없는 공부 — "안 함"과 섞지 않고 따로 알려준다.
-export function UnrecordedNote({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
-      기록이 없는 공부 {count}개는 계획 실행에서 뺐어요. 캘린더에서 지난 공부를 눌러 완료로 표시할 수 있어요.
-    </p>
-  );
-}
-
-// 계획이 깨졌을 때 회복했나 — 다시 배치한 공부가 있을 때만 보여준다.
-export function RecoveryCard({ recovery }: { recovery: RecoveryStat }) {
-  if (recovery.rebalanced === 0) return null;
-  const items = [
-    { label: "다시 배치", value: recovery.rebalanced },
-    { label: "해냄", value: recovery.done },
-    { label: "남음", value: recovery.pending },
-    { label: "못 함", value: recovery.notDone },
-  ];
-  return (
-    <div>
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">틀어진 계획 회복</p>
-      <div className="mt-2 grid grid-cols-4 gap-2 rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800">
-        {items.map((item) => (
-          <div key={item.label}>
-            <p className="text-xl font-bold text-slate-900 dark:text-slate-50">{item.value}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{item.label}</p>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -141,6 +81,54 @@ export function SubjectProgressList({ subjects }: { subjects: SubjectStat[] }) {
         )}
         {visible.map((subject) => (
           <SubjectRow key={subject.courseId ?? "none"} subject={subject} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// 학기 리포트 "자세히" — 예전엔 회복 4칸·기록 없는 공부 안내·예상 시간 보정이 각각 다른 모양의 카드라 복잡했다.
+// 한 카드에 한 줄씩 모으고, 보여줄 게 없으면 카드째 숨긴다.
+export function ReportDetailsCard({
+  stats,
+  durationCorrectionPercent,
+}: {
+  stats: StudyStats;
+  durationCorrectionPercent: number | null;
+}) {
+  const { recovery } = stats;
+  const rows: { label: string; value: string }[] = [];
+  if (recovery.rebalanced > 0) {
+    rows.push({
+      label: "틀어진 계획 회복",
+      value: `다시 배치 ${recovery.rebalanced} · 해냄 ${recovery.done} · 남음 ${recovery.pending} · 못 함 ${recovery.notDone}`,
+    });
+  }
+  if (stats.unrecordedCount > 0) {
+    rows.push({
+      label: "기록 없는 공부",
+      value: `${stats.unrecordedCount}개는 계획 실행에서 뺐어요. 캘린더에서 지난 공부를 눌러 완료로 표시할 수 있어요`,
+    });
+  }
+  if (durationCorrectionPercent !== null && durationCorrectionPercent !== 0) {
+    rows.push({
+      label: "예상 시간",
+      value: `공부가 예상보다 평균 ${Math.abs(durationCorrectionPercent)}% ${
+        durationCorrectionPercent > 0 ? "더" : "덜"
+      } 걸렸어요. 새로 잡는 공부 시간에 반영하고 있어요`,
+    });
+  }
+  if (rows.length === 0) return null;
+
+  return (
+    <section className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">자세히</p>
+      <div className="mt-3 flex flex-col gap-3">
+        {rows.map((row) => (
+          <div key={row.label}>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{row.label}</p>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">{row.value}</p>
+          </div>
         ))}
       </div>
     </section>
