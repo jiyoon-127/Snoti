@@ -374,6 +374,7 @@ export default function CourseDetailPage({
               onChange={handleAssignmentsChange}
               alwaysEditing={isEditingBasics}
               showToggle={false}
+              backTo={`/semester/course/${courseId}`}
             />
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">

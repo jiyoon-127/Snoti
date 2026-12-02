@@ -41,11 +41,17 @@ const BACK_ROUTE = "/assignments";
 
 export default function AssignmentDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ assignmentId: string }>;
+  searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const router = useRouter();
   const { assignmentId } = use(params);
+  // 학기 → 과목 화면에서 과제를 눌러 들어왔으면(?from=/semester/course/…) 뒤로 갈 때 그 과목으로 돌아간다.
+  // 다른 곳으로는 보내지 않게 과목 화면 주소일 때만 따른다.
+  const from = use(searchParams).from;
+  const backRoute = typeof from === "string" && /^\/semester\/course\/[\w-]+$/.test(from) ? from : BACK_ROUTE;
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -236,7 +242,7 @@ export default function AssignmentDetailPage({
     try {
       const supabase = createClient();
       await deleteAssignment(supabase, assignmentId);
-      router.push(BACK_ROUTE);
+      router.push(backRoute);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "삭제하지 못했어요.");
       setIsDeleting(false);
@@ -256,7 +262,7 @@ export default function AssignmentDetailPage({
       <div className="flex items-center gap-3 px-4 pt-6">
         <button
           type="button"
-          onClick={() => router.push(BACK_ROUTE)}
+          onClick={() => router.push(backRoute)}
           aria-label="뒤로"
           className="text-slate-400 dark:text-slate-500"
         >

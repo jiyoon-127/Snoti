@@ -184,6 +184,8 @@ export async function syncIcsEventsIntoScheduleBlocks(
   // 신규 삽입 이벤트 중 "과제로 등록할지 물어볼" 대상은, insert 전에는 아직 blockId가 없어서
   // uid로만 표시해뒀다가 insert 응답으로 받은 id와 uid를 맞춰 붙인다.
   const newBlockAssignmentOffers = new Map<string, Omit<PendingAssignmentCandidate, "blockId">>();
+  // 마감이 지난 일정은 "과제로 등록할까요?"를 묻지 않는다(아래 offerAssignmentCourseId).
+  const nowMs = Date.now();
 
   for (const event of events) {
     seenUids.add(event.uid);
@@ -235,7 +237,9 @@ export async function syncIcsEventsIntoScheduleBlocks(
       // 중복도 아니고 과목도 알면 과제로 등록할 수 있는 후보다 — 예전엔 여기서 바로
       // insertAssignmentFromEvent를 불러 자동 등록했지만, "과목 물어보는 것처럼 미리 물어보면
       // 좋겠다"는 피드백으로 바로 등록하지 않고 후보로만 모아서 돌려준다(아래 pendingAssignmentCandidates).
-      if (!duplicateAssignmentId && resolvedCourseId) {
+      // 마감(일정 끝)이 이미 지난 일정은 묻지 않는다 — 나중에 다시 보여주는 목록(loadPendingImportAssignmentOffers)과
+      // 같은 기준. 예전엔 동기화 직후에만 지난 7일 일정이 보였다가 화면을 다시 열면 사라졌다(2026-12-02, 과거는 나중에).
+      if (!duplicateAssignmentId && resolvedCourseId && Date.parse(event.dtend) >= nowMs) {
         offerAssignmentCourseId = resolvedCourseId;
       }
     }

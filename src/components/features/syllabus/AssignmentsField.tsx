@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { CheckIcon, PencilIcon, XIcon } from "@/components/ui/icons";
+import { CheckIcon, PencilIcon, XIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { TimeSelect } from "@/components/ui/TimeSelect";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 
@@ -21,6 +22,7 @@ export function AssignmentsField({
   onChange,
   alwaysEditing = false,
   showToggle = true,
+  backTo,
 }: {
   assignments: AssignmentInput[];
   onChange: (next: AssignmentInput[]) => void;
@@ -30,6 +32,8 @@ export function AssignmentsField({
   // false면 이 칸 자체의 연필/체크 버튼을 안 보여준다 — 바깥(페이지 전체)의 "수정하기/저장하기"
   // 토글이 alwaysEditing 값을 직접 넘겨줘서 편집 가능 여부를 정할 때 쓴다.
   showToggle?: boolean;
+  // 과제를 눌러 과제 화면으로 갔다가 뒤로 올 때 돌아올 주소(과목 화면).
+  backTo?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AssignmentInput[]>(assignments);
@@ -134,16 +138,33 @@ export function AssignmentsField({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  {assignment.title || "(이름 없음)"}
-                </span>
-                <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
-                  {assignment.dueDate
-                    ? `${formatKoreanDateWithWeekday(assignment.dueDate)}${assignment.dueTime ? ` ${assignment.dueTime}` : ""}`
-                    : "마감일 미정"}
-                </span>
-              </div>
+              (() => {
+                const row = (
+                  <>
+                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                      {assignment.title || "(이름 없음)"}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+                      {assignment.dueDate
+                        ? `${formatKoreanDateWithWeekday(assignment.dueDate)}${assignment.dueTime ? ` ${assignment.dueTime}` : ""}`
+                        : "마감일 미정"}
+                      {assignment.id && <ChevronRightIcon className="h-4 w-4 text-slate-300 dark:text-slate-600" />}
+                    </span>
+                  </>
+                );
+                // 저장된 과제(과목 화면)는 누르면 과제 화면으로 — 거기서 이름·마감·완료·공부 시간을 고친다.
+                // 아직 저장 전인 과제(강의계획서 검토 등)는 id가 없어 그대로 둔다.
+                return assignment.id ? (
+                  <Link
+                    href={`/assignments/${assignment.id}${backTo ? `?from=${encodeURIComponent(backTo)}` : ""}`}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    {row}
+                  </Link>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">{row}</div>
+                );
+              })()
             )}
           </div>
         ))}
