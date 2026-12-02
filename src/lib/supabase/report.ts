@@ -233,8 +233,20 @@ export async function loadFocusPattern(
   };
 }
 
+// 이번 주 요일별 공부 시간(월~일) — 리포트 큰 카드의 막대. 공부 시간 정의는 전체 합계와 같다(computeStudyStats).
+export type WeeklyDay = {
+  date: string; // YYYY-MM-DD (KST)
+  weekdayLabel: string; // "월"
+  minutes: number;
+  isToday: boolean;
+  isFuture: boolean;
+};
+
+const MON_FIRST_WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
+
 export type WeeklyReport = {
   rangeLabel: string; // "11/2 ~ 11/8"
+  days: WeeklyDay[];
   stats: StudyStats;
   summary: string;
   nextAction: ReportNextAction | null;
@@ -265,8 +277,23 @@ export async function loadWeeklyReport(supabase: TypedClient): Promise<WeeklyRep
   const samePoint = now.getTime() - 7 * 24 * 60 * 60 * 1000;
   const previousSoFar = previousBlocks.filter((block) => Date.parse(block.startsAt) <= samePoint);
 
+  const days: WeeklyDay[] = MON_FIRST_WEEKDAY_LABELS.map((weekdayLabel, index) => {
+    const date = addDaysIso(weekStart, index);
+    return {
+      date,
+      weekdayLabel,
+      minutes: computeStudyStats(
+        blocks.filter((block) => toDateOnly(block.startsAt) === date),
+        now
+      ).studyMinutes,
+      isToday: date === today,
+      isFuture: date > today,
+    };
+  });
+
   return {
     rangeLabel: `${shortDateLabel(weekStart)} ~ ${shortDateLabel(weekEnd)}`,
+    days,
     stats,
     summary: buildReportSummary(stats, "이번 주"),
     nextAction: await loadLaggingSubjectAction(supabase, stats),

@@ -119,16 +119,17 @@ function SubjectRow({ subject }: { subject: SubjectStat }) {
   );
 }
 
+// 리포트 탭·학기 리포트 공용 — 흰 카드 안에 제목과 과목 막대를 함께 둔다(리포트 카드 모양 통일).
 export function SubjectProgressList({ subjects }: { subjects: SubjectStat[] }) {
   return (
-    <div>
+    <section className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">과목별 공부</p>
-      <div className="mt-2 flex flex-col gap-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+      <div className="mt-3 flex flex-col gap-4">
         {subjects.length === 0 && <p className="text-sm text-slate-400 dark:text-slate-500">아직 공부 기록이 없어요</p>}
         {subjects.map((subject) => (
           <SubjectRow key={subject.courseId ?? "none"} subject={subject} />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

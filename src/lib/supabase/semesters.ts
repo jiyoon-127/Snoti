@@ -22,6 +22,53 @@ export function effectiveSemesterLabel(semester: { startDate: string; customLabe
   return trimmed ? trimmed : semesterLabelFor(semester.startDate);
 }
 
+// 학기를 저장한 직후 — 학기 미지정(semester_id 없음) 과목 중 과제 마감일이나 중간·기말 시험일이
+// 하나라도 이 학기 기간(시작일~종료일) 안에 있으면 그 과목을 이 학기로 정한다. 이미 학기가 정해진
+// 과목은 건드리지 않는다.
+async function assignUnsetCoursesBySchedule(
+  supabase: TypedClient,
+  semester: { id: string; startDate: string; endDate: string }
+): Promise<void> {
+  const { data: courses, error: coursesError } = await supabase
+    .from("courses")
+    .select("id, midterm_date, final_date")
+    .is("semester_id", null);
+  if (coursesError) {
+    throw new Error(coursesError.message);
+  }
+  if (!courses || courses.length === 0) return;
+
+  const inSemester = (date: string | null) =>
+    date !== null && date.slice(0, 10) >= semester.startDate && date.slice(0, 10) <= semester.endDate;
+
+  const matched = new Set(
+    courses.filter((course) => inSemester(course.midterm_date) || inSemester(course.final_date)).map((course) => course.id)
+  );
+
+  const { data: assignments, error: assignmentsError } = await supabase
+    .from("assignments")
+    .select("course_id")
+    .in("course_id", courses.map((course) => course.id))
+    .gte("due_date", semester.startDate)
+    .lte("due_date", semester.endDate);
+  if (assignmentsError) {
+    throw new Error(assignmentsError.message);
+  }
+  for (const assignment of assignments ?? []) {
+    matched.add(assignment.course_id);
+  }
+
+  if (matched.size === 0) return;
+  const { error } = await supabase
+    .from("courses")
+    .update({ semester_id: semester.id })
+    .in("id", Array.from(matched))
+    .is("semester_id", null);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 // 학기 시작일/종료일을 저장한다. "현재 학기"가 이미 있으면 그 학기 내용을 수정하는 것으로 보고
 // 덮어쓰고, 없으면(첫 등록) 새로 만든다. 지난 학기 기록은 건드리지 않는다.
 export async function saveSemester(
@@ -70,6 +117,7 @@ export async function saveSemester(
       throw new Error(error?.message ?? "학기 정보를 저장하지 못했어요.");
     }
 
+    await assignUnsetCoursesBySchedule(supabase, { id: data.id, ...input });
     return data;
   }
 
@@ -88,6 +136,7 @@ export async function saveSemester(
     throw new Error(error?.message ?? "학기 정보를 저장하지 못했어요.");
   }
 
+  await assignUnsetCoursesBySchedule(supabase, { id: data.id, ...input });
   return data;
 }
 
@@ -131,6 +180,7 @@ export async function startNewSemester(
     throw new Error(error?.message ?? "새 학기를 시작하지 못했어요.");
   }
 
+  await assignUnsetCoursesBySchedule(supabase, { id: data.id, ...input });
   return data;
 }
 

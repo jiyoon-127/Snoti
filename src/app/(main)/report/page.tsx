@@ -2,17 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { ReportFriendsSwitch } from "@/components/features/report/ReportFriendsSwitch";
-import { StreakCard } from "@/components/features/home/StreakCard";
-import { ReportEntryCard } from "@/components/features/report/ReportEntryCard";
+import Link from "next/link";
+import { WeeklyHeroCard } from "@/components/features/report/WeeklyHeroCard";
 import {
   NextActionCard,
-  RecoveryCard,
   ReportSummaryCard,
-  StudyStatTiles,
   SubjectProgressList,
-  UnrecordedNote,
 } from "@/components/features/report/ReportInsights";
-import { CalendarClockIcon, PieChartIcon } from "@/components/ui/icons";
+import { CalendarClockIcon, ChevronRightIcon, PieChartIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadSemester } from "@/lib/supabase/semesters";
 import { loadWeeklyReport, semesterProgressLabel, type WeeklyReport } from "@/lib/supabase/report";
@@ -22,6 +19,8 @@ import { Spinner } from "@/components/ui/Spinner";
 
 // `/report` — 리포트 메인. 이번 주 리포트를 보여주고, 바로 아래에서 학기 리포트로 들어간다.
 // 숫자 정의는 파일럿 지표와 같다(src/lib/report/studyStats.ts).
+// 구성(2026-12-02): 큰 카드(공부 시간·요일 막대·실행률·스트릭) → 한 줄 요약 → 과목별 → 다음 과제 → 링크.
+// 회복·기록 없는 공부 같은 세부 숫자는 학기 리포트에만 둔다(카드가 너무 많아 복잡하다는 피드백).
 const HISTORY_ROUTE = "/report/history";
 const SEMESTER_REPORT_ROUTE = "/semester/report";
 
@@ -91,36 +90,33 @@ export default function ReportPage() {
 
         {!loadError && report && (
           <div className="flex flex-col gap-4">
-            <StreakCard
+            <WeeklyHeroCard
+              rangeLabel={report.rangeLabel}
+              studyMinutes={report.stats.studyMinutes}
+              comparison={comparedToLastWeek(report)}
+              executionRate={report.stats.executionRate}
               streakDays={report.currentStreakDays}
-              todayCompleted={report.todayMinutes > 0}
+              days={report.days}
             />
-
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">이번 주 리포트</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{report.rangeLabel}</p>
-            </div>
-
             <ReportSummaryCard summary={report.summary} />
-            <StudyStatTiles stats={report.stats} studyNote={comparedToLastWeek(report)} />
-            <UnrecordedNote count={report.stats.unrecordedCount} />
-            <RecoveryCard recovery={report.stats.recovery} />
             <SubjectProgressList subjects={report.stats.subjects} />
             {report.nextAction && <NextActionCard action={report.nextAction} />}
 
-            <div className="flex flex-col gap-3">
-              <ReportEntryCard
-                icon={PieChartIcon}
-                title="학기 리포트"
-                subtitle="한 학기 전체 통계와 학습 패턴 보기"
-                href={SEMESTER_REPORT_ROUTE}
-              />
-              <ReportEntryCard
-                icon={CalendarClockIcon}
-                title="공부 히스토리"
-                subtitle="날짜별로 얼마나 공부했는지 보기"
-                href={HISTORY_ROUTE}
-              />
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { href: SEMESTER_REPORT_ROUTE, icon: PieChartIcon, label: "학기 리포트" },
+                { href: HISTORY_ROUTE, icon: CalendarClockIcon, label: "공부 히스토리" },
+              ].map(({ href, icon: Icon, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="flex items-center gap-2 rounded-xl border border-slate-100 bg-white px-3 py-3 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Icon className="h-4 w-4 shrink-0 text-sky-500" />
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <ChevronRightIcon className="h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" />
+                </Link>
+              ))}
             </div>
           </div>
         )}
