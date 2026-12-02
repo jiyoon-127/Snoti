@@ -122,7 +122,8 @@ export function GettingStartedCard({
                     <Link
                       key={choice.href}
                       href={choice.href}
-                      className="flex-1 rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-center text-xs font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-slate-900 dark:text-sky-300"
+                      // 다른 버튼이 두 줄로 늘어나도 한 줄짜리 글씨가 위에 붙지 않게 세로 가운데 정렬.
+                      className="flex flex-1 items-center justify-center rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-center text-xs font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-slate-900 dark:text-sky-300"
                     >
                       {choice.label}
                     </Link>
