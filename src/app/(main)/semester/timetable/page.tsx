@@ -170,7 +170,7 @@ export default function TimetablePage() {
         {(phase === "pick" || phase === "reading") && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              에브리타임·학교 포털의 시간표 캡처 한 장을 올리면 과목별 수업 시간을 읽어요. 저장 전에 확인할 수 있어요.
+              시간표 캡처 한 장으로 과목별 수업 시간을 채워요
             </p>
             <button
               type="button"
@@ -187,7 +187,7 @@ export default function TimetablePage() {
         {(phase === "review" || phase === "saving") && (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              과목마다 어디에 넣을지 확인해주세요. 시간이 틀리면 ✎로 고칠 수 있어요.
+              과목마다 넣을 곳을 확인해 주세요
             </p>
             {rows.map((row) => {
               const target = (courses ?? []).find((course) => course.id === row.target);

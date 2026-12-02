@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
+import { HelpText } from "@/components/ui/HelpText";
 import { ExamDateField } from "@/components/features/syllabus/ExamDateField";
 import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsField";
 import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
@@ -364,10 +365,12 @@ export default function SyllabusReviewPage() {
               ))}
             </select>
             {targetFor(course) !== NEW_COURSE && (
-              <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                과목 이름은 그대로 두고, 수업 시간·시험 날짜·평가 비율은 아래 내용으로 바뀌어요. 과제는 이미 있는 것과
-                겹치지 않는 것만 더해요.
-              </p>
+              <HelpText
+                className="mt-2"
+                size="xs"
+                text="아래 내용으로 이 과목을 채워요"
+                more="과목 이름은 그대로 두고, 수업 시간·시험 날짜·평가 비율은 아래 내용으로 바뀌어요. 과제는 이미 있는 것과 겹치지 않는 것만 더해요."
+              />
             )}
           </div>
         )}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { UploadIcon, RefreshIcon, HelpCircleIcon, TrashIcon, PencilIcon } from "@/components/ui/icons";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { HelpText } from "@/components/ui/HelpText";
 import { TimeSelect } from "@/components/ui/TimeSelect";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 import { createClient } from "@/lib/supabase/client";
@@ -508,9 +509,13 @@ export function CalendarImportField() {
 
       {pendingCategories.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-3">
-          <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">
-            이 일정들, 무슨 과목인가요? 과목을 고르거나 새로 만들어 두면 같은 과목의 다른 일정도 자동으로 분류돼요
-          </p>
+          <HelpText
+            className=""
+            size="xs"
+            textClassName="font-semibold text-sky-700 dark:text-sky-300"
+            text="이 일정들, 무슨 과목인가요?"
+            more="과목을 고르거나 새로 만들어 두면 같은 과목의 다른 일정도 자동으로 분류돼요."
+          />
           {courses === null ? (
             <p className="text-xs text-sky-600 dark:text-sky-400">과목 목록 불러오는 중...</p>
           ) : (
@@ -590,10 +595,13 @@ export function CalendarImportField() {
 
       {pendingTitleTokens.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 p-3">
-          <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-            이 일정들, 무슨 과목인가요? 줄임말로 적혀있는 것 같아요 — 한 번 골라두면 같은 줄임말이
-            들어간 다음 일정도 자동으로 분류돼요
-          </p>
+          <HelpText
+            className=""
+            size="xs"
+            textClassName="font-semibold text-amber-700 dark:text-amber-300"
+            text="이 일정들, 무슨 과목인가요?"
+            more="과목 이름이 줄임말로 적혀 있는 것 같아요. 한 번 골라 두면 같은 줄임말이 들어간 다음 일정도 자동으로 분류돼요."
+          />
           {courses === null ? (
             <p className="text-xs text-amber-600 dark:text-amber-400">과목 목록 불러오는 중...</p>
           ) : courses.length === 0 ? (
@@ -630,9 +638,13 @@ export function CalendarImportField() {
 
       {pendingAssignments.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 rounded-xl bg-violet-50 dark:bg-violet-500/10 p-3">
-          <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">
-            이 일정들, 과제로 등록할까요? 등록하면 &ldquo;다가오는 과제&rdquo;에도 뜨고 완료 체크도 할 수 있어요
-          </p>
+          <HelpText
+            className=""
+            size="xs"
+            textClassName="font-semibold text-violet-700 dark:text-violet-300"
+            text="이 일정들, 과제로 등록할까요?"
+            more="등록하면 '다가오는 과제'에도 뜨고 완료 체크도 할 수 있어요."
+          />
           {pendingAssignments.map((candidate) => {
             const courseName = courses?.find((course) => course.id === candidate.courseId)?.name ?? "";
             return (

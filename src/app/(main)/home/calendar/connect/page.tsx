@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDownIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { GoogleCalendarSyncField } from "@/components/features/settings/GoogleCalendarSyncField";
 import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 
 // `/home/calendar/connect` — 캘린더 연동. 예전엔 설정 화면의 "캘린더" 묶음에 있었는데, 캘린더와 관련된 건 캘린더 탭에서
 // 찾는 게 자연스러워서 옮겼다(2026-12-02). 캘린더 탭 맨 위 "연동" 버튼으로 들어온다.

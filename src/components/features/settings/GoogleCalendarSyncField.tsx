@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CalendarFeedField } from "@/components/features/settings/CalendarFeedField";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 
 // 구글 캘린더로 바로 보내기(0053) — 구글 계정을 연결하면 Snoti 일정(가져온 일정 제외)이 구글의 'Snoti' 캘린더에
 // 5분 안에 자동으로 들어간다. 구독 주소(CalendarFeedField)는 같은 일을 하는 다른 방법이라(늦게 반영되지만

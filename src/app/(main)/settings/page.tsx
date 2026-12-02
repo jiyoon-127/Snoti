@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
@@ -376,8 +376,7 @@ export default function SettingsPage() {
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
                     <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">게스트로 사용 중</p>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                      지금 브라우저에만 저장돼 있어요. 이메일로 계정을 만들면 다른 기기에서도
-                      지금까지 등록한 과목·일정·스트릭 기록을 그대로 이어서 쓸 수 있어요.
+                      이메일로 계정을 만들면 다른 기기에서도 기록을 이어서 쓸 수 있어요.
                     </p>
                   </div>
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { getExistingPushSubscription } from "@/lib/notifications/push";
 import { STATUS_CARD_TAG } from "@/lib/notifications/statusCard";

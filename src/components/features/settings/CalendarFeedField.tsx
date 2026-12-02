@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { calendarFeedUrl, issueCalendarFeedToken, loadCalendarFeedToken } from "@/lib/supabase/calendarFeed";
 

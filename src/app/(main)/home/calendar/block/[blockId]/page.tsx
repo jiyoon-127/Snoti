@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeftIcon, TrashIcon, SparkleIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
 import { TimeSelect } from "@/components/ui/TimeSelect";
 import { Spinner } from "@/components/ui/Spinner";
+import { HelpText } from "@/components/ui/HelpText";
 import { WeekSlotPicker } from "@/components/features/schedule/WeekSlotPicker";
 import { TONE_SUBTITLES } from "@/components/features/schedule/toneStyles";
 import { EditableField } from "@/components/features/syllabus/EditableField";
@@ -862,9 +863,7 @@ export default function ScheduleBlockDetailPage({
               block.possibleDuplicateOfAssignmentId && (
                 <div className="rounded-xl border border-dashed border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4">
                   <p className="text-sm text-amber-700 dark:text-amber-300">
-                    이 일정은 이미 등록된 과제와 같은 걸 수도 있어서, 과제 등록 전에 먼저 확인이
-                    필요해요. 캘린더 화면으로 돌아가면 뜨는 &quot;같은 과제일 수도 있어요&quot; 배너에서
-                    먼저 확인해주세요.
+                    이미 있는 과제와 같을 수 있어요. 캘린더 화면의 안내에서 먼저 확인해 주세요.
                   </p>
                 </div>
               )}
@@ -874,11 +873,16 @@ export default function ScheduleBlockDetailPage({
               !linkedAssignment &&
               !block.possibleDuplicateOfAssignmentId && (
               <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {block.tone === "personal"
-                    ? "가져온 일정이에요. 과제로 등록하면 다가오는 과제 목록에도 뜨고, 마감일도 여기서 바로 고칠 수 있어요."
-                    : "이 일정엔 아직 연결된 과제가 없어요. 과제로 등록하면 마감일도 여기서 바로 고칠 수 있어요."}
-                </p>
+                {/* 설명이 길어 눈이 피로하다는 피드백 — 한 줄만 보이고 자세한 건 ⓘ 안에. */}
+                <HelpText
+                  className=""
+                  text={block.tone === "personal" ? "과제로 등록할 수 있어요" : "아직 연결된 과제가 없어요"}
+                  more={
+                    block.tone === "personal"
+                      ? "등록하면 다가오는 과제 목록에도 뜨고, 마감일도 여기서 바로 고칠 수 있어요."
+                      : "과제로 등록하면 마감일도 여기서 바로 고칠 수 있어요."
+                  }
+                />
                 {!block.courseId && (
                   <>
                     {linkCourses !== null && linkCourses.length === 0 ? (
@@ -1012,15 +1016,14 @@ export default function ScheduleBlockDetailPage({
 
             {block.tone === "class" && (
               <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-                수업 시간은 여기서 바로 못 바꿔요 — 과목 상세에서 바꾸면 그 과목의 모든 수업 일정에
-                반영돼요.
+                수업 시간은 과목 화면에서 바꿔요
                 {block.courseId && (
                   <button
                     type="button"
                     onClick={() => router.push(`/semester/course/${block.courseId}`)}
                     className="mt-2 block font-bold text-amber-800 dark:text-amber-200 underline"
                   >
-                    과목 상세로 이동 →
+                    과목 화면으로 →
                   </button>
                 )}
               </div>
@@ -1028,10 +1031,11 @@ export default function ScheduleBlockDetailPage({
 
             {block.tone === "personal" && (
               <div className="flex flex-col gap-2">
-                <div className="rounded-xl bg-violet-50 dark:bg-violet-500/10 px-4 py-3 text-sm text-violet-700 dark:text-violet-300">
-                  가져온 캘린더 일정이에요. 자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음
-                  동기화 때 다시 나타날 수 있어요.
-                </div>
+                <HelpText
+                  className="px-1"
+                  text="다른 캘린더에서 가져온 일정이에요"
+                  more="자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음 동기화 때 다시 나타날 수 있어요."
+                />
                 {linkCourses && linkCourses.length > 0 && (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                     <span className="text-sm text-slate-400 dark:text-slate-500">과목 지정 (선택)</span>
@@ -1051,7 +1055,7 @@ export default function ScheduleBlockDetailPage({
                         </select>
                         {block.externalCategory && (
                           <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-                            여기서 고르면, 같은 분류의 다른 일정들도 다음부터 자동으로 이 과목으로 분류돼요
+                            같은 분류의 다른 일정도 이 과목으로 정리돼요
                           </p>
                         )}
                       </>

@@ -193,7 +193,7 @@ export function ManualInputPanel({
         </div>
         {kind === "appointment" && !appointmentTime && (
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            약속 시간을 정하면 그 시각에 바로 잡아드려요. 안 정하면 빈 시간을 찾아드려요.
+            시간을 안 정하면 빈 시간을 찾아드려요
           </p>
         )}
       </div>
@@ -246,7 +246,7 @@ export function ManualInputPanel({
         </label>
         {skipPlacement && (
           <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-            과제만 등록하고, 공부 시간은 자동으로 안 잡아요. 나중에 직접 시간을 정해주세요.
+            공부 시간은 나중에 직접 정해요
           </p>
         )}
       </div>

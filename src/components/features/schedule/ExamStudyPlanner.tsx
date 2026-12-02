@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeftIcon, SparkleIcon } from "@/components/ui/icons";
+import { HelpText } from "@/components/ui/HelpText";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatMinutesKorean } from "@/lib/duration";
 import { toTimeRangeLabel, weekdayLabel, toMonthDay, todayDateOnly } from "@/lib/scheduling/format";
@@ -112,7 +113,7 @@ export function ExamStudyPlanner({ focusCourseId, focusKind }: { focusCourseId?:
 
   return <section className="mb-5 rounded-xl border border-sky-100 bg-sky-50 p-4 text-slate-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-slate-50">
     <h2 className="flex items-center gap-2 font-bold text-sky-600 dark:text-sky-400"><SparkleIcon className="h-4 w-4" />AI 시험 학습 계획</h2>
-    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">여러 시험의 중요도와 실제 빈 시간을 함께 계산해요. 입력한 시험만 포함하며, 시험 시각을 모르면 전날까지만 배치해요.</p>
+    <HelpText className="mt-2" size="xs" text="시험까지 공부 시간을 나눠 드려요" more="여러 시험의 중요도와 실제 빈 시간을 함께 계산해요. 입력한 시험만 포함하며, 시험 시각을 모르면 전날까지만 배치해요." />
     {!loaded && <p className="mt-3 text-sm">시험을 불러오는 중...</p>}
     {loaded && !exams.length && !error && <p className="mt-3 text-sm">다가오는 시험을 과목 정보에서 등록해주세요.</p>}
     {setupMessage && <p role="status" className="mt-3 text-sm text-amber-700 dark:text-amber-400">{setupMessage}</p>}
@@ -220,7 +221,7 @@ function ExamPlanDetail({ exam, index, exams, preview, loaded, busy, error, save
           <fieldset disabled={busy || !!setupMessage} className="mt-3 grid grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-300"><ExamStudyPreferences exam={exam} index={index} edit={edit} /></fieldset>
           <p className="mt-3 text-xs text-slate-500">예상 시간이 입력된 다른 시험도 함께 배분해요. <Link href="/exams" className="text-sky-500 underline">시험 목록에서 전체 계획 설정</Link></p>
         </details>
-        {!validHours && <p className="px-1 text-sm text-slate-400 dark:text-slate-500">예상 학습 시간을 입력하면, 시험일까지 하루에 얼마씩 공부하면 좋을지 계산해드려요.</p>}
+        {!validHours && <p className="px-1 text-sm text-slate-400 dark:text-slate-500">예상 학습 시간을 넣으면 하루 공부량을 계산해 드려요</p>}
         {validHours && !setupMessage && <div className="rounded-xl bg-sky-50 p-4 dark:bg-sky-500/10">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400"><SparkleIcon className="h-4 w-4" />AI 계산 결과</p>
           {busy && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">계산 중...</p>}

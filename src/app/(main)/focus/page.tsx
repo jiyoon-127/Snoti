@@ -318,7 +318,7 @@ export default function FocusPage({
             <div>
               <p className="text-base font-bold text-slate-900 dark:text-slate-50">{taskTitle}</p>
               <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
-                목표 시간 없이 그냥 집중해요. 완료하면 어떤 과목·과제였는지 고를 수 있어요.
+                완료하면 과목을 고를 수 있어요
               </p>
             </div>
           </div>

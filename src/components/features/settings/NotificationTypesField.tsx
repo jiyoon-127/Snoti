@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
-import { HelpText } from "@/components/features/settings/HelpText";
+import { HelpText } from "@/components/ui/HelpText";
 import { createClient } from "@/lib/supabase/client";
 import { FOCUS_START_DAILY_LIMIT_OPTIONS } from "@/lib/notifications/focusStart";
 import {
