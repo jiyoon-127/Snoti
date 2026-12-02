@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
+import { COURSE_ADD_CHOICES } from "@/components/features/semester/courseAddChoices";
 
 // 처음 가입한 사람에게 홈 맨 위에서 "다음에 뭘 하면 되는지" 순서대로 짚어주는 카드.
 // 학기 기간·과목이 없으면 AI가 일정을 짤 재료가 없어서 홈이 텅 비어 보이기 때문에 만들었다.
@@ -55,11 +55,7 @@ export function GettingStartedCard({
       description: "편한 방법 하나만 골라요",
       href: "/semester/upload",
       done: hasCourses,
-      choices: [
-        { label: "KLMS 연결", href: `${CALENDAR_CONNECT_ROUTE}#calendar-import` },
-        { label: "시간표 사진", href: "/semester/timetable" },
-        { label: "강의계획서", href: "/semester/upload" },
-      ],
+      choices: COURSE_ADD_CHOICES,
     },
     {
       label: "수면 시간 알려주기",

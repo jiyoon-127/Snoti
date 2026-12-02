@@ -13,12 +13,11 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 import { PencilIcon } from "@/components/ui/icons";
+import { COURSE_ADD_CHOICES, MANUAL_COURSE_ROUTE } from "@/components/features/semester/courseAddChoices";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
 const REPORT_ROUTE = "/semester/report";
-const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
-const TIMETABLE_ROUTE = "/semester/timetable";
 const NEW_ROUTINE_ROUTE = "/semester/routine/new";
 
 // 과목이 5개 넘어가면 4색으로는 겹쳐서 옆 카드랑 구분이 안 됐다 — 한 학기 보통 수강 과목 수를
@@ -208,9 +207,31 @@ export default function SemesterOverviewPage() {
           </div>
         )}
 
+        {/* 과목이 없으면 추가 방법을 바로 보여준다 — 학기 기간을 저장하면 이 화면으로 오는데, 예전엔 방법이
+            "+ 과목 추가" 안에 숨어 있어서(KLMS 연결은 아예 없었다) 홈 시작하기 카드의 방법들이 사라진 것처럼 보였다. */}
         {courses && courses.length === 0 && (
-          <div className="mt-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center">
-            <p className="text-sm text-slate-500 dark:text-slate-400">아직 등록된 과목이 없어요.</p>
+          <div className="mt-4 rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-base font-bold text-slate-900 dark:text-slate-50">과목 추가하기</p>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">편한 방법 하나만 골라요</p>
+            <div className="mt-3 flex gap-2">
+              {COURSE_ADD_CHOICES.map((choice) => (
+                <button
+                  key={choice.href}
+                  type="button"
+                  onClick={() => router.push(choice.href)}
+                  className="flex-1 rounded-xl border border-sky-200 bg-white px-2 py-3 text-sm font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-slate-900 dark:text-sky-300"
+                >
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push(MANUAL_COURSE_ROUTE)}
+              className="mt-3 text-sm font-semibold text-slate-500 dark:text-slate-400"
+            >
+              직접 입력하기 ›
+            </button>
           </div>
         )}
 
@@ -272,34 +293,22 @@ export default function SemesterOverviewPage() {
           고정"을 시도해도 실제로는 안 먹히고 그냥 콘텐츠 맨 끝에 놓여 스크롤해야만 보였다 —
           "일정 추가" 플로팅 버튼(GlobalFab)은 fixed라 항상 보이는데 이 버튼만 안 그래서 헷갈린다는
           피드백으로, sticky로 바꿔서 화면 아래에 항상 붙어있게 했다. */}
+      {/* 과목이 있을 때만 — 없으면 위에서 방법을 바로 보여준다. 방법 목록은 홈 시작하기 카드와 같다. */}
+      {courses && courses.length > 0 && (
       <div className="sticky bottom-0 bg-white dark:bg-slate-950 px-4 pb-8 pt-4">
         {showAddPanel && (
-          <>
-          <div className="mb-2 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push(UPLOAD_ROUTE)}
-              className="flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
-            >
-              강의계획서 업로드 →
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push(SETUP_ROUTE)}
-              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
-            >
-              직접 입력하기 →
-            </button>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            {[...COURSE_ADD_CHOICES, { label: "직접 입력", href: MANUAL_COURSE_ROUTE }].map((choice) => (
+              <button
+                key={choice.href}
+                type="button"
+                onClick={() => router.push(choice.href)}
+                className="rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              >
+                {choice.label} →
+              </button>
+            ))}
           </div>
-          {/* 시간표 캡처 한 장으로 여러 과목을 만들거나, KLMS로 만든 과목의 수업 시간을 한 번에 채운다. */}
-          <button
-            type="button"
-            onClick={() => router.push(TIMETABLE_ROUTE)}
-            className="mb-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
-          >
-            시간표 사진으로 여러 과목 한 번에 →
-          </button>
-          </>
         )}
         <button
           type="button"
@@ -309,6 +318,7 @@ export default function SemesterOverviewPage() {
           + 과목 추가
         </button>
       </div>
+      )}
     </div>
   );
 }
