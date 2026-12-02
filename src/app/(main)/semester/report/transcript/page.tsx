@@ -107,19 +107,15 @@ export default function TranscriptPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-5">
-            <div
-              className="rounded-xl p-5 text-center"
-              style={{ background: "linear-gradient(135deg, #dbeefe 0%, #dcfce7 100%)" }}
-            >
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">전체 평점 평균</p>
-              <p className="mt-1 text-4xl font-bold text-slate-900 dark:text-slate-50">
+            {/* 리포트 큰 카드(ReportHeroCard)와 같은 모양 — 예전 그라데이션 카드는 학기 리포트를 바꾸면서 여기만 남아 있었다. */}
+            <section className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">전체 평점 평균</p>
+              <p className="mt-2 text-5xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
                 {formatGpa(transcript.cumulativeGpa)}
-                <span className="text-lg text-slate-500 dark:text-slate-400"> / 4.3</span>
+                <span className="text-xl font-semibold text-slate-400 dark:text-slate-500"> / 4.3</span>
               </p>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                총 {transcript.cumulativeCredits}학점
-              </p>
-            </div>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">총 {transcript.cumulativeCredits}학점</p>
+            </section>
 
             {transcript.semesters.length === 0 && (
               <p className="text-center text-sm text-slate-400 dark:text-slate-500">
@@ -136,7 +132,7 @@ export default function TranscriptPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-2 rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                <div className="flex flex-col gap-2 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                   {semester.courses.map((course) => (
                     <div key={course.id} className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-sm text-slate-700 dark:text-slate-200">
