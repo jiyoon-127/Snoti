@@ -44,14 +44,14 @@ async function run() {
           <main className="min-h-0 flex-1 overflow-y-auto px-4" data-tutorial-ready={ready ? "true" : undefined}>
             <h1 className="py-6 text-xl font-bold">Snoti</h1>
             <div style={{height:260}}>오늘의 컨디션</div>
-            {schedule && <button data-tutorial="schedule" onClick={action} className="w-full rounded-xl bg-sky-50 p-3">오늘의 일정 · 캘린더</button>}
+            <button onClick={action} className="w-full rounded-xl bg-sky-50 p-3">오늘의 일정</button>
             <div style={{height:380}}>오늘은 등록된 일정이 없어요</div>
             <button data-tutorial="focus" onClick={action} className="w-full rounded-xl bg-sky-50 py-3">바로 집중하기</button>
             <div style={{height:300}}>다가오는 과제</div>
           </main>
           <button data-tutorial="quick-add" onClick={action} className="fixed bottom-24 right-6 h-14 w-14 rounded-full bg-sky-500 text-white">+</button>
           <nav className="flex shrink-0 justify-around border-t bg-white py-3 dark:bg-slate-900">
-            <button onClick={action}>친구</button><button onClick={action}>홈</button>
+            {schedule && <button data-tutorial="calendar" onClick={action}>캘린더</button>}<button onClick={action}>홈</button>
             <button data-tutorial="semester" onClick={action} className="px-4 py-1.5">학기</button>
             <button data-tutorial="report" onClick={action} className="px-4 py-1.5">리포트</button>
           </nav>
@@ -137,23 +137,20 @@ async function run() {
     assert.match(await title(), /새 과제/);
     await checkGeometry("quick-add");
     await tap('dialog > div > div:last-child > button:last-child');
-    assert.match(await title(), /오늘 할 일/);
-    await checkGeometry("schedule");
+    assert.match(await title(), /캘린더/);
+    await checkGeometry("calendar");
     await evaluate('window.changeUser("alice")');await settle();
-    assert.match(await title(), /오늘 할 일/, "Session refresh preserves progress");
+    assert.match(await title(), /캘린더/, "Session refresh preserves progress");
     await cdp("Emulation.setDeviceMetricsOverride", {width:844,height:390,deviceScaleFactor:1,mobile:true});
-    await settle();await checkGeometry("schedule");
+    await settle();await checkGeometry("calendar");
     await cdp("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await settle();await checkGeometry("schedule");
+    await settle();await checkGeometry("calendar");
     await click('dialog > div > div:last-child > button:first-child');
     assert.match(await title(), /새 과제/);
     await tap('dialog > button');
     await tap('#tutorial-description');
     assert.match(await title(), /실제 공부/);
     await checkGeometry("focus");
-    await tap('dialog > button');
-    assert.match(await title(), /리포트/);
-    await checkGeometry("report");
     await tap('dialog > div > div:last-child > button:last-child');
     assert.equal(await isOpen(),false);
     assert.equal(await evaluate('window.actions'),0,"Tutorial taps must not execute real actions");
@@ -180,10 +177,10 @@ async function run() {
     await tap('dialog > div > div:first-child > button');
     assert.equal(await evaluate('localStorage.getItem("snoti:tutorial:v1:bob")'),"done");
 
-    // Missing schedule (e.g. failed data load) must not leave an invisible blocking overlay.
+    // Missing target (e.g. calendar tab not rendered) must not leave an invisible blocking overlay.
     await evaluate('window.showSchedule(false)');await settle();
     await evaluate('window.changeUser("carol")');await settle();
-    assert.match(await evaluate('document.querySelector("dialog").textContent'),/1 \/ 4/);
+    assert.match(await evaluate('document.querySelector("dialog").textContent'),/1 \/ 3/);
     await tap('dialog > button');await tap('dialog > button');
     assert.match(await title(),/실제 공부/);
     await evaluate('window.navigate("/settings")');await settle();
@@ -195,7 +192,7 @@ async function run() {
       await cdp("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:width<900});
       await evaluate('document.documentElement.classList.add("dark")');
       await click("#replay");await waitFor('Boolean(document.querySelector("dialog[open]"))');await settle();
-      for (const key of ["semester","quick-add","schedule","focus","report"]) {
+      for (const key of ["semester","quick-add","calendar","focus"]) {
         await checkGeometry(key);
         // Buttons remain reachable even when the card needs its own scrolling area.
         await tap('dialog > div > div:last-child > button:last-child');
@@ -210,7 +207,7 @@ async function run() {
     await evaluate('window.navigate("/settings")');await settle();
     await evaluate('window.navigate("/home")');await settle();
     assert.equal(await isOpen(),false,"Storage failure uses memory fallback");
-    console.log("PASS: delayed readiness; five-step touch flow; no accidental actions; previous/skip/Escape; modal focus; completion/replay; account isolation/sign-out; missing target; route cleanup; 320px/landscape/desktop geometry; dark mode; blocked storage");
+    console.log("PASS: delayed readiness; four-step touch flow; no accidental actions; previous/skip/Escape; modal focus; completion/replay; account isolation/sign-out; missing target; route cleanup; 320px/landscape/desktop geometry; dark mode; blocked storage");
   } finally {
     socket?.close();browser.kill();server.closeAllConnections();server.close();await pause(500);
   }
