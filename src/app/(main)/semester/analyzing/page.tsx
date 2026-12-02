@@ -12,6 +12,7 @@ import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUpload
 import { toDisplayCourse } from "@/lib/syllabus/formatCourse";
 import type { AnalyzedSyllabusCourse } from "@/app/api/syllabus/analyze/route";
 import { CONVERSION_REQUIRED_MESSAGE, isConvertible, requiresConversion } from "@/lib/syllabus/convertible";
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE, totalBytes } from "@/lib/syllabus/uploadLimit";
 
 // `/semester/analyzing` — AI 분석 중 (ui_designs/02_analyzing.png)
 // 아래 4단계 체크리스트는 실제 API 응답 구조와 무관한 연출용 진행 표시이며,
@@ -71,6 +72,8 @@ export default function SyllabusAnalyzingPage() {
         const readyGroups = await Promise.all(fileGroups.map((group) => Promise.all(group.map(convertForAnalysis))));
         if (cancelled) return;
         setIsConverting(false);
+        // 워드·PPT가 PDF로 바뀌면서 커졌을 수도 있다 — 서버 한도를 넘으면 보내기 전에 알려준다.
+        if (totalBytes(readyGroups.flat()) > MAX_UPLOAD_BYTES) throw new Error(UPLOAD_TOO_LARGE_MESSAGE);
         const formData = new FormData();
         for (const group of readyGroups) {
           for (const file of group) {
@@ -83,6 +86,8 @@ export default function SyllabusAnalyzingPage() {
           body: formData,
         });
         if (!response.ok) {
+          // 413: 서버(Vercel)가 크기 때문에 받기 전에 끊었다 — 본문이 우리 JSON이 아니라서 따로 안내한다.
+          if (response.status === 413) throw new Error(UPLOAD_TOO_LARGE_MESSAGE);
           const body = await response.json().catch(() => null);
           throw new Error(body?.error ?? "분석 요청이 실패했어요.");
         }

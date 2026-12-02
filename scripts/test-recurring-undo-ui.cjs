@@ -152,8 +152,12 @@ async function run() {
     await evaluate('window.testDb.failRestore=true');
     await click('[data-deleted-block] button');
     assert.equal(await evaluate('document.querySelector("[data-deleted-block] button").disabled'), true);
-    await waitFor('Boolean(document.querySelector("[role=alert]"))');
-    assert.equal(await evaluate('document.querySelector("[role=alert]").textContent.includes("해당 시간에 다른 일정")'), true);
+    // 되돌릴 시간에 다른 일정이 있으면(23P01) 오류 문구 대신 "이 시간에 다른 일정이 있어요" 확인 창을 띄운다(0049).
+    // 취소하면 아무것도 바뀌지 않고 삭제 카드가 그대로 남는다.
+    await waitFor('Boolean(document.querySelector("[role=dialog]"))');
+    assert.equal(await evaluate('document.querySelector("[role=dialog]").textContent.includes("이 시간에 다른 일정이 있어요")'), true);
+    await clickText("취소");
+    assert.equal(await evaluate('Boolean(document.querySelector("[role=dialog]"))'), false);
     assert.equal(await evaluate('Boolean(document.querySelector("[data-deleted-block]"))'), true);
     await evaluate('window.testDb.failRestore=false');
     await click('[data-deleted-block] button');

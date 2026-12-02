@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { UploadMethodCard } from "@/components/features/syllabus/UploadMethodCard";
 import { useSyllabusUpload } from "@/components/features/syllabus/SyllabusUploadContext";
 import { resizeImageFile } from "@/lib/image/resizeImage";
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE, totalBytes } from "@/lib/syllabus/uploadLimit";
 import {
   DocumentIcon,
   CameraIcon,
@@ -30,6 +31,7 @@ export default function SyllabusUploadPage() {
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [canConvert, setCanConvert] = useState(false);
+  const [sizeError, setSizeError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/syllabus/convert")
@@ -55,10 +57,12 @@ export default function SyllabusUploadPage() {
       }))
     );
     setFiles((current) => [...current, ...picked]);
+    setSizeError(null);
   }
 
   function removeFile(id: string) {
     setFiles((current) => current.filter((file) => file.id !== id));
+    setSizeError(null);
   }
 
   function handleFilesPicked(fileList: FileList | null) {
@@ -109,6 +113,11 @@ export default function SyllabusUploadPage() {
   }, []);
 
   function handleAnalyze() {
+    // 서버가 받을 수 있는 크기를 넘으면 분석 화면으로 넘어가기 전에 바로 알려준다(uploadLimit.ts).
+    if (totalBytes(files.map((entry) => entry.file)) > MAX_UPLOAD_BYTES) {
+      setSizeError(UPLOAD_TOO_LARGE_MESSAGE);
+      return;
+    }
     // 이번 업로드 세션을 새로 시작하는 것이므로 이전 분석 결과는 비운다
     setCourses(null);
     // 이 화면에서 올린 건 전부 한 과목 자료라, 그룹을 하나로만 만든다.
@@ -199,6 +208,11 @@ export default function SyllabusUploadPage() {
       </div>
 
       <div className="px-4 pb-8 pt-4">
+        {sizeError && (
+          <p role="alert" className="mb-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">
+            {sizeError}
+          </p>
+        )}
         <button
           type="button"
           disabled={!canAnalyze}
