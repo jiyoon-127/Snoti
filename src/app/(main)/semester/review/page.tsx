@@ -15,6 +15,7 @@ import {
   loadCourseAssignmentsForMerge,
   loadCourseSummaries,
   saveCourses,
+  setCoursesSemester,
 } from "@/lib/supabase/courses";
 import { saveSemester, startNewSemester, loadSemester } from "@/lib/supabase/semesters";
 import { generateClassBlocks, regenerateClassBlocksForCourse, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
@@ -231,11 +232,11 @@ export default function SyllabusReviewPage() {
       const savedCourses = await saveCourses(supabase, newCourses);
 
       // 2) 학기 시작/종료일 저장 — "다음 학기 시작하기"로 왔으면 지금 학기를 지난 학기로 넘기고 새로 만든다
-      if (isNewSemester) {
-        await startNewSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
-      } else {
-        await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
-      }
+      const semester = isNewSemester
+        ? await startNewSemester(supabase, { startDate: semesterStart, endDate: semesterEnd })
+        : await saveSemester(supabase, { startDate: semesterStart, endDate: semesterEnd });
+      // 방금 만든 과목은 이 학기 과목으로 정한다(0054).
+      await setCoursesSemester(supabase, savedCourses.map((saved) => saved.id), semester.id);
 
       // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
       const {

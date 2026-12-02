@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
+import { loadCurrentSemesterId } from "@/lib/supabase/semesters";
 import type { Course, ClassMeeting } from "@/components/features/syllabus/course";
 import type { GradeWeights } from "@/components/features/syllabus/GradeWeightsField";
 import type { AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
@@ -53,9 +54,11 @@ export async function createNamedCourse(supabase: TypedClient, name: string): Pr
     throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
   }
 
+  // 새 과목은 현재 학기 과목으로 저장한다(0054). 학기를 아직 안 정했으면 비워 둔다(학기 미지정).
+  const semesterId = await loadCurrentSemesterId(supabase);
   const { data, error } = await supabase
     .from("courses")
-    .insert({ user_id: user.id, name: trimmed })
+    .insert({ user_id: user.id, name: trimmed, semester_id: semesterId })
     .select("id, name")
     .single();
   if (error || !data) {
@@ -116,6 +119,20 @@ export async function fillCourseFromSyllabus(
     if (assignmentsError) {
       throw new Error(assignmentsError.message);
     }
+  }
+}
+
+// 강의계획서 검토·직접 입력 화면은 과목을 먼저 저장하고 학기를 그다음에 저장(또는 "다음 학기 시작하기"로 새로 생성)해서,
+// 학기를 저장한 직후에 방금 만든 과목들을 그 학기로 정한다(0054).
+export async function setCoursesSemester(
+  supabase: TypedClient,
+  courseIds: string[],
+  semesterId: string | null
+): Promise<void> {
+  if (courseIds.length === 0) return;
+  const { error } = await supabase.from("courses").update({ semester_id: semesterId }).in("id", courseIds);
+  if (error) {
+    throw new Error(error.message);
   }
 }
 

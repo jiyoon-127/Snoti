@@ -93,6 +93,7 @@ export type Database = {
           exam_plan_settings: Json;
           created_at: string;
           updated_at: string;
+          semester_id: string | null;
         };
         Insert: {
           id?: string;
@@ -116,6 +117,7 @@ export type Database = {
           exam_plan_settings?: Json;
           created_at?: string;
           updated_at?: string;
+          semester_id?: string | null;
         };
         Update: {
           id?: string;
@@ -139,6 +141,7 @@ export type Database = {
           exam_plan_settings?: Json;
           created_at?: string;
           updated_at?: string;
+          semester_id?: string | null;
         };
         Relationships: [];
       };

@@ -8,6 +8,7 @@ import { GradeWeightsField } from "@/components/features/syllabus/GradeWeightsFi
 import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/features/syllabus/ClassMeetingsField";
 import { AssignmentsField, type AssignmentInput } from "@/components/features/syllabus/AssignmentsField";
 import { AssignmentDuplicateBanner } from "@/components/features/syllabus/AssignmentDuplicateBanner";
+import { CourseSemesterField } from "@/components/features/syllabus/CourseSemesterField";
 import type { ClassMeeting } from "@/components/features/syllabus/course";
 import { ChevronLeftIcon, TrashIcon, PencilIcon, CheckIcon } from "@/components/ui/icons";
 import { Spinner } from "@/components/ui/Spinner";
@@ -301,6 +302,7 @@ export default function CourseDetailPage({
                 <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">{course.name}</p>
               </div>
             )}
+            <CourseSemesterField courseId={courseId} />
             <ClassMeetingsField
               meetings={course.meetings}
               needsReview={false}

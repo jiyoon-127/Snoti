@@ -167,3 +167,30 @@ export async function loadPreviousSemester(supabase: TypedClient): Promise<Semes
 
   return data ? { startDate: data.start_date, endDate: data.end_date } : null;
 }
+
+// 과목의 학기(courses.semester_id, 0054) — 새로 만드는 과목은 현재 학기로 정한다(KLMS·시간표 "새 과목").
+export async function loadCurrentSemesterId(supabase: TypedClient): Promise<string | null> {
+  const { data, error } = await supabase.from("semesters").select("id").eq("is_current", true).maybeSingle();
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data?.id ?? null;
+}
+
+export type SemesterOption = { id: string; label: string; isCurrent: boolean };
+
+// 과목 화면의 "학기" 드롭다운 — 학기 설정·"다음 학기 시작하기"로 만들어진 학기들, 최근 학기가 먼저.
+export async function loadSemesterOptions(supabase: TypedClient): Promise<SemesterOption[]> {
+  const { data, error } = await supabase
+    .from("semesters")
+    .select("id, start_date, custom_label, is_current")
+    .order("start_date", { ascending: false });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    label: effectiveSemesterLabel({ startDate: row.start_date, customLabel: row.custom_label }),
+    isCurrent: row.is_current,
+  }));
+}

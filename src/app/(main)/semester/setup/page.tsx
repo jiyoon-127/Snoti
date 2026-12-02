@@ -9,7 +9,7 @@ import { ClassMeetingsField, lastMeetingDurationMinutes } from "@/components/fea
 import { AssignmentsField } from "@/components/features/syllabus/AssignmentsField";
 import type { Course } from "@/components/features/syllabus/course";
 import { createClient } from "@/lib/supabase/client";
-import { saveCourses } from "@/lib/supabase/courses";
+import { saveCourses, setCoursesSemester } from "@/lib/supabase/courses";
 import { saveSemester, semesterLabelFor } from "@/lib/supabase/semesters";
 import { generateClassBlocks, saveScheduleBlocks } from "@/lib/supabase/scheduleBlocks";
 import { loadProfile, updatePreferences, updatePreferredClassDurationMinutes, updateSleepSchedule } from "@/lib/supabase/profile";
@@ -129,11 +129,13 @@ export default function SemesterSetupPage() {
 
       // 2) 학기 시작/종료일 저장 — 이름 칸을 비워두면 null로 저장해서, 화면에선 자동 계산한
       // "N학기" 이름으로 보이게 한다(effectiveSemesterLabel).
-      await saveSemester(supabase, {
+      const semester = await saveSemester(supabase, {
         startDate: semesterStart,
         endDate: semesterEnd,
         customLabel: customLabel.trim() === "" ? null : customLabel.trim(),
       });
+      // 방금 만든 과목은 이 학기 과목으로 정한다(0054).
+      await setCoursesSemester(supabase, savedCourses.map((saved) => saved.id), semester.id);
 
       // 3) 학기 기간 동안 매주 반복되는 수업 일정을 schedule_blocks에 생성
       const {
@@ -182,9 +184,10 @@ export default function SemesterSetupPage() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="px-4 pt-6">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학기 직접 입력</h1>
+        {/* 학기 탭의 학기 이름을 눌러도, "과목 추가 → 직접 입력하기"로 와도 이 화면이라 둘 다에 맞는 제목으로. */}
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">학기 설정</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          강의계획서 없이 학기와 과목을 직접 등록해요
+          학기 기간·이름을 정하고, 강의계획서 없이 과목을 직접 추가할 수도 있어요
         </p>
       </div>
 

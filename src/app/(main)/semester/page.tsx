@@ -12,6 +12,7 @@ import { loadSemester, effectiveSemesterLabel, semesterLabelFor } from "@/lib/su
 import { todayDateOnly } from "@/lib/scheduling/format";
 import { Logo } from "@/components/ui/Logo";
 import { Spinner } from "@/components/ui/Spinner";
+import { PencilIcon } from "@/components/ui/icons";
 
 // `/semester` — 학기 개요 (ui_designs/04_semester_overview.png)
 const REPORT_ROUTE = "/semester/report";
@@ -172,7 +173,16 @@ export default function SemesterOverviewPage() {
       <div className="flex items-center justify-between px-4 pt-6">
         <Logo className="h-10 w-auto" />
         <div className="text-right">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{semesterLabel}</h1>
+          {/* 학기 기간·이름을 고치는 화면이 "과목 추가 → 직접 입력하기" 안에만 있어서 찾기 어려웠다 — 학기 이름을 누르면 바로 간다. */}
+          <button
+            type="button"
+            onClick={() => router.push(SETUP_ROUTE)}
+            aria-label={`${semesterLabel} 학기 설정`}
+            className="inline-flex items-center gap-1.5"
+          >
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">{semesterLabel}</h1>
+            <PencilIcon className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+          </button>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {courses ? `${courses.length}과목 · 시험 ${totalExams} · 과제 ${totalAssignments}` : ""}
           </p>
