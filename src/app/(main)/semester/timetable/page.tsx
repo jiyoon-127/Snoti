@@ -199,44 +199,45 @@ export default function TimetablePage() {
         )}
 
         {(phase === "pick" || phase === "reading") && (
-          <div
-            onDragEnter={(event) => {
-              event.preventDefault();
-              dragDepthRef.current += 1;
-              setIsDraggingOver(true);
-            }}
-            // 브라우저 기본 동작은 "드롭 불가"라 여기서 막아야 실제로 놓을 수 있다.
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={(event) => {
-              event.preventDefault();
-              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-              if (dragDepthRef.current === 0) setIsDraggingOver(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              dragDepthRef.current = 0;
-              setIsDraggingOver(false);
-              acceptFile(event.dataTransfer.files[0]);
-            }}
-            className={`flex flex-col gap-3 rounded-2xl border-2 border-dashed p-4 ${
-              isDraggingOver ? "border-sky-400 bg-sky-50/60 dark:bg-sky-500/10" : "border-slate-200 dark:border-slate-700"
-            }`}
-          >
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              시간표 캡처 한 장으로 과목별 수업 시간을 채워요
-            </p>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-slate-500 dark:text-slate-400">시간표 캡처 한 장으로 과목별 수업 시간을 채워요</p>
+            {/* 빠른 추가 사진 입력과 같은 모양 — 점선 상자 전체가 버튼이고, 끌어다 놓거나 붙여넣어도 된다. */}
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                dragDepthRef.current += 1;
+                setIsDraggingOver(true);
+              }}
+              // 브라우저 기본 동작은 "드롭 불가"라 여기서 막아야 실제로 놓을 수 있다.
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={(event) => {
+                event.preventDefault();
+                dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+                if (dragDepthRef.current === 0) setIsDraggingOver(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                dragDepthRef.current = 0;
+                setIsDraggingOver(false);
+                acceptFile(event.dataTransfer.files[0]);
+              }}
               disabled={phase === "reading" || courses === null}
-              className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 py-4 text-base font-bold text-white disabled:opacity-60"
+              className={`flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-10 disabled:opacity-60 ${
+                isDraggingOver
+                  ? "border-sky-400 bg-sky-50/50 dark:bg-sky-500/10"
+                  : "border-slate-200 dark:border-slate-700"
+              }`}
             >
-              <CameraIcon className="h-5 w-5" />
-              {phase === "reading" ? "시간표 읽는 중..." : "시간표 사진 고르기"}
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-500 text-white">
+                <CameraIcon className="h-6 w-6" />
+              </span>
+              <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                {phase === "reading" ? "시간표 읽는 중..." : "시간표 사진 추가하기"}
+              </span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">여기로 드래그하거나 붙여넣기(Ctrl+V)</span>
             </button>
-            <p className="text-center text-xs text-slate-400 dark:text-slate-500">
-              여기로 끌어다 놓거나, 복사한 캡처를 붙여넣어도 돼요(Ctrl+V)
-            </p>
           </div>
         )}
 
