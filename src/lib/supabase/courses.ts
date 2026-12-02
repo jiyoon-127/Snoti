@@ -39,6 +39,86 @@ export type SavedCourse = {
   meetings: Course["meetings"];
 };
 
+// 이름만 있는 과목을 만든다 — KLMS에서 가져온 과목 코드로 "새 과목 만들기"를 눌렀을 때(CalendarImportField).
+// KLMS는 과목 코드만 주고 수업 시간·시험 날짜·평가 비율은 주지 않아서 비워 두고, 과목 화면에서 나중에 채운다.
+export async function createNamedCourse(supabase: TypedClient, name: string): Promise<{ id: string; name: string }> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("과목 이름을 입력해주세요.");
+  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+  }
+
+  const { data, error } = await supabase
+    .from("courses")
+    .insert({ user_id: user.id, name: trimmed })
+    .select("id, name")
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message ?? "과목을 만들지 못했어요.");
+  }
+  return data;
+}
+
+// 강의계획서로 "기존 과목에 채우기"(/semester/review) — 그 과목에 이미 있는 과제(KLMS 등에서 들어온 것 포함)를
+// 불러와 겹치는지 가린다(assignmentMatch.ts).
+export async function loadCourseAssignmentsForMerge(
+  supabase: TypedClient,
+  courseId: string
+): Promise<{ title: string; dueDate: string | null }[]> {
+  const { data, error } = await supabase.from("assignments").select("title, due_date").eq("course_id", courseId);
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({ title: row.title, dueDate: row.due_date }));
+}
+
+// 강의계획서 내용으로 기존 과목을 채운다. 사용자 결정(2026-12-02): 과목 이름은 그대로 두고, 시험 날짜·평가 비율은
+// 강의계획서 값으로, 수업 시간은 새 시간으로 바꾸고, 과제는 겹치지 않는 것(assignmentsToAdd)만 더한다.
+// 캘린더의 매주 수업 일정은 부르는 쪽에서 regenerateClassBlocksForCourse로 다시 만든다.
+export async function fillCourseFromSyllabus(
+  supabase: TypedClient,
+  params: { courseId: string; course: Course; assignmentsToAdd: AssignmentInput[] }
+): Promise<void> {
+  const { courseId, course } = params;
+  const { error: courseError } = await supabase
+    .from("courses")
+    .update({
+      midterm_date: course.midtermDateIso,
+      final_date: course.finalDateIso,
+      grade_weight_midterm: course.weights.midterm,
+      grade_weight_final: course.weights.final,
+      grade_weight_assignment: course.weights.assignment,
+      grade_weight_other: course.weights.other,
+      weights_needs_review: course.weightsNeedsReview,
+    })
+    .eq("id", courseId);
+  if (courseError) {
+    throw new Error(courseError.message);
+  }
+
+  await replaceCourseMeetings(supabase, courseId, course.meetings);
+
+  const toAdd = params.assignmentsToAdd.filter((assignment) => !isBlankAssignment(assignment));
+  if (toAdd.length > 0) {
+    const { error: assignmentsError } = await supabase.from("assignments").insert(
+      toAdd.map((assignment) => ({
+        course_id: courseId,
+        title: assignment.title,
+        due_date: assignment.dueDate,
+        due_time: defaultDueTime(assignment.dueDate, assignment.dueTime),
+      }))
+    );
+    if (assignmentsError) {
+      throw new Error(assignmentsError.message);
+    }
+  }
+}
+
 // 검토 화면에서 확정한 과목들을 courses + assignments + course_meetings 테이블에 저장한다.
 // proxy.ts가 익명 로그인을 이미 처리해두었으므로 여기서는 세션이 항상 있다고 가정한다.
 // 반환값(방금 만들어진 과목의 실제 DB id)은 이어서 학기 수업 일정(schedule_blocks)을 만들 때 쓰인다.
@@ -153,6 +233,29 @@ export async function loadCourseSummaries(
     name: row.name,
     examCount: [row.midterm_date, row.final_date].filter(Boolean).length,
     assignmentCount: row.assignments?.[0]?.count ?? 0,
+  }));
+}
+
+// 시간표 캡처로 수업 시간을 채울 때(/semester/timetable) — 과목마다 "지금 수업 시간 → 바뀔 시간"을 보여주려고
+// 과목 이름과 수업 시간만 함께 불러온다.
+export async function loadCoursesWithMeetings(
+  supabase: TypedClient
+): Promise<{ id: string; name: string; meetings: ClassMeeting[] }[]> {
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id, name, course_meetings(weekday, start_time, end_time)")
+    .order("created_at", { ascending: true });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    meetings: (row.course_meetings ?? []).map((meeting) => ({
+      weekday: meeting.weekday,
+      startTime: meeting.start_time.slice(0, 5),
+      endTime: meeting.end_time.slice(0, 5),
+    })),
   }));
 }
 

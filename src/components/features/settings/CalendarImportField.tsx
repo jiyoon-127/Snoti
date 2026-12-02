@@ -15,7 +15,7 @@ import {
   loadPendingImportAssignmentOffers,
   type CalendarImportSummary,
 } from "@/lib/supabase/calendarImports";
-import { loadCourseSummaries, createAssignmentForScheduleBlock, type SavedCourseSummary } from "@/lib/supabase/courses";
+import { loadCourseSummaries, createAssignmentForScheduleBlock, createNamedCourse, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { learnCalendarImportTitleAlias } from "@/lib/supabase/calendarImportTitleAliases";
 import type { PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
@@ -75,6 +75,11 @@ function formatSyncedAt(iso: string | null): string {
 export const CALENDAR_IMPORT_ANCHOR = "calendar-import";
 
 // 같은 일정이 두 번 뜨지 않게 blockId로 합친다(동기화 결과 + 화면에 들어올 때 불러온 후보).
+// KLMS 과목 코드(예: "EE.20001_2026_3")에서 학기·분반을 뗀 앞부분 — "새 과목 만들기" 이름 칸에 미리 채운다.
+function defaultCourseName(category: string): string {
+  return category.split("_")[0] || category;
+}
+
 function mergeOffers(
   current: PendingAssignmentCandidate[],
   incoming: PendingAssignmentCandidate[]
@@ -111,6 +116,9 @@ export function CalendarImportField() {
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
   const [savingCategory, setSavingCategory] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
+  // KLMS 과목 코드로 "새 과목 만들기" — 코드별 입력 중인 이름, 방금 만든 과목(과목 화면으로 가는 링크용).
+  const [newCourseNames, setNewCourseNames] = useState<Record<string, string>>({});
+  const [createdCourses, setCreatedCourses] = useState<{ id: string; name: string }[]>([]);
 
   // 과목 코드 자체가 없는 캘린더(Google 등)에서, 이름 일치로도 못 찾은 일정들 — 제목 맨 앞
   // 단어를 "줄임말 후보"로 보여주고 과목을 고르게 한다. 한 번 고르면 같은 줄임말이 들어간
@@ -325,16 +333,43 @@ export function CalendarImportField() {
     }
   }
 
+  // 과목을 지정하면 같은 코드의 가져온 일정에도 과목이 붙는다(learnCalendarImportCourseMapping) — 그 일정들이
+  // "과제로 등록할까요?" 후보가 되므로 새로고침하지 않아도 보이게 후보 목록을 다시 불러온다.
+  async function assignCategory(category: string, courseId: string) {
+    const supabase = createClient();
+    await learnCalendarImportCourseMapping(supabase, { externalCategory: category, courseId });
+    setPendingCategories((current) => current.filter((item) => item.category !== category));
+    const offers = await loadPendingImportAssignmentOffers(supabase).catch(() => []);
+    setPendingAssignments((current) => mergeOffers(current, offers));
+  }
+
   async function handleAssignPendingCategory(category: string, courseId: string) {
     if (!courseId) return;
     setSavingCategory(category);
     setCategoryError(null);
     try {
-      const supabase = createClient();
-      await learnCalendarImportCourseMapping(supabase, { externalCategory: category, courseId });
-      setPendingCategories((current) => current.filter((item) => item.category !== category));
+      await assignCategory(category, courseId);
     } catch (error) {
       setCategoryError(error instanceof Error ? error.message : "과목을 지정하지 못했어요.");
+    } finally {
+      setSavingCategory(null);
+    }
+  }
+
+  // 등록된 과목이 없거나 목록에 없는 과목이면, KLMS 과목 코드로 이름만 있는 과목을 바로 만든다.
+  // 수업 시간·시험 날짜·평가 비율은 비어 있어서, 만든 뒤 과목 화면으로 가는 링크를 보여준다.
+  async function handleCreateCourseForCategory(category: string) {
+    const name = newCourseNames[category] ?? defaultCourseName(category);
+    setSavingCategory(category);
+    setCategoryError(null);
+    try {
+      const supabase = createClient();
+      const course = await createNamedCourse(supabase, name);
+      await assignCategory(category, course.id);
+      setCreatedCourses((current) => [...current, course]);
+      setCourses(await loadCourseSummaries(supabase));
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : "과목을 만들지 못했어요.");
     } finally {
       setSavingCategory(null);
     }
@@ -474,39 +509,82 @@ export function CalendarImportField() {
       {pendingCategories.length > 0 && (
         <div className="mt-3 flex flex-col gap-2 rounded-xl bg-sky-50 dark:bg-sky-500/10 p-3">
           <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">
-            이 일정들, 무슨 과목인가요? 한 번 골라두면 같은 과목의 다른 일정도 자동으로 분류돼요
+            이 일정들, 무슨 과목인가요? 과목을 고르거나 새로 만들어 두면 같은 과목의 다른 일정도 자동으로 분류돼요
           </p>
           {courses === null ? (
             <p className="text-xs text-sky-600 dark:text-sky-400">과목 목록 불러오는 중...</p>
-          ) : courses.length === 0 ? (
-            <p className="text-xs text-sky-600 dark:text-sky-400">
-              아직 등록된 과목이 없어요. 학기 탭에서 과목을 먼저 추가해주세요.
-            </p>
           ) : (
             pendingCategories.map((item) => (
-              <div key={item.category} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                  {item.exampleTitle}
-                </span>
-                <select
-                  defaultValue=""
-                  disabled={savingCategory === item.category}
-                  onChange={(event) => handleAssignPendingCategory(item.category, event.target.value)}
-                  className="shrink-0 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
-                >
-                  <option value="" disabled>
-                    과목 선택
-                  </option>
-                  {courses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
-                    </option>
-                  ))}
-                </select>
+              <div key={item.category} className="flex flex-col gap-1.5 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                    {item.exampleTitle}
+                  </span>
+                  {courses.length > 0 && (
+                    <select
+                      defaultValue=""
+                      disabled={savingCategory === item.category}
+                      onChange={(event) => handleAssignPendingCategory(item.category, event.target.value)}
+                      className="shrink-0 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                    >
+                      <option value="" disabled>
+                        과목 선택
+                      </option>
+                      {courses.map((course) => (
+                        <option key={course.id} value={course.id}>
+                          {course.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    value={newCourseNames[item.category] ?? defaultCourseName(item.category)}
+                    onChange={(event) =>
+                      setNewCourseNames((current) => ({ ...current, [item.category]: event.target.value }))
+                    }
+                    disabled={savingCategory === item.category}
+                    aria-label="새 과목 이름"
+                    placeholder="새 과목 이름"
+                    className="min-w-0 flex-1 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCreateCourseForCategory(item.category)}
+                    disabled={savingCategory === item.category}
+                    className="shrink-0 rounded-lg bg-sky-500 px-2.5 py-1 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {savingCategory === item.category ? "만드는 중..." : "새 과목 만들기"}
+                  </button>
+                </div>
               </div>
             ))
           )}
           {categoryError && <p className="text-xs text-rose-600 dark:text-rose-400">{categoryError}</p>}
+        </div>
+      )}
+
+      {createdCourses.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            새 과목을 만들었어요. 수업 시간·시험 날짜·평가 비율은 비어 있어요
+          </p>
+          {createdCourses.map((course) => (
+            <a
+              key={course.id}
+              href={`/semester/course/${course.id}`}
+              className="text-xs font-semibold text-emerald-700 underline dark:text-emerald-300"
+            >
+              {course.name} — 수업 시간·시험 날짜 채우기 →
+            </a>
+          ))}
+          <a
+            href="/semester/timetable"
+            className="text-xs font-semibold text-emerald-700 underline dark:text-emerald-300"
+          >
+            시간표 사진으로 수업 시간 한 번에 채우기 →
+          </a>
         </div>
       )}
 

@@ -17,6 +17,7 @@ import { Spinner } from "@/components/ui/Spinner";
 const REPORT_ROUTE = "/semester/report";
 const UPLOAD_ROUTE = "/semester/upload";
 const SETUP_ROUTE = "/semester/setup";
+const TIMETABLE_ROUTE = "/semester/timetable";
 const NEW_ROUTINE_ROUTE = "/semester/routine/new";
 
 // 과목이 5개 넘어가면 4색으로는 겹쳐서 옆 카드랑 구분이 안 됐다 — 한 학기 보통 수강 과목 수를
@@ -263,7 +264,8 @@ export default function SemesterOverviewPage() {
           피드백으로, sticky로 바꿔서 화면 아래에 항상 붙어있게 했다. */}
       <div className="sticky bottom-0 bg-white dark:bg-slate-950 px-4 pb-8 pt-4">
         {showAddPanel && (
-          <div className="mb-3 flex items-center gap-2">
+          <>
+          <div className="mb-2 flex items-center gap-2">
             <button
               type="button"
               onClick={() => router.push(UPLOAD_ROUTE)}
@@ -279,6 +281,15 @@ export default function SemesterOverviewPage() {
               직접 입력하기 →
             </button>
           </div>
+          {/* 시간표 캡처 한 장으로 여러 과목을 만들거나, KLMS로 만든 과목의 수업 시간을 한 번에 채운다. */}
+          <button
+            type="button"
+            onClick={() => router.push(TIMETABLE_ROUTE)}
+            className="mb-3 w-full rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-bold text-slate-600 dark:text-slate-300"
+          >
+            시간표 사진으로 여러 과목 한 번에 →
+          </button>
+          </>
         )}
         <button
           type="button"
