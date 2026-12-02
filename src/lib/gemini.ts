@@ -20,7 +20,8 @@ const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const RETRY_DELAY_MS = 500;
 // 빠른 입력 기본값 — 라우트 제한 시간(35초) 안에 세 모델을 다 시도할 수 있게 잡았다. Gemini가 받는 최소값은 10초다.
 const DEFAULT_ATTEMPT_TIMEOUTS_MS = [12000, 10000, 10000];
-const RETRYABLE_STATUS_CODES = [404, 429, 500, 503];
+// 504(DEADLINE_EXCEEDED)는 Gemini 쪽 시간 초과 — 사진 분석에서 자주 나서(2026-12-02 시간표 읽기) 다른 모델로 넘어간다.
+const RETRYABLE_STATUS_CODES = [404, 429, 500, 503, 504];
 
 function isRetryableGeminiError(error: unknown): boolean {
   const status = (error as { status?: unknown })?.status;
@@ -28,7 +29,7 @@ function isRetryableGeminiError(error: unknown): boolean {
   const name = (error as { name?: unknown })?.name;
   if (name === "AbortError" || name === "TimeoutError") return true;
   const message = error instanceof Error ? error.message : "";
-  return /RESOURCE_EXHAUSTED|UNAVAILABLE|NOT_FOUND|aborted|timed? ?out|"code":(404|429|500|503)/i.test(message);
+  return /RESOURCE_EXHAUSTED|UNAVAILABLE|NOT_FOUND|DEADLINE_EXCEEDED|aborted|timed? ?out|"code":(404|429|500|503|504)/i.test(message);
 }
 
 export async function generateContentWithRetry(

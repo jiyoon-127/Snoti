@@ -6,6 +6,8 @@ import { AI_MOCK_MODE, AI_MODEL, generateContentWithRetry } from "@/lib/gemini";
 // KLMS에서 가져와 이름만 있는 과목, 또는 아직 등록 안 한 과목의 수업 시간을 한 번에 채우려고 만들었다.
 // 과목 이름과 요일·시각만 뽑는다(강의실·교수명 등은 쓰지 않는다).
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+// 사진 분석은 빠른 입력 기본값(12초)으로는 자주 시간 초과(504)가 나서 강의계획서와 같은 시간을 준다(라우트 제한 60초 안).
+const ATTEMPT_TIMEOUTS_MS = [28000, 14000, 14000];
 
 const TimetableMeetingSchema = z
   .object({
@@ -112,7 +114,7 @@ export async function extractTimetable(image: { base64: string; mediaType: strin
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA,
     },
-  });
+  }, ATTEMPT_TIMEOUTS_MS);
   if (!response.text) throw new Error("시간표를 읽지 못했어요.");
   try {
     return cleanTimetable(JSON.parse(response.text));
