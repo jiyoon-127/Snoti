@@ -40,6 +40,11 @@ export default function TimetablePage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ saved: number; hasSemester: boolean } | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  // 드래그가 자식 요소들 사이를 넘나들 때마다 enter/leave가 반복돼서, 0이 될 때만 강조를 끈다(강의계획서 업로드와 같은 방식).
+  const dragDepthRef = useRef(0);
+  // 붙여넣기(Ctrl+V)는 창 전체에서 받는데, 항상 최신 상태(과목 목록·단계)로 처리하도록 최신 함수를 담아 둔다.
+  const acceptFileRef = useRef<(file: File | undefined) => void>(() => {});
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +92,32 @@ export default function TimetablePage() {
       setPhase("pick");
     }
   }
+
+  // 사진 고르는 단계에서만 받는다 — 확인 화면에서 실수로 붙여넣어도 다시 읽지 않게.
+  function acceptFile(file: File | undefined) {
+    if (!file || phase !== "pick" || courses === null) return;
+    if (!file.type.startsWith("image/")) {
+      setError("시간표 이미지를 올려주세요.");
+      return;
+    }
+    handlePicked(file);
+  }
+
+  useEffect(() => {
+    acceptFileRef.current = acceptFile;
+  });
+
+  // 캡처해서 복사한 시간표를 바로 붙여넣기(Ctrl+V).
+  useEffect(() => {
+    function handlePaste(event: ClipboardEvent) {
+      const file = Array.from(event.clipboardData?.items ?? [])
+        .find((item) => item.kind === "file" && item.type.startsWith("image/"))
+        ?.getAsFile();
+      if (file) acceptFileRef.current(file);
+    }
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, []);
 
   function patchRow(key: string, patch: Partial<Row>) {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -168,7 +199,29 @@ export default function TimetablePage() {
         )}
 
         {(phase === "pick" || phase === "reading") && (
-          <div className="flex flex-col gap-3">
+          <div
+            onDragEnter={(event) => {
+              event.preventDefault();
+              dragDepthRef.current += 1;
+              setIsDraggingOver(true);
+            }}
+            // 브라우저 기본 동작은 "드롭 불가"라 여기서 막아야 실제로 놓을 수 있다.
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+              if (dragDepthRef.current === 0) setIsDraggingOver(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              dragDepthRef.current = 0;
+              setIsDraggingOver(false);
+              acceptFile(event.dataTransfer.files[0]);
+            }}
+            className={`flex flex-col gap-3 rounded-2xl border-2 border-dashed p-4 ${
+              isDraggingOver ? "border-sky-400 bg-sky-50/60 dark:bg-sky-500/10" : "border-slate-200 dark:border-slate-700"
+            }`}
+          >
             <p className="text-sm text-slate-500 dark:text-slate-400">
               시간표 캡처 한 장으로 과목별 수업 시간을 채워요
             </p>
@@ -181,6 +234,9 @@ export default function TimetablePage() {
               <CameraIcon className="h-5 w-5" />
               {phase === "reading" ? "시간표 읽는 중..." : "시간표 사진 고르기"}
             </button>
+            <p className="text-center text-xs text-slate-400 dark:text-slate-500">
+              여기로 끌어다 놓거나, 복사한 캡처를 붙여넣어도 돼요(Ctrl+V)
+            </p>
           </div>
         )}
 
