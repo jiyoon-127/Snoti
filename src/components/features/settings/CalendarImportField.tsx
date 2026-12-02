@@ -81,6 +81,29 @@ function defaultCourseName(category: string): string {
   return category.split("_")[0] || category;
 }
 
+// "이 일정들, 무슨 과목인가요?(줄임말)"에서 "과목 아님"으로 고른 단어 — 구글 캘린더 개인 일정("점심", "동아리" 등)이
+// 전부 질문으로 쌓였다. 이 기기에서는 다시 묻지 않는다(localStorage — 막혀 있으면 이번 화면에서만 숨긴다).
+const IGNORED_TITLE_TOKENS_KEY = "snoti:ignored-title-tokens";
+const NOT_A_COURSE = "__not_a_course__";
+
+function readIgnoredTitleTokens(): Set<string> {
+  try {
+    return new Set(JSON.parse(window.localStorage.getItem(IGNORED_TITLE_TOKENS_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberIgnoredTitleTokens(tokens: string[]) {
+  try {
+    const next = readIgnoredTitleTokens();
+    tokens.forEach((token) => next.add(token));
+    window.localStorage.setItem(IGNORED_TITLE_TOKENS_KEY, JSON.stringify([...next]));
+  } catch {
+    // 저장이 막혀 있으면 이번 화면에서만 숨긴다.
+  }
+}
+
 function mergeOffers(
   current: PendingAssignmentCandidate[],
   incoming: PendingAssignmentCandidate[]
@@ -288,7 +311,8 @@ export function CalendarImportField() {
     const unmappedTokens: UnmappedTitleToken[] = body.unmappedTitleTokens ?? [];
     const assignmentCandidates: PendingAssignmentCandidate[] = body.pendingAssignmentCandidates ?? [];
     setPendingCategories(unmapped);
-    setPendingTitleTokens(unmappedTokens);
+    const ignored = readIgnoredTitleTokens();
+    setPendingTitleTokens(unmappedTokens.filter((item) => !ignored.has(item.token)));
     setPendingAssignments((current) => mergeOffers(assignmentCandidates, current));
     if ((unmapped.length > 0 || unmappedTokens.length > 0 || assignmentCandidates.length > 0) && courses === null) {
       try {
@@ -376,8 +400,17 @@ export function CalendarImportField() {
     }
   }
 
+  function ignoreTitleTokens(tokens: string[]) {
+    rememberIgnoredTitleTokens(tokens);
+    setPendingTitleTokens((current) => current.filter((item) => !tokens.includes(item.token)));
+  }
+
   async function handleAssignPendingTitleToken(token: string, courseId: string) {
     if (!courseId) return;
+    if (courseId === NOT_A_COURSE) {
+      ignoreTitleTokens([token]);
+      return;
+    }
     setSavingTitleToken(token);
     setTitleTokenError(null);
     try {
@@ -521,16 +554,15 @@ export function CalendarImportField() {
           ) : (
             pendingCategories.map((item) => (
               <div key={item.category} className="flex flex-col gap-1.5 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
+                <span className="truncate text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                    {item.exampleTitle}
-                  </span>
                   {courses.length > 0 && (
                     <select
                       defaultValue=""
                       disabled={savingCategory === item.category}
                       onChange={(event) => handleAssignPendingCategory(item.category, event.target.value)}
-                      className="shrink-0 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                      aria-label={`${item.exampleTitle} 과목`}
+                      className="w-full min-w-0 rounded-lg border border-sky-200 dark:border-sky-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
                     >
                       <option value="" disabled>
                         과목 선택
@@ -609,28 +641,38 @@ export function CalendarImportField() {
               아직 등록된 과목이 없어요. 학기 탭에서 과목을 먼저 추가해주세요.
             </p>
           ) : (
-            pendingTitleTokens.map((item) => (
-              <div key={item.token} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
-                  {item.exampleTitle}
-                </span>
-                <select
-                  defaultValue=""
-                  disabled={savingTitleToken === item.token}
-                  onChange={(event) => handleAssignPendingTitleToken(item.token, event.target.value)}
-                  className="shrink-0 rounded-lg border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
-                >
-                  <option value="" disabled>
-                    과목 선택
-                  </option>
-                  {courses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
+            <>
+              {/* 일정 제목을 위에, 고르는 칸을 아래에 — 같은 줄에 두면 긴 과목 이름 때문에 드롭다운이 넓어져 제목이 안 보였다. */}
+              {pendingTitleTokens.map((item) => (
+                <div key={item.token} className="flex flex-col gap-1 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
+                  <span className="truncate text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
+                  <select
+                    defaultValue=""
+                    disabled={savingTitleToken === item.token}
+                    onChange={(event) => handleAssignPendingTitleToken(item.token, event.target.value)}
+                    aria-label={`${item.exampleTitle} 과목`}
+                    className="w-full min-w-0 rounded-lg border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none disabled:opacity-60"
+                  >
+                    <option value="" disabled>
+                      과목 선택
                     </option>
-                  ))}
-                </select>
-              </div>
-            ))
+                    <option value={NOT_A_COURSE}>과목 아님</option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => ignoreTitleTokens(pendingTitleTokens.map((item) => item.token))}
+                className="self-end text-xs font-semibold text-amber-700 underline dark:text-amber-300"
+              >
+                모두 과목 아님
+              </button>
+            </>
           )}
           {titleTokenError && <p className="text-xs text-rose-600 dark:text-rose-400">{titleTokenError}</p>}
         </div>
