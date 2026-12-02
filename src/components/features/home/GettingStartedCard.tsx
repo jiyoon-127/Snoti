@@ -10,7 +10,15 @@ import Link from "next/link";
 // X로 닫으면 이 브라우저에서는 다시 안 띄운다(localStorage — 막혀 있는 환경이면 그냥 매번 보인다).
 const DISMISSED_KEY = "snoti:getting-started-dismissed";
 
-type Step = { label: string; description: string; href: string; done: boolean; optional?: boolean };
+// choices가 있으면(과목 추가) 줄 전체가 링크가 아니라, 아래에 고를 수 있는 방법 버튼들을 보여준다.
+type Step = {
+  label: string;
+  description: string;
+  href: string;
+  done: boolean;
+  optional?: boolean;
+  choices?: { label: string; href: string }[];
+};
 
 function readDismissed(): boolean {
   try {
@@ -41,10 +49,16 @@ export function GettingStartedCard({
       done: hasSemester,
     },
     {
+      // 강의계획서만 안내하면 더 쉬운 길(KLMS 연결, 시간표 사진)을 모른 채 막힌다 — 셋 중 편한 걸 고르게 한다.
       label: "과목 추가하기",
-      description: "강의계획서를 올리면 시험·과제 일정을 알아서 채워요",
+      description: "편한 방법 하나만 골라요",
       href: "/semester/upload",
       done: hasCourses,
+      choices: [
+        { label: "KLMS 연결", href: "/settings#calendar-import" },
+        { label: "시간표 사진", href: "/semester/timetable" },
+        { label: "강의계획서", href: "/semester/upload" },
+      ],
     },
     {
       label: "수면 시간 알려주기",
@@ -87,6 +101,39 @@ export function GettingStartedCard({
       <ol className="mt-3 flex flex-col gap-2">
         {steps.map((step, index) => {
           const isNext = index === nextStepIndex;
+          if (step.choices && !step.done) {
+            return (
+              <li
+                key={step.href}
+                className={`rounded-xl px-3 py-2.5 ${isNext ? "bg-white shadow-sm dark:bg-slate-900" : ""}`}
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      isNext ? "bg-sky-500 text-white" : "bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400"
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-slate-900 dark:text-slate-50">{step.label}</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">{step.description}</span>
+                  </span>
+                </div>
+                <div className="mt-2 flex gap-2 pl-9">
+                  {step.choices.map((choice) => (
+                    <Link
+                      key={choice.href}
+                      href={choice.href}
+                      className="flex-1 rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-center text-xs font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-slate-900 dark:text-sky-300"
+                    >
+                      {choice.label}
+                    </Link>
+                  ))}
+                </div>
+              </li>
+            );
+          }
           return (
             <li key={step.href}>
               <Link
