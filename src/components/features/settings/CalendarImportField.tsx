@@ -22,37 +22,70 @@ import { learnCalendarImportTitleAlias } from "@/lib/supabase/calendarImportTitl
 import type { PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
 
 // 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
-const IMPORT_GUIDES = [
+// 안내 속 주소는 휴대폰에서 길게 눌러 복사하기 어려워서, 눌러서 바로 복사되는 칸으로 보여준다.
+// 한 단계는 글자와 { copy, label } 조각을 이어 붙인 것.
+type GuideSegment = string | { copy: string; label: string };
+
+const IMPORT_GUIDES: { key: string; title: string; steps: GuideSegment[][] }[] = [
   {
     key: "klms",
     title: "KLMS(학교 강의 캘린더)",
     steps: [
-      "KLMS 로그인 → 캘린더 메뉴 이동",
-      "주소창에 klms.kaist.ac.kr/calendar/export.php 입력",
-      "\"Events to export\"에서 \"전체\"(All) 선택 — \"강좌 관련 일정\"을 고르면 과제 마감일이 빠질 수 있어요",
-      "기간은 \"다가오는 일정\"(Recent / upcoming) 선택 후 \"달력 URL 가져옴\" 클릭 (\"내보냄\" 아님)",
-      "나온 URL을 복사해서 위 입력창에 붙여넣기",
+      ["KLMS 로그인 → 캘린더 메뉴 이동"],
+      [
+        "주소창에 ",
+        { copy: "https://klms.kaist.ac.kr/calendar/export.php", label: "klms.kaist.ac.kr/calendar/export.php" },
+        " 붙여넣기",
+      ],
+      ["\"Events to export\"에서 \"전체\"(All) 선택 — \"강좌 관련 일정\"을 고르면 과제 마감일이 빠질 수 있어요"],
+      ["기간은 \"다가오는 일정\"(Recent / upcoming) 선택 후 \"달력 URL 가져옴\" 클릭 (\"내보냄\" 아님)"],
+      ["나온 URL을 복사해서 위 입력창에 붙여넣기"],
     ],
   },
   {
     key: "google",
     title: "Google 캘린더",
     steps: [
-      "calendar.google.com 접속",
-      "왼쪽 \"내 캘린더\"에서 원하는 캘린더에 마우스를 올리고 점 3개(⋮) 클릭 → \"설정 및 공유\"",
-      "\"캘린더 통합\" 항목에서 \"비공개 주소(iCal 형식)\" 링크 복사",
-      "그 URL을 위 입력창에 붙여넣기",
+      [{ copy: "https://calendar.google.com", label: "calendar.google.com" }, " 접속"],
+      ["왼쪽 \"내 캘린더\"에서 원하는 캘린더에 마우스를 올리고 점 3개(⋮) 클릭 → \"설정 및 공유\""],
+      ["\"캘린더 통합\" 항목에서 \"비공개 주소(iCal 형식)\" 링크 복사"],
+      ["그 URL을 위 입력창에 붙여넣기"],
     ],
   },
   {
     key: "etc",
     title: "그 외(Outlook, Apple 캘린더 등)",
     steps: [
-      "캘린더 앱/사이트의 설정에서 \"공유\", \"게시\", \"구독\", \"iCal\" 같은 단어 찾기",
-      "생성된 URL(보통 http(s):// 또는 webcal://로 시작)을 복사해서 위 입력창에 붙여넣기",
+      ["캘린더 앱/사이트의 설정에서 \"공유\", \"게시\", \"구독\", \"iCal\" 같은 단어 찾기"],
+      ["생성된 URL(보통 http(s):// 또는 webcal://로 시작)을 복사해서 위 입력창에 붙여넣기"],
     ],
   },
-] as const;
+];
+
+// 누르면 바로 복사되는 주소 칸 — 복사하면 잠깐 "복사됨"으로 바뀐다.
+function CopyChip({ copy, label }: { copy: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(copy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 복사가 막힌 브라우저 — 글자는 보이니 직접 입력하면 된다.
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label={`${label} 복사`}
+      className="mx-0.5 inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 align-baseline font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+    >
+      {copied ? "복사됨 ✓" : label}
+      {!copied && <span className="text-[10px] opacity-70">복사</span>}
+    </button>
+  );
+}
 
 type UnmappedCategory = { category: string; exampleTitle: string };
 type UnmappedTitleToken = { token: string; exampleTitle: string };
@@ -490,7 +523,13 @@ export function CalendarImportField() {
               <ol className="mt-1 list-decimal space-y-0.5 pl-4">
                 {guide.steps.map((step, index) => (
                   <li key={index} className="text-xs leading-5 text-slate-500 dark:text-slate-400">
-                    {step}
+                    {step.map((segment, segmentIndex) =>
+                      typeof segment === "string" ? (
+                        <span key={segmentIndex}>{segment}</span>
+                      ) : (
+                        <CopyChip key={segmentIndex} copy={segment.copy} label={segment.label} />
+                      )
+                    )}
                   </li>
                 ))}
               </ol>

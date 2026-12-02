@@ -14,9 +14,7 @@ import { StatusCardField } from "@/components/features/settings/StatusCardField"
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
-import Link from "next/link";
 import { ChevronLeftIcon, ChevronRightIcon, LogOutIcon } from "@/components/ui/icons";
-import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { requestTutorialReplay } from "@/lib/tutorial";
@@ -345,17 +343,6 @@ export default function SettingsPage() {
                 <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
               )}
             </SettingsSection>
-            {/* 캘린더 연동(Google 캘린더·구독 주소·.ics·가져오기)은 캘린더 탭으로 옮겼다 — 찾던 사람을 위해 링크만 남긴다. */}
-            <Link
-              href={CALENDAR_CONNECT_ROUTE}
-              className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <span>
-                <span className="block text-base font-bold text-slate-700 dark:text-slate-200">캘린더 연동</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">캘린더 탭에서 할 수 있어요</span>
-              </span>
-              <ChevronRightIcon className="h-5 w-5 text-slate-400 dark:text-slate-500" />
-            </Link>
             <SettingsSection title="화면">
               <ThemeToggle />
             </SettingsSection>
