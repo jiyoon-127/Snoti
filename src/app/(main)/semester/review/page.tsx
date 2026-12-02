@@ -130,6 +130,9 @@ export default function SyllabusReviewPage() {
   function targetFor(item: Course): string {
     const chosen = fillTargets[item.id];
     if (chosen && (chosen === NEW_COURSE || existingCourses.some((existing) => existing.id === chosen))) return chosen;
+    // "다음 학기 시작하기"로 왔으면 있는 과목은 모두 지난 학기 것 — 같은 이름(재수강 등)이라고 자동으로 채우면
+    // 지난 학기 과목을 덮어쓰게 되니, 새 과목을 기본으로 한다(직접 고르는 건 그대로 된다).
+    if (isNewSemester) return NEW_COURSE;
     return matchCourseIdByName(item.name, existingCourses) ?? NEW_COURSE;
   }
   const isLastCourse = courseIndex === courses.length - 1;

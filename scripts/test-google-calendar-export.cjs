@@ -234,3 +234,28 @@ test("시간이 다 되면 멈추고, 다음 차례에 남은 것을 이어서 �
   await sync(supabase);
   assert.equal(google.events.size, 3);
 });
+
+test("0분짜리 마감은 Google에 1분짜리로 보낸다(시작=끝은 거절될 수 있어서)", () => {
+  const { body } = toGoogleEvent({ uid: "deadline", dtstart: "2026-12-05T23:59:00+09:00", dtend: "2026-12-05T23:59:00+09:00", summary: "[마감] 과제" });
+  assert.equal(body.start.dateTime, "2026-12-05T14:59:00.000Z");
+  assert.equal(body.end.dateTime, "2026-12-05T15:00:00.000Z");
+});
+
+test("Google이 일정 하나를 거절해도 나머지는 계속 보내고, 몇 개 못 보냈는지 남긴다", async () => {
+  const google = fakeGoogle();
+  const original = global.fetch;
+  const badId = googleEventId("block-2@snoti.app");
+  global.fetch = async (url, init = {}) => {
+    if (String(url).includes("/calendar/v3/") && (init.method ?? "GET") === "POST" && JSON.parse(init.body).id === badId) {
+      return { status: 400, ok: false, text: async () => JSON.stringify({ error: "bad" }) };
+    }
+    return original(url, init);
+  };
+  const supabase = fakeSupabase(newRow());
+  snotiEvents = [study(1), study(2), study(3), study(4), study(5), study(6)];
+  await sync(supabase);
+  assert.equal(google.events.size, 5);
+  assert.ok(!google.events.has(badId));
+  assert.match(supabase.row.last_error, /1개/);
+  assert.ok(supabase.row.last_synced_at);
+});

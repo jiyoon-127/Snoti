@@ -40,14 +40,21 @@ export function googleEventId(uid: string): string {
   return createHash("sha256").update(uid).digest("hex");
 }
 
+// 시각이 있는 과제 마감은 시작=끝인 0분짜리 일정이다(구독 주소 .ics에선 괜찮다). Google API는 끝이 시작보다
+// 늦어야 해서 거절할 수 있어, Google로 보낼 때만 1분짜리로 늘린다(23:59~00:00).
+const MIN_GOOGLE_EVENT_MS = 60 * 1000;
+
 export function toGoogleEvent(event: IcsEvent): { body: GoogleEventBody; hash: string; end: string } {
   const timed = (iso: string) => ({ dateTime: new Date(iso).toISOString(), timeZone: "Asia/Seoul" });
+  const timedEnd = event.allDay
+    ? event.dtend
+    : new Date(Math.max(Date.parse(event.dtend), Date.parse(event.dtstart) + MIN_GOOGLE_EVENT_MS)).toISOString();
   const body: GoogleEventBody = {
     id: googleEventId(event.uid),
     summary: event.summary,
     description: EVENT_DESCRIPTION,
     start: event.allDay ? { date: event.dtstart } : timed(event.dtstart),
-    end: event.allDay ? { date: event.dtend } : timed(event.dtend),
+    end: event.allDay ? { date: event.dtend } : timed(timedEnd),
     // 공부 일정마다 구글 기본 알림이 또 울리지 않게 — 알림은 Snoti가 보낸다.
     reminders: { useDefault: false },
   };
@@ -125,6 +132,7 @@ export async function syncGoogleCalendarForUser(
   const operations = planGoogleSync(events, synced, edited, nowIso);
   const path = `calendars/${encodeURIComponent(row.calendar_id)}/events`;
   let applied = 0;
+  let rejected = 0;
   // 아래 worker 안에서 바뀌므로 타입을 명시해 둔다(그냥 null로 두면 TS가 늘 null이라고 좁혀 버린다).
   let stopReason = null as string | null;
 
@@ -182,21 +190,35 @@ export async function syncGoogleCalendarForUser(
         await apply(operation);
         applied += 1;
       } catch (error) {
+        if (error instanceof GoogleStatusError && isPerEventRejection(error.status)) {
+          rejected += 1;
+          continue;
+        }
         stopReason = error instanceof GoogleStatusError && error.status === 401 ? "reconnect" : describe(error);
       }
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
-  const remaining = operations.length - applied;
+  const remaining = operations.length - applied - rejected;
   if (stopReason === "reconnect") {
     await save({ needs_reconnect: true, last_error: "Google 연결이 끊겼어요. 다시 연결해주세요." });
   } else if (stopReason && stopReason !== "deadline") {
     await save({ last_error: stopReason });
   } else {
-    await save({ last_synced_at: nowIso, last_error: null, needs_reconnect: false });
+    await save({
+      last_synced_at: nowIso,
+      last_error: rejected > 0 ? `일정 ${rejected}개를 Google에 보내지 못했어요. 다음 반영 때 다시 시도해요.` : null,
+      needs_reconnect: false,
+    });
   }
   return { applied, remaining };
+}
+
+// Google이 일정 하나만 거절한 경우(400 등) — 그 일정만 건너뛰고 나머지는 계속 보낸다.
+// 예전엔 이 오류에서 반영 전체가 멈춰서, 그 뒤 순서의 일정들이 영영 Google에 안 들어갔다.
+function isPerEventRejection(status: number): boolean {
+  return status === 400;
 }
 
 class GoogleStatusError extends Error {
