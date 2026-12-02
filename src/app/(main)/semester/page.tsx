@@ -29,9 +29,9 @@ const CARD_COLORS = [
   "bg-amber-100 dark:bg-amber-500/15",
   "bg-emerald-100 dark:bg-emerald-500/15",
   "bg-violet-100 dark:bg-violet-500/15",
-  "bg-indigo-100 dark:bg-indigo-500/15",
+  // 주별 캘린더(WeekGrid)와 같은 순서 — 인디고·청록은 개인 일정의 하늘색과 헷갈려서 빼고 라임을 넣었다.
+  "bg-lime-100 dark:bg-lime-500/15",
   "bg-orange-100 dark:bg-orange-500/15",
-  "bg-teal-100 dark:bg-teal-500/15",
   "bg-fuchsia-100 dark:bg-fuchsia-500/15",
 ];
 

@@ -28,8 +28,11 @@ import {
   blocksAfterDeadline,
   assignmentDeadlineAt,
   moveAssignmentBlocksBeforeDeadline,
+  removeAllPlannedStudyForAssignment,
+  setAssignmentSkipStudyPlacement,
   type AssignmentStudyBlock,
 } from "@/lib/supabase/assignmentPlacement";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { toDateLabel, toTimeRangeLabel } from "@/lib/scheduling/format";
 
 // `/assignments/[assignmentId]` — "과제 모아보기" 목록에서 과제 하나를 눌렀을 때. 과목 상세
@@ -61,6 +64,9 @@ export default function AssignmentDetailPage({
   // 완료로 표시했는데 아직 안 한 앞으로의 공부가 남아 있으면 "같이 지울까요?"라고 한 번 묻는다.
   const [leftoverCount, setLeftoverCount] = useState(0);
   const [isDeletingLeftover, setIsDeletingLeftover] = useState(false);
+  // "공부 시간 모두 빼기 / 안 잡기"(0055)
+  const [isConfirmingRemoveStudy, setIsConfirmingRemoveStudy] = useState(false);
+  const [isRemovingStudy, setIsRemovingStudy] = useState(false);
   // 마감을 앞당겼는데 새 마감보다 늦은 공부 일정이 있으면 "마감 전으로 옮길까요?"라고 묻는다.
   const [lateCount, setLateCount] = useState(0);
   const [isMovingLate, setIsMovingLate] = useState(false);
@@ -193,6 +199,34 @@ export default function AssignmentDetailPage({
       setSaveError(error instanceof Error ? error.message : "공부 일정을 지우지 못했어요.");
     } finally {
       setIsDeletingLeftover(false);
+    }
+  }
+
+  // 아직 표시 안 한 공부 일정을 모두 지우고, 학기 공부 계획이 다시 채우지 않게 표시한다. 공부가 하나도 없으면 표시만 한다.
+  async function handleRemoveStudy() {
+    setIsConfirmingRemoveStudy(false);
+    setIsRemovingStudy(true);
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      await removeAllPlannedStudyForAssignment(supabase, assignmentId);
+      setStudyBlocks(await loadAssignmentStudyBlocks(supabase, assignmentId));
+      setAssignment((current) => (current ? { ...current, skipStudyPlacement: true } : current));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "공부 일정을 빼지 못했어요.");
+    } finally {
+      setIsRemovingStudy(false);
+    }
+  }
+
+  // "공부 시간을 잡지 않는 과제"였다가 다시 자동 계획에 맡기고 싶을 때 — 표시만 푼다.
+  async function handleAllowStudy() {
+    setSaveError(null);
+    try {
+      await setAssignmentSkipStudyPlacement(createClient(), assignmentId, false);
+      setAssignment((current) => (current ? { ...current, skipStudyPlacement: false } : current));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "바꾸지 못했어요.");
     }
   }
 
@@ -430,7 +464,9 @@ export default function AssignmentDetailPage({
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <span className="text-sm text-slate-400 dark:text-slate-500">이 과제에 잡힌 공부</span>
                 {studyBlocks.length === 0 ? (
-                  <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">아직 없어요</p>
+                  <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                    {assignment.skipStudyPlacement ? "공부 시간을 잡지 않는 과제예요" : "아직 없어요"}
+                  </p>
                 ) : (
                   <ul className="mt-1 flex flex-col gap-1">
                     {studyBlocks.map((block) => (
@@ -447,14 +483,53 @@ export default function AssignmentDetailPage({
                     ))}
                   </ul>
                 )}
+                {assignment.skipStudyPlacement && studyBlocks.length > 0 && (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">공부 시간을 잡지 않는 과제예요 (지난 기록만 남아 있어요)</p>
+                )}
                 <button
                   type="button"
                   onClick={() => router.push(`/assignments/${assignmentId}/place`)}
                   className="mt-3 w-full rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
                 >
-                  {studyBlocks.length === 0 ? "공부 시간 잡기" : "공부 시간 더 잡기"}
+                  {studyBlocks.length === 0 || assignment.skipStudyPlacement ? "공부 시간 잡기" : "공부 시간 더 잡기"}
                 </button>
+                {/* 공부 시간을 아예 안 잡고 싶을 때(0055) — 자동 계획도 다시 채우지 않는다. */}
+                {assignment.skipStudyPlacement ? (
+                  <button
+                    type="button"
+                    onClick={handleAllowStudy}
+                    className="mt-2 w-full text-center text-xs font-semibold text-slate-500 underline dark:text-slate-400"
+                  >
+                    자동으로 공부 시간 잡기 다시 켜기
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      studyBlocks.filter((block) => block.status === "scheduled").length > 0 ? setIsConfirmingRemoveStudy(true) : handleRemoveStudy()
+                    }
+                    disabled={isRemovingStudy}
+                    className="mt-2 w-full text-center text-xs font-semibold text-slate-500 underline disabled:opacity-60 dark:text-slate-400"
+                  >
+                    {isRemovingStudy
+                      ? "빼는 중..."
+                      : studyBlocks.filter((block) => block.status === "scheduled").length > 0
+                        ? "공부 시간 모두 빼기"
+                        : "공부 시간 안 잡기"}
+                  </button>
+                )}
               </div>
+            )}
+
+            {isConfirmingRemoveStudy && (
+              <ConfirmDialog
+                title="공부 시간을 모두 뺄까요?"
+                message={"아직 하지 않은 공부 일정이 모두 지워지고, 자동으로 다시 잡지도 않아요.\n이미 한 공부 기록은 그대로 남아요."}
+                confirmLabel="모두 빼기"
+                cancelLabel="아니요"
+                onConfirm={handleRemoveStudy}
+                onCancel={() => setIsConfirmingRemoveStudy(false)}
+              />
             )}
 
             <div className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 p-4">

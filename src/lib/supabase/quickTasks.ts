@@ -84,6 +84,8 @@ export async function maybeCreateAssignmentForQuickTask(
     title: draft.title,
     due_date: dueDate,
     due_time: defaultDueTime(dueDate, dueTimeFromDraft),
+    // "공부 시간 자동으로 안 잡기"를 골랐으면 학기 공부 계획도 나중에 이 과제를 채우지 않게(0055).
+    skip_study_placement: draft.skipPlacement === true,
   };
 
   const { data, error } = await supabase.from("assignments").insert(insertPayload).select("id").single();

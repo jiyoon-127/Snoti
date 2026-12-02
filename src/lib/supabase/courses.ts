@@ -678,6 +678,8 @@ export type AssignmentDetail = AssignmentInput & {
   courseId: string;
   courseName: string;
   isCompleted: boolean;
+  // "공부 시간 안 잡기"(0055)
+  skipStudyPlacement: boolean;
 };
 
 // "과제 모아보기" 상세 화면용 — 어느 과목 소속인지까지 같이 필요해서 loadAssignmentById와 따로 둔다.
@@ -687,7 +689,7 @@ export async function loadAssignmentDetail(
 ): Promise<AssignmentDetail | null> {
   const { data, error } = await supabase
     .from("assignments")
-    .select("id, title, due_date, due_time, course_id, courses(name), is_completed")
+    .select("id, title, due_date, due_time, course_id, courses(name), is_completed, skip_study_placement")
     .eq("id", assignmentId)
     .maybeSingle();
 
@@ -704,6 +706,7 @@ export async function loadAssignmentDetail(
     courseId: data.course_id,
     courseName: (data.courses as { name: string } | null)?.name ?? "",
     isCompleted: data.is_completed,
+    skipStudyPlacement: data.skip_study_placement,
   };
 }
 

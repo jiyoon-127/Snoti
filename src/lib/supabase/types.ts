@@ -155,6 +155,7 @@ export type Database = {
           created_from_calendar_import_id: string | null;
           possible_duplicate_of_assignment_id: string | null;
           is_completed: boolean;
+          skip_study_placement: boolean;
           created_at: string;
         };
         Insert: {
@@ -166,6 +167,7 @@ export type Database = {
           created_from_calendar_import_id?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           is_completed?: boolean;
+          skip_study_placement?: boolean;
           created_at?: string;
         };
         Update: {
@@ -177,6 +179,7 @@ export type Database = {
           created_from_calendar_import_id?: string | null;
           possible_duplicate_of_assignment_id?: string | null;
           is_completed?: boolean;
+          skip_study_placement?: boolean;
           created_at?: string;
         };
         Relationships: [

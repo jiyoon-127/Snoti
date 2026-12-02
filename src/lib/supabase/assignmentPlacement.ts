@@ -85,6 +85,29 @@ export async function deleteUpcomingAssignmentStudyBlocks(supabase: TypedClient,
   if (error) throw new Error(error.message);
 }
 
+// 과제 상세 "공부 시간 모두 빼기"(0055) — 아직 완료·미완료로 표시되지 않은 공부 일정을 시간과 상관없이 모두 지우고
+// (지나간 것도 — 남겨 두면 홈 "못 한 공부"에서 다시 배치하라고 묻는다), 학기 공부 계획이 다시 채우지 않게 표시한다.
+// 이미 한 공부 기록(완료·미완료)은 리포트·스트릭 기록이라 남긴다.
+export async function removeAllPlannedStudyForAssignment(supabase: TypedClient, assignmentId: string): Promise<void> {
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("assignment_id", assignmentId)
+    .eq("tone", "study")
+    .eq("status", "scheduled");
+  if (error) throw new Error(error.message);
+  await setAssignmentSkipStudyPlacement(supabase, assignmentId, true);
+}
+
+export async function setAssignmentSkipStudyPlacement(
+  supabase: TypedClient,
+  assignmentId: string,
+  skip: boolean
+): Promise<void> {
+  const { error } = await supabase.from("assignments").update({ skip_study_placement: skip }).eq("id", assignmentId);
+  if (error) throw new Error(error.message);
+}
+
 // 집중 모드에서 공부 일정을 끝냈을 때, 그게 그 과제의 마지막 공부 일정이었는지 본다.
 // 맞으면(앞으로 남은 공부 일정이 없고 과제가 아직 미완료) 완료 화면에서 "과제도 끝났나요?"라고 묻는다.
 export async function loadAssignmentToConfirmDone(
@@ -225,6 +248,8 @@ export async function confirmAssignmentPlacement(
 ): Promise<void> {
   if (placed.length === 0) return;
   const userId = await requireUserId(supabase);
+  // 공부 시간을 다시 잡았으니 "공부 시간 안 잡기" 표시를 푼다(0055).
+  await setAssignmentSkipStudyPlacement(supabase, assignment.id, false);
   await saveScheduleBlocks(
     supabase,
     placed.map((block) => ({
@@ -249,6 +274,7 @@ export async function confirmAssignmentManual(
   minutes: number
 ): Promise<void> {
   const userId = await requireUserId(supabase);
+  await setAssignmentSkipStudyPlacement(supabase, assignment.id, false);
   await saveScheduleBlocks(supabase, [
     {
       user_id: userId,

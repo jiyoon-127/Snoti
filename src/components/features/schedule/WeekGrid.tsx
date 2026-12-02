@@ -2,11 +2,11 @@ import { TONE_GRID_STYLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { toDateOnly, toHourKst, scheduleBlockDisplayTitle, type WeekDayInfo } from "@/lib/scheduling/format";
 import { COURSE_COLOR_COUNT } from "@/lib/scheduling/courseColors";
+import { segmentsAt, timeSlotsFor, type CellSegment } from "@/components/features/schedule/weekGridLayout";
 import type { DeletedCalendarBlock } from "@/components/features/schedule/DeletedScheduleCard";
 
-// 대표 시간대 9~21시를 매시간 단위로 보여준다 (그 주에 실제 존재하는 시간대만 계산하는 대신,
-// 디자인이 깨지지 않는 선에서 단순하게 넓은 고정 범위를 쓰기로 함)
-const TIME_SLOTS = Array.from({ length: 13 }, (_, index) => 9 + index);
+// 과목·정기 일정이 없는 일정(가져온 개인 일정, 과목 없는 공부)의 색 — 범례에도 "개인 일정"으로 보여준다.
+const PERSONAL_DOT_CLASS = "bg-sky-400";
 
 // 요일 7칸을 한 화면에 다 넣다 보니 칸 하나가 너무 좁아서, 제목을 글자 1~2자만 보여주다 잘리는
 // 게 오히려 안 보이느니만 못했다(피드백) — 그래서 제목 텍스트는 포기하고, 대신 과목·정기 일정마다
@@ -19,15 +19,15 @@ const TIME_SLOTS = Array.from({ length: 13 }, (_, index) => 9 + index);
 // 소스 코드를 훑어서 어떤 클래스가 쓰였는지 찾는 방식과 안 맞는다 — teal/fuchsia의 "bg-*-400"은
 // 코드 어디에도 그 글자 그대로 적힌 적이 없어서(다른 색은 우연히 다른 화면에 그 글자가 있어서
 // 운 좋게 걸렸을 뿐), 실제로는 스타일이 아예 안 만들어져 점이 투명하게 보이는 버그가 있었다.
-// 그래서 각 색의 dot 클래스를 여기 배열에 "글자 그대로" 다 적어서, 8개 색 전부 확실히 빌드되게 한다.
+// 그래서 각 색의 dot 클래스를 여기 배열에 "글자 그대로" 다 적어서, 모든 색이 확실히 빌드되게 한다.
 const COURSE_COLOR_PALETTE: { border: string; bg: string; dot: string }[] = [
   { border: "border-rose-400", bg: "bg-rose-200 dark:bg-rose-500/40", dot: "bg-rose-400" },
   { border: "border-amber-400", bg: "bg-amber-200 dark:bg-amber-500/40", dot: "bg-amber-400" },
   { border: "border-emerald-400", bg: "bg-emerald-200 dark:bg-emerald-500/40", dot: "bg-emerald-400" },
   { border: "border-violet-400", bg: "bg-violet-200 dark:bg-violet-500/40", dot: "bg-violet-400" },
-  { border: "border-indigo-400", bg: "bg-indigo-200 dark:bg-indigo-500/40", dot: "bg-indigo-400" },
+  // 인디고·청록은 개인 일정의 하늘색과 헷갈려서(색 검사: 하늘색과 ΔE 13.5·12.1, 15 미만) 빼고 라임을 넣었다(2026-12-02).
+  { border: "border-lime-400", bg: "bg-lime-200 dark:bg-lime-500/40", dot: "bg-lime-400" },
   { border: "border-orange-400", bg: "bg-orange-200 dark:bg-orange-500/40", dot: "bg-orange-400" },
-  { border: "border-teal-400", bg: "bg-teal-200 dark:bg-teal-500/40", dot: "bg-teal-400" },
   { border: "border-fuchsia-400", bg: "bg-fuchsia-200 dark:bg-fuchsia-500/40", dot: "bg-fuchsia-400" },
 ];
 
@@ -63,42 +63,50 @@ function deadlineCourseIdsByDate(deadlines: { dateIso: string; courseId: string 
   return byDate;
 }
 
-function findBlock(
-  blocks: UiScheduleBlock[],
-  dateIso: string,
-  hour: number
-): UiScheduleBlock | undefined {
-  return blocks.find(
-    (block) => toDateOnly(block.startsAt) === dateIso && toHourKst(block.startsAt) === hour
-  );
-}
+// 칸 높이(h-7 = 28px)와 줄 사이 간격(gap-1.5 = 6px) — 다음 칸으로 이어지는 조각은 간격까지 덮어 한 막대처럼 보이게.
+const CELL_HEIGHT_PX = 28;
+const ROW_GAP_PX = 6;
+// 0분짜리(마감 표시)나 아주 짧은 일정도 눌러서 열 수 있게 최소 높이를 둔다.
+const MIN_SEGMENT_PX = 4;
 
 function GridCell({
-  block,
+  segments,
   courseColorIndexById,
   onSelect,
 }: {
-  block: UiScheduleBlock | undefined;
+  segments: CellSegment<UiScheduleBlock>[];
   courseColorIndexById: Map<string, number>;
   onSelect: (block: UiScheduleBlock) => void;
 }) {
-  if (!block) return <div className="h-7" />;
-
-  // 과목 일정이면 과목 id로, 정기 일정(과외·동아리 등)이면 routine id로 색을 고른다 — 둘 다
-  // courseColorIndexById 한 맵 안에 같이 들어있다(courseColors.ts, 과목 뒤에 정기 일정이 이어짐).
-  const legendId = block.courseId ?? block.routineId ?? null;
-  const style = legendId
-    ? COURSE_COLOR_PALETTE[resolveCourseColorIndex(legendId, courseColorIndexById)]
-    : TONE_GRID_STYLES[block.tone];
-
-  // 칸이 너무 좁아서 글자는 어차피 안 보이니, 색 막대로만 보여주고 제목은 aria-label로만 남긴다.
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(block)}
-      aria-label={scheduleBlockDisplayTitle(block)}
-      className={`block h-7 w-full rounded-md border-l-4 ${style.border} ${style.bg}`}
-    />
+    <div className="relative h-7">
+      {segments.map(({ block, topFraction, bottomFraction, startsHere, endsHere }) => {
+        // 과목 일정이면 과목 id로, 정기 일정(과외·동아리 등)이면 routine id로 색을 고른다 — 둘 다
+        // courseColorIndexById 한 맵 안에 같이 들어있다(courseColors.ts, 과목 뒤에 정기 일정이 이어짐).
+        const legendId = block.courseId ?? block.routineId ?? null;
+        const style = legendId
+          ? COURSE_COLOR_PALETTE[resolveCourseColorIndex(legendId, courseColorIndexById)]
+          : TONE_GRID_STYLES[block.tone];
+        const top = topFraction * CELL_HEIGHT_PX;
+        const height = Math.max(
+          MIN_SEGMENT_PX,
+          (bottomFraction - topFraction) * CELL_HEIGHT_PX + (endsHere ? 0 : ROW_GAP_PX)
+        );
+        // 칸이 너무 좁아서 글자는 어차피 안 보이니, 색 막대로만 보여주고 제목은 aria-label로만 남긴다.
+        return (
+          <button
+            key={block.id}
+            type="button"
+            onClick={() => onSelect(block)}
+            aria-label={startsHere ? scheduleBlockDisplayTitle(block) : `${scheduleBlockDisplayTitle(block)} (이어짐)`}
+            className={`absolute inset-x-0 block w-full border-l-4 ${startsHere ? "rounded-t-md" : ""} ${
+              endsHere ? "rounded-b-md" : ""
+            } ${style.border} ${style.bg}`}
+            style={{ top, height }}
+          />
+        );
+      })}
+    </div>
   );
 }
 
@@ -155,7 +163,9 @@ export function WeekGrid({
   onUndo?: (id: string) => void;
 }) {
   const courseLegend = courseLegendFrom(blocks);
+  const hasPersonal = blocks.some((block) => !block.courseId && !block.routineId);
   const deadlinesByDate = deadlineCourseIdsByDate(courseDeadlines);
+  const timeSlots = timeSlotsFor([...blocks, ...deletedBlocks]);
 
   return (
     <div className="overflow-x-auto">
@@ -190,13 +200,13 @@ export function WeekGrid({
         </div>
 
         <div className="mt-3 flex flex-col gap-1.5">
-          {TIME_SLOTS.map((hour) => (
+          {timeSlots.map((hour) => (
             <div key={hour} className="flex items-center gap-1">
               <div className="w-8 shrink-0 text-xs text-slate-300 dark:text-slate-600">{hour}</div>
               {weekDays.map((day) => (
                 <div key={day.dateIso} className="min-w-0 flex-1">
                   <GridCell
-                    block={findBlock(blocks, day.dateIso, hour)}
+                    segments={segmentsAt(blocks, day.dateIso, hour)}
                     courseColorIndexById={courseColorIndexById}
                     onSelect={onSelectBlock}
                   />
@@ -214,7 +224,7 @@ export function WeekGrid({
           ))}
         </div>
 
-        {courseLegend.length > 0 && (
+        {(courseLegend.length > 0 || hasPersonal) && (
           <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-slate-100 dark:border-slate-800 pt-2">
             {courseLegend.map((course) => (
               <span
@@ -227,6 +237,12 @@ export function WeekGrid({
                 {course.name}
               </span>
             ))}
+            {hasPersonal && (
+              <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PERSONAL_DOT_CLASS}`} />
+                개인 일정
+              </span>
+            )}
           </div>
         )}
       </div>

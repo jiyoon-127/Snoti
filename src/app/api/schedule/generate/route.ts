@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
     const { data: courses, error: coursesError } = await supabase
       .from("courses")
-      .select("id, name, grade_weight_assignment, assignments(id, title, due_date)");
+      .select("id, name, grade_weight_assignment, assignments(id, title, due_date, skip_study_placement)");
 
     if (coursesError) {
       return NextResponse.json({ error: coursesError.message }, { status: 500 });
@@ -123,6 +123,8 @@ export async function POST(request: Request) {
       for (const assignment of course.assignments ?? []) {
         if (!assignment.due_date) continue;
         if (alreadyPlacedAssignmentIds.has(assignment.id)) continue;
+        // 사용자가 "공부 시간 안 잡기"로 둔 과제(0055) — 공부 일정이 없어도 다시 채우지 않는다.
+        if (assignment.skip_study_placement) continue;
         const difficultyMultiplier = difficultyMinutesMultiplier(courseDifficulty.get(course.id));
         tasks.push({
           id: assignment.id,
