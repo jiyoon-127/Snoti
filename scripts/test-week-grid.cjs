@@ -15,7 +15,7 @@ require.extensions[".ts"] = (module, filename) => module._compile(ts.transpileMo
 }).outputText, filename);
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { timeSlotsFor, hourSpanOf, segmentsAt } = require("../src/components/features/schedule/weekGridLayout.ts");
+const { timeSlotsFor, hourSpanOf, segmentsAt, isAllDayBlock, allDayCoversDate, allDaySegmentsAt } = require("../src/components/features/schedule/weekGridLayout.ts");
 
 const day = "2026-12-07";
 const at = (hm) => `${day}T${hm}:00+09:00`;
@@ -61,4 +61,26 @@ test("자정을 넘기는 일정은 그날 23시 칸까지", () => {
   const late = { id: "i", startsAt: at("23:00"), endsAt: "2026-12-08T01:00:00+09:00" };
   assert.deepEqual(hourSpanOf(late), { first: 23, last: 23 });
   assert.deepEqual(brief(segmentsAt([late], day, 23)), [["i", 0, 1, true, true]]);
+});
+
+test("하루 종일 일정은 시간 칸이 아니라 종일 줄 — 걸친 날짜만, 끝나는 날(다음 날 0시)은 빼고", () => {
+  const allDay = { id: "j", startsAt: "2026-12-03T00:00:00+09:00", endsAt: "2026-12-04T00:00:00+09:00" };
+  assert.equal(isAllDayBlock(allDay), true);
+  assert.equal(isAllDayBlock(block("k", "09:00", "18:00")), false);
+  assert.equal(allDayCoversDate(allDay, "2026-12-03"), true);
+  assert.equal(allDayCoversDate(allDay, "2026-12-04"), false);
+  const threeDays = { id: "l", startsAt: "2026-12-03T00:00:00+09:00", endsAt: "2026-12-06T00:00:00+09:00" };
+  assert.deepEqual(
+    ["2026-12-02", "2026-12-03", "2026-12-05", "2026-12-06"].map((d) => allDayCoversDate(threeDays, d)),
+    [false, true, true, false]
+  );
+});
+
+test("진짜 하루 종일 일정은 그 주에 보이는 첫 칸부터 마지막 칸까지 이어진 막대", () => {
+  const allDay = { id: "m", startsAt: "2026-12-07T00:00:00+09:00", endsAt: "2026-12-08T00:00:00+09:00" };
+  const visible = [9, 10, 11, 12];
+  assert.deepEqual(brief(allDaySegmentsAt([allDay], day, 9, visible)), [["m", 0, 1, true, false]]);
+  assert.deepEqual(brief(allDaySegmentsAt([allDay], day, 10, visible)), [["m", 0, 1, false, false]]);
+  assert.deepEqual(brief(allDaySegmentsAt([allDay], day, 12, visible)), [["m", 0, 1, false, true]]);
+  assert.deepEqual(allDaySegmentsAt([allDay], "2026-12-08", 9, visible), []);
 });

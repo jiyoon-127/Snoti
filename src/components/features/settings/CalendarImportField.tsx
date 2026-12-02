@@ -12,6 +12,9 @@ import {
   setCalendarAutoSyncEnabled,
   renameCalendarImport,
   deleteCalendarImport,
+  countImportCreatedAssignments,
+  keepImportCreatedAssignments,
+  restoreSkippedImportEvent,
   dismissImportAssignmentOffer,
   loadPendingImportAssignmentOffers,
   type CalendarImportSummary,
@@ -19,7 +22,7 @@ import {
 import { loadCourseSummaries, createAssignmentForScheduleBlock, createNamedCourse, type SavedCourseSummary } from "@/lib/supabase/courses";
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { learnCalendarImportTitleAlias } from "@/lib/supabase/calendarImportTitleAliases";
-import type { PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
+import type { PendingAssignmentCandidate, SkippedImportEvent } from "@/lib/scheduling/syncCalendarImport";
 
 // 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
 // 안내 속 주소는 휴대폰에서 길게 눌러 복사하기 어려워서, 눌러서 바로 복사되는 칸으로 보여준다.
@@ -175,6 +178,13 @@ export function CalendarImportField() {
   const [savingCategory, setSavingCategory] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   // KLMS 과목 코드로 "새 과목 만들기" — 코드별 입력 중인 이름, 방금 만든 과목(과목 화면으로 가는 링크용).
+  // 지운 적 있는데 원본에 아직 있어서 다시 나온 일정(0057) — "다시 추가할까요?"로 먼저 묻는다.
+  const [skippedEvents, setSkippedEvents] = useState<SkippedImportEvent[]>([]);
+  const [restoringUid, setRestoringUid] = useState<string | null>(null);
+  const [registeredAssignments, setRegisteredAssignments] = useState<{ id: string; title: string }[]>([]);
+  const [importToDelete, setImportToDelete] = useState<{ id: string; label: string; assignmentCount: number } | null>(
+    null
+  );
   const [newCourseNames, setNewCourseNames] = useState<Record<string, string>>({});
   const [createdCourses, setCreatedCourses] = useState<{ id: string; name: string }[]>([]);
 
@@ -291,11 +301,25 @@ export function CalendarImportField() {
     }
   }
 
-  async function handleDeleteImport(importId: string) {
+  // 🗑을 누르면 바로 지우지 않고 확인부터 — 그 캘린더 일정으로 등록한 과제가 있으면 남길지 함께 묻는다.
+  async function requestDeleteImport(item: { id: string; label: string }) {
+    setListError(null);
+    try {
+      const assignmentCount = await countImportCreatedAssignments(createClient(), item.id);
+      setImportToDelete({ ...item, assignmentCount });
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "삭제하지 못했어요.");
+    }
+  }
+
+  async function handleDeleteImport(importId: string, keepAssignments: boolean) {
+    setImportToDelete(null);
     setDeletingId(importId);
     setListError(null);
     try {
       const supabase = createClient();
+      // 과제를 남기면 가져오기와의 연결만 끊는다 — 안 끊으면 가져오기를 지울 때 함께 지워진다(0021).
+      if (keepAssignments) await keepImportCreatedAssignments(supabase, importId);
       await deleteCalendarImport(supabase, importId);
       setImports((current) => (current ?? []).filter((item) => item.id !== importId));
     } catch (error) {
@@ -348,6 +372,7 @@ export function CalendarImportField() {
     const ignored = readIgnoredTitleTokens();
     setPendingTitleTokens(unmappedTokens.filter((item) => !ignored.has(item.token)));
     setPendingAssignments((current) => mergeOffers(assignmentCandidates, current));
+    setSkippedEvents(body.skippedEvents ?? []);
     if ((unmapped.length > 0 || unmappedTokens.length > 0 || assignmentCandidates.length > 0) && courses === null) {
       try {
         const supabase = createClient();
@@ -389,6 +414,27 @@ export function CalendarImportField() {
       setListError(error instanceof Error ? error.message : "동기화에 실패했어요.");
     } finally {
       setSyncingItemId(null);
+    }
+  }
+
+  // [추가] — 캘린더에 다시 넣고, 원본 주소가 있으면 그 캘린더를 바로 다시 동기화해서 과목 분류·과제 등록 질문이 이어지게.
+  async function handleRestoreSkipped(event: SkippedImportEvent) {
+    setRestoringUid(event.uid);
+    setListError(null);
+    try {
+      await restoreSkippedImportEvent(createClient(), event);
+      const remaining = new Set(skippedEvents.filter((item) => item.uid !== event.uid).map((item) => item.uid));
+      setSkippedEvents((current) => current.filter((item) => item.uid !== event.uid));
+      const source = (imports ?? []).find((item) => item.id === event.importId);
+      if (source?.sourceUrl) {
+        await performSync(source.label, { sourceUrl: source.sourceUrl });
+        // 다시 동기화하면 [빼기]로 넘긴 일정이 또 돌아오므로, 아직 묻던 것만 남긴다.
+        setSkippedEvents((current) => current.filter((item) => remaining.has(item.uid)));
+      }
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : "다시 추가하지 못했어요.");
+    } finally {
+      setRestoringUid(null);
     }
   }
 
@@ -465,7 +511,7 @@ export function CalendarImportField() {
     setAssignmentActionError(null);
     try {
       const supabase = createClient();
-      await createAssignmentForScheduleBlock(supabase, {
+      const created = await createAssignmentForScheduleBlock(supabase, {
         blockId: candidate.blockId,
         courseId: candidate.courseId,
         title: candidate.title,
@@ -473,6 +519,8 @@ export function CalendarImportField() {
         ...(candidate.isAllDay ? { dueTime: allDayDueTimes[candidate.blockId] ?? "23:59" } : {}),
       });
       setPendingAssignments((current) => current.filter((item) => item.blockId !== candidate.blockId));
+      // 가져온 일정은 과제(마감)가 되고 캘린더에서 사라진다 — 공부 시간은 따로 새로 잡도록 바로 갈 수 있게 모아 둔다.
+      setRegisteredAssignments((current) => [...current, { id: created.id, title: created.title }]);
     } catch (error) {
       setAssignmentActionError(error instanceof Error ? error.message : "과제로 등록하지 못했어요.");
     } finally {
@@ -642,6 +690,24 @@ export function CalendarImportField() {
         </div>
       )}
 
+      {registeredAssignments.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1.5 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            과제로 등록했어요. 공부 시간은 새로 잡아요
+          </p>
+          {registeredAssignments.map((assignment) => (
+            <a
+              key={assignment.id}
+              href={`/assignments/${assignment.id}/place`}
+              className="flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-200"
+            >
+              <span className="min-w-0 truncate">{assignment.title}</span>
+              <span className="shrink-0 font-semibold underline">공부 시간 잡기 →</span>
+            </a>
+          ))}
+        </div>
+      )}
+
       {createdCourses.length > 0 && (
         <div className="mt-3 flex flex-col gap-1 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
           <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -715,6 +781,53 @@ export function CalendarImportField() {
             </>
           )}
           {titleTokenError && <p className="text-xs text-rose-600 dark:text-rose-400">{titleTokenError}</p>}
+        </div>
+      )}
+
+      {/* 지운 일정이 다시 나왔을 때 — "과제로 등록할까요?"보다 먼저 묻는다. [빼기]·[모두 삭제]는 계속 빼 둔다. */}
+      {skippedEvents.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-slate-100 p-3 dark:bg-slate-800">
+          <HelpText
+            className=""
+            size="xs"
+            textClassName="font-semibold text-slate-700 dark:text-slate-200"
+            text="지난번에 지운 일정이에요. 다시 추가할까요?"
+            more="원본 캘린더에는 아직 있어서 다시 나왔어요. 추가하지 않으면 다음 동기화 때도 넣지 않아요."
+          />
+          {skippedEvents.map((event) => (
+            <div key={event.uid} className="flex items-center gap-2 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{event.title}</p>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  {formatKoreanDateWithWeekday(new Date(Date.parse(event.startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10))}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRestoreSkipped(event)}
+                disabled={restoringUid !== null}
+                className="shrink-0 rounded-lg bg-sky-500 px-2.5 py-1 text-xs font-bold text-white disabled:opacity-60"
+              >
+                {restoringUid === event.uid ? "추가 중..." : "추가"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSkippedEvents((current) => current.filter((item) => item.uid !== event.uid))}
+                disabled={restoringUid !== null}
+                className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-500 disabled:opacity-60 dark:border-slate-700 dark:text-slate-400"
+              >
+                빼기
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSkippedEvents([])}
+            disabled={restoringUid !== null}
+            className="self-end text-xs font-semibold text-slate-600 underline disabled:opacity-60 dark:text-slate-300"
+          >
+            모두 삭제
+          </button>
         </div>
       )}
 
@@ -832,7 +945,7 @@ export function CalendarImportField() {
               )}
               <button
                 type="button"
-                onClick={() => handleDeleteImport(item.id)}
+                onClick={() => requestDeleteImport(item)}
                 disabled={deletingId === item.id}
                 aria-label={`${item.label} 삭제`}
                 className="shrink-0 text-slate-300 dark:text-slate-600 disabled:opacity-40"
@@ -849,6 +962,68 @@ export function CalendarImportField() {
         </div>
       )}
       {listError && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{listError}</p>}
+
+      {importToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-6"
+          onClick={() => setImportToDelete(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-import-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 dark:bg-slate-900"
+          >
+            <h2 id="delete-import-title" className="text-lg font-bold text-slate-900 dark:text-slate-50">
+              &lsquo;{importToDelete.label}&rsquo; 가져오기를 지울까요?
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              가져온 일정이 스노티에서 지워져요. 원래 캘린더는 그대로예요.
+            </p>
+            {importToDelete.assignmentCount > 0 && (
+              <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                이 캘린더 일정으로 등록한 과제 {importToDelete.assignmentCount}개는 어떻게 할까요?
+              </p>
+            )}
+            <div className="mt-5 flex flex-col gap-2">
+              {importToDelete.assignmentCount > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteImport(importToDelete.id, true)}
+                    className="rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
+                  >
+                    과제는 남기고 지우기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteImport(importToDelete.id, false)}
+                    className="rounded-xl border border-rose-200 py-3 text-sm font-semibold text-rose-600 dark:border-rose-500/30 dark:text-rose-400"
+                  >
+                    과제도 함께 지우기
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteImport(importToDelete.id, false)}
+                  className="rounded-xl bg-rose-500 py-3 text-sm font-bold text-white"
+                >
+                  지우기
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setImportToDelete(null)}
+                className="py-2 text-sm font-semibold text-slate-500 dark:text-slate-400"
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

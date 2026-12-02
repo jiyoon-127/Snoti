@@ -125,6 +125,18 @@ export type SyncResult = {
   // 것처럼 과제로 등록할지도 미리 물어보면 좋겠다"는 피드백으로 바로 등록하지 않고 여기 후보로만
   // 담아서, 설정 화면에서 사용자가 하나씩(또는 한 번에) 확인하고 등록하게 바꿨다.
   pendingAssignmentCandidates: PendingAssignmentCandidate[];
+  // 사용자가 지운 적 있는 일정이 원본에 아직 있어서 다시 나온 것 — 캘린더에 바로 넣지 않고 "다시 추가할까요?"로
+  // 먼저 묻는다(0057). 마감(끝)이 지난 것은 뺀다.
+  skippedEvents: SkippedImportEvent[];
+};
+
+export type SkippedImportEvent = {
+  importId: string;
+  uid: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  category: string | null;
 };
 
 // calendar_imports 행 하나(importId)에 새로 파싱한 이벤트들을 반영한다: external_uid가 이미 있으면
@@ -153,6 +165,15 @@ export async function syncIcsEventsIntoScheduleBlocks(
       .filter((row): row is typeof row & { external_uid: string } => row.external_uid !== null)
       .map((row) => [row.external_uid, row])
   );
+
+  // 사용자가 지운 가져온 일정(0057) — 다시 넣지 않고 "다시 추가할까요?"로 따로 묻는다.
+  const { data: skippedRows, error: skippedError } = await supabase
+    .from("calendar_import_skipped_events")
+    .select("external_uid")
+    .eq("calendar_import_id", importId);
+  // 표가 아직 없으면(0057 실행 전) 예전처럼 다시 가져온다 — 동기화 자체가 깨지면 안 된다.
+  const skippedUids = new Set(skippedError ? [] : (skippedRows ?? []).map((row) => row.external_uid));
+  const skippedEvents: SkippedImportEvent[] = [];
 
   const seenUids = new Set<string>();
   const toInsert: ScheduleBlockInsert[] = [];
@@ -190,6 +211,19 @@ export async function syncIcsEventsIntoScheduleBlocks(
   for (const event of events) {
     seenUids.add(event.uid);
     const existing = existingByUid.get(event.uid);
+    if (!existing && skippedUids.has(event.uid)) {
+      if (Date.parse(event.dtend) >= Date.now()) {
+        skippedEvents.push({
+          importId,
+          uid: event.uid,
+          title: event.summary,
+          startsAt: event.dtstart,
+          endsAt: event.dtend,
+          category: event.category ?? null,
+        });
+      }
+      continue;
+    }
     const previousCourseId = existing?.course_id ?? null;
     const autoCourseId = event.category ? courseMappings.get(event.category) ?? null : null;
     // 과목 코드로 못 찾았으면(또는 애초에 코드가 없는 캘린더면) 제목에 과목명이 들어있는지로
@@ -359,5 +393,6 @@ export async function syncIcsEventsIntoScheduleBlocks(
       exampleTitle,
     })),
     pendingAssignmentCandidates,
+    skippedEvents,
   };
 }

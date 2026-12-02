@@ -11,6 +11,7 @@ import { PreferredWindowsField } from "@/components/features/settings/PreferredW
 import { SleepScheduleField } from "@/components/features/settings/SleepScheduleField";
 import { NotificationTypesField } from "@/components/features/settings/NotificationTypesField";
 import { StatusCardField } from "@/components/features/settings/StatusCardField";
+import { AccountDeleteField } from "@/components/features/settings/AccountDeleteField";
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
@@ -429,6 +430,7 @@ export default function SettingsPage() {
                   </button>
                 </>
               )}
+              <AccountDeleteField />
             </SettingsSection>
           </div>
         )}

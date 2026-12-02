@@ -64,3 +64,38 @@ export function segmentsAt<B extends TimedBlock>(blocks: B[], dateIso: string, h
       return [{ block, topFraction, bottomFraction, startsHere, endsHere }];
     });
 }
+
+// 하루 종일 일정(가져온 캘린더의 종일 일정 — 한국 시간 0시~다음 날 0시로 저장, ics.ts) — 시간 칸에 그리면
+// 0~23시 전체를 덮는 큰 막대가 되고 시간 범위도 0시부터로 늘어나서, 시간 칸 대신 "종일" 줄에 따로 보여준다.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function isAllDayBlock(block: TimedBlock): boolean {
+  return Date.parse(block.endsAt) - Date.parse(block.startsAt) >= DAY_MS;
+}
+
+// 하루 종일 일정이 이 날짜에 걸치는지 — 끝(다음 날 0시)은 포함하지 않는다. 여러 날짜리면 걸친 날마다.
+export function allDayCoversDate(block: TimedBlock, dateIso: string): boolean {
+  return toDateOnly(block.startsAt) <= dateIso && dateIso < toDateOnly(block.endsAt);
+}
+
+// 진짜 하루 종일 일정(공휴일·행사 등 — 과제로 등록된 마감 표시는 화면에서 이미 빠진다)은 그 주에 보이는 가장 이른 칸부터
+// 가장 늦은 칸까지 세로 막대로 그린다(2026-12-02). 0~23시 전체로 그리면 시간 범위가 0시부터로 늘어났고,
+// 따로 "종일" 줄에 두면 눈에 잘 안 띄었다. 시간 범위(timeSlotsFor)는 하루 종일 일정을 빼고 계산한다.
+export function allDaySegmentsAt<B extends TimedBlock>(
+  blocks: B[],
+  dateIso: string,
+  hour: number,
+  visibleHours: number[]
+): CellSegment<B>[] {
+  const first = visibleHours[0];
+  const last = visibleHours[visibleHours.length - 1];
+  return blocks
+    .filter((block) => allDayCoversDate(block, dateIso))
+    .map((block) => ({
+      block,
+      topFraction: 0,
+      bottomFraction: 1,
+      startsHere: hour === first,
+      endsHere: hour === last,
+    }));
+}

@@ -780,9 +780,10 @@ export async function createAssignmentForScheduleBlock(
   // (직접 입력/강의계획서로 만든 과제는 이 값이 없어서 캘린더를 지워도 안 건드려진다).
   const { data: existingBlock } = await supabase
     .from("schedule_blocks")
-    .select("calendar_import_id, starts_at, ends_at")
+    .select("calendar_import_id, starts_at, ends_at, tone")
     .eq("id", input.blockId)
     .maybeSingle();
+  const isImported = Boolean(existingBlock?.calendar_import_id);
 
   // 0분짜리 일정(외부 캘린더의 "18:00 마감" 같은 마감 표시)이면 그 시각을 과제 마감 시각으로 쓴다 —
   // 예전엔 항상 기본값 23:59로 저장돼서 실제 마감(18:00)과 달랐다. 길이가 있는 일정은 그대로 23:59.
@@ -818,12 +819,14 @@ export async function createAssignmentForScheduleBlock(
   // possible_duplicate_of_assignment_id도 같이 지운다 — 등록 전에 "같은 과제일 수도 있어요"로
   // 표시돼 있던 거면, 이제 이 블록 자체가 진짜 과제가 됐으니 그 표시가 남아있으면 안 된다(남아있으면
   // 캘린더의 중복 배너가 계속 뜨고, "맞아요, 지우기"를 누르면 방금 등록한 과제 일정이 그대로 삭제돼버림).
+  // 단, 가져온 캘린더 일정이면 공부로 바꾸지 않는다 — 그 일정은 "과제로 등록된 마감 표시"로만 남고 화면에서 사라지며
+  // (isRegisteredImportMarker), 공부 일정은 따로 새로 잡는다(2026-12-02). 하루 종일 일정이 공부가 되면 리포트·알림이 꼬였다.
   const { error: linkError } = await supabase
     .from("schedule_blocks")
     .update({
       course_id: input.courseId,
       assignment_id: assignment.id,
-      tone: "study",
+      tone: isImported ? existingBlock?.tone ?? "personal" : "study",
       possible_duplicate_of_assignment_id: null,
     })
     .eq("id", input.blockId);

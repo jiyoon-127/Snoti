@@ -35,7 +35,7 @@ async function loadCardsByUser(supabase: TypedClient, userIds: string[], nowIso:
   const [blocks, assignments] = await Promise.all([
     supabase
       .from("schedule_blocks")
-      .select("user_id, tone, title, starts_at, ends_at, status, calendar_import_id, courses(name)")
+      .select("user_id, tone, title, starts_at, ends_at, status, calendar_import_id, assignment_id, courses(name)")
       .in("user_id", userIds)
       .neq("status", "incomplete") // 못 해서 다른 시간으로 옮긴 공부는 뺀다
       .gte("starts_at", `${today}T00:00:00+09:00`)
@@ -54,6 +54,8 @@ async function loadCardsByUser(supabase: TypedClient, userIds: string[], nowIso:
   for (const row of blocks.data ?? []) {
     // 하루 종일 일정(공휴일 등)과 0분짜리 마감 표시는 "지금/다음 일정"이 아니다.
     if (isImportedAllDayEvent(row) || Date.parse(row.starts_at) === Date.parse(row.ends_at)) continue;
+    // 과제로 등록된 가져온 일정은 마감 표시일 뿐 — 화면에서처럼 여기서도 뺀다(마감은 "오늘 마감" 줄에 나온다).
+    if (row.calendar_import_id && row.assignment_id) continue;
     const courseName = (row.courses as { name: string } | null)?.name ?? null;
     const list = blocksByUser.get(row.user_id) ?? [];
     list.push({

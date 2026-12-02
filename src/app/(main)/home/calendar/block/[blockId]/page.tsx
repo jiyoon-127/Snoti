@@ -246,6 +246,11 @@ export default function ScheduleBlockDetailPage({
           ? { dueDate: importedEventDeadline(block.startsAt, block.endsAt).dueDate, dueTime: linkDueTime }
           : { dueDate: toDateOnly(block.startsAt) }),
       });
+      // 가져온 일정은 이제 과제(마감)가 되고 캘린더에서 사라진다 — 바로 그 과제의 공부 시간을 잡으러 간다(2026-12-02).
+      if (block.calendarImportId) {
+        router.replace(`/assignments/${created.id}/place`);
+        return;
+      }
       const courseName =
         block.courseName ?? (linkCourses ?? []).find((entry) => entry.id === courseId)?.name ?? null;
       setBlock((current) =>
@@ -1034,7 +1039,7 @@ export default function ScheduleBlockDetailPage({
                 <HelpText
                   className="px-1"
                   text="다른 캘린더에서 가져온 일정이에요"
-                  more="자동 정기 동기화가 켜져 있으면, 여기서 지워도 다음 동기화 때 다시 나타날 수 있어요."
+                  more="여기서 지우면 다음 동기화 때 다시 넣지 않아요. 대신 '지난번에 지운 일정이에요'로 한 번 물어봐요."
                 />
                 {linkCourses && linkCourses.length > 0 && (
                   <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">

@@ -51,6 +51,14 @@ export function isDuringSleep(iso: string, sleep: SleepSchedule | null | undefin
 
 // 한 사용자에 대해, 지금 알림을 보낼 공부를 고른다.
 // studyBlocks: 그 사용자의 공부 블록(최소한 알림 후보와 같은 날 것들) — 첫 공부·쉰 시간 판단에 쓴다.
+// 과제로 등록한 가져온 마감 표시(하루 종일 0시~다음 날 0시, 또는 0분짜리)는 공부 일정(tone study)이지만 실제 공부가
+// 아니다 — 알림 대상·"첫 공부/쉰 시간" 판단에서 뺀다. 안 빼면 수면 시간이 없는 사람에게 밤 12시에 알림이 갔다.
+const DAY_MS = 24 * 60 * MINUTE_MS;
+function isRealStudyBlock(block: { startsAt: string; endsAt: string }): boolean {
+  const length = Date.parse(block.endsAt) - Date.parse(block.startsAt);
+  return length > 0 && length < DAY_MS;
+}
+
 export function pickFocusStartBlocks(input: {
   now: string;
   studyBlocks: FocusStudyBlock[];
@@ -63,8 +71,9 @@ export function pickFocusStartBlocks(input: {
   const now = Date.parse(input.now);
   const lookaheadEnd = now + FOCUS_START_LOOKAHEAD_MINUTES * MINUTE_MS;
   let remaining = (input.dailyLimit ?? FOCUS_START_DEFAULT_DAILY_LIMIT) - input.alertsSentToday;
+  const studyBlocks = input.studyBlocks.filter(isRealStudyBlock);
 
-  const due = input.studyBlocks
+  const due = studyBlocks
     .filter((block) => {
       const start = Date.parse(block.startsAt);
       return block.status === "scheduled" && start > now && start <= lookaheadEnd;
@@ -80,7 +89,7 @@ export function pickFocusStartBlocks(input: {
     const start = Date.parse(block.startsAt);
     const day = kstParts(block.startsAt).date;
     // 같은 날, 이 공부보다 먼저 시작하는 공부들 중 가장 늦게 끝나는 시각 = 쉬기 시작한 시각.
-    const previousEnds = input.studyBlocks
+    const previousEnds = studyBlocks
       .filter(
         (other) =>
           other.id !== block.id && kstParts(other.startsAt).date === day && Date.parse(other.startsAt) < start

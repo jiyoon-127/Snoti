@@ -124,9 +124,19 @@ export function GoogleCalendarSyncField() {
         </a>
       ) : status.needsReconnect ? (
         <>
-          <p className="mt-3 text-xs text-rose-600 dark:text-rose-400">
-            Google 연결이 끊겼어요. 다시 연결해야 일정이 계속 들어가요
-          </p>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="text-xs text-rose-600 dark:text-rose-400">
+              Google 연결이 끊겼어요. 다시 연결해야 일정이 계속 들어가요
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsConfirmingDisconnect(true)}
+              disabled={busy !== null}
+              className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300"
+            >
+              {busy === "disconnect" ? "해제하는 중..." : "연결 해제"}
+            </button>
+          </div>
           <a
             href={CONNECT_URL}
             className="mt-2 flex w-full items-center justify-center rounded-xl bg-sky-500 py-3 text-sm font-bold text-white"
@@ -136,9 +146,23 @@ export function GoogleCalendarSyncField() {
         </>
       ) : (
         <>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            연결됨{status.lastSyncedAt ? ` · 마지막 반영 ${timeLabel(status.lastSyncedAt)}` : ""}
-          </p>
+          {/* 연결 해제가 카드 맨 아래 작은 글씨라 안 보였다 — 상태 줄 오른쪽에 버튼으로 둔다. */}
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+              <span className="truncate">
+                연결됨{status.lastSyncedAt ? ` · 마지막 반영 ${timeLabel(status.lastSyncedAt)}` : ""}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsConfirmingDisconnect(true)}
+              disabled={busy !== null}
+              className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300"
+            >
+              {busy === "disconnect" ? "해제하는 중..." : "연결 해제"}
+            </button>
+          </div>
           {status.lastError && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{status.lastError}</p>}
           <button
             type="button"
@@ -166,14 +190,6 @@ export function GoogleCalendarSyncField() {
           <p className="mt-2 text-xs leading-5 text-slate-400 dark:text-slate-500">
             구독 주소도 추가해 두었다면 Google에서 지워주세요(두 번 보여요).
           </p>
-          <button
-            type="button"
-            onClick={() => setIsConfirmingDisconnect(true)}
-            disabled={busy !== null}
-            className="mt-2 text-xs font-semibold text-slate-500 underline dark:text-slate-400 disabled:opacity-60"
-          >
-            {busy === "disconnect" ? "해제하는 중..." : "연결 해제"}
-          </button>
         </>
       )}
 

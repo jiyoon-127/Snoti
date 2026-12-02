@@ -61,6 +61,60 @@ export async function deleteCalendarImport(supabase: TypedClient, importId: stri
   }
 }
 
+// 가져오기를 지우면 그 캘린더 일정으로 "과제로 등록"한 과제도 함께 지워진다(created_from_calendar_import_id가
+// on delete cascade, 0021). 지우기 전에 몇 개인지 알려주고, 남기기로 하면 연결만 끊어 과제를 살린다.
+export async function countImportCreatedAssignments(supabase: TypedClient, importId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from("assignments")
+    .select("id", { count: "exact", head: true })
+    .eq("created_from_calendar_import_id", importId);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+export async function keepImportCreatedAssignments(supabase: TypedClient, importId: string): Promise<void> {
+  const { error } = await supabase
+    .from("assignments")
+    .update({ created_from_calendar_import_id: null })
+    .eq("created_from_calendar_import_id", importId);
+  if (error) throw new Error(error.message);
+}
+
+// "지난번에 지운 일정이에요. 다시 추가할까요?"에서 [추가] — 지운 기록(0057)을 지우고 캘린더에 다시 넣는다.
+// 과목 분류·과제 등록 질문은 그다음 동기화가 평소처럼 한다(화면에서 이어서 동기화한다).
+export async function restoreSkippedImportEvent(
+  supabase: TypedClient,
+  event: { importId: string; uid: string; title: string; startsAt: string; endsAt: string; category: string | null }
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("로그인 상태를 확인할 수 없어요. 새로고침 후 다시 시도해주세요.");
+
+  const { error: unskipError } = await supabase
+    .from("calendar_import_skipped_events")
+    .delete()
+    .eq("calendar_import_id", event.importId)
+    .eq("external_uid", event.uid);
+  if (unskipError) throw new Error(unskipError.message);
+
+  const { error: insertError } = await supabase.from("schedule_blocks").insert({
+    user_id: user.id,
+    title: event.title,
+    tone: "personal",
+    starts_at: event.startsAt,
+    ends_at: event.endsAt,
+    is_ai_placed: false,
+    calendar_import_id: event.importId,
+    external_uid: event.uid,
+    external_category: event.category,
+    external_title: event.title,
+    external_starts_at: event.startsAt,
+    external_ends_at: event.endsAt,
+  });
+  if (insertError) throw new Error(insertError.message);
+}
+
 export async function setCalendarAutoSyncEnabled(
   supabase: TypedClient,
   importId: string,

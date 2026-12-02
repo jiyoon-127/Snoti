@@ -332,6 +332,16 @@ const SCHEDULE_BLOCK_WITH_COURSE_SELECT =
   // 새 시험 필드가 아직 없는 DB에서도 기존 홈/캘린더를 조회할 수 있다.
   "*, courses(name), duplicate_assignment:assignments!schedule_blocks_possible_duplicate_of_assignment_id_fkey(title)";
 
+// 가져온 캘린더 일정을 "과제로 등록"하면 그 일정은 과제(마감)가 되고 화면에서는 사라진다(2026-12-02). DB 행은
+// 다음 동기화가 같은 일정을 알아보는 데 쓰려고 남겨 둔다 — 지우면 다시 들어와 또 "과제로 등록할까요?"를 묻는다.
+// 이 표시용 행은 화면·공부 통계·알림·자동 공부 계획 어디서도 공부로 세지 않는다.
+export function isRegisteredImportMarker(block: {
+  calendarImportId?: string | null;
+  assignmentId?: string | null;
+}): boolean {
+  return Boolean(block.calendarImportId && block.assignmentId);
+}
+
 // 화면에서 쓰는 범위 조회 — from~to(둘 다 KST 날짜) 사이에 시작하는 일정을 시간순으로 가져온다.
 export async function loadScheduleBlocks(
   supabase: TypedClient,
@@ -358,7 +368,7 @@ export async function loadScheduleBlocks(
     throw new Error(error.message);
   }
 
-  return (data ?? []).map(toUiScheduleBlock);
+  return (data ?? []).map(toUiScheduleBlock).filter((block) => !isRegisteredImportMarker(block));
 }
 
 // AI 배치 이유 화면(`/semester/schedule-preview/[blockId]`)에서 블록 하나만 조회할 때 쓴다.
@@ -618,7 +628,25 @@ export async function setScheduleBlockLocked(supabase: TypedClient, blockId: str
 }
 
 // 캘린더에서 일정을 탭해 "삭제"를 확정하면 쓴다.
+// 가져온 캘린더 일정을 지우기 전에 원본 고유번호를 기억해 둔다 — 다음 동기화가 다시 가져오지 않게(0057).
+async function rememberSkippedImportEvent(supabase: TypedClient, blockId: string): Promise<void> {
+  const { data } = await supabase
+    .from("schedule_blocks")
+    .select("calendar_import_id, external_uid")
+    .eq("id", blockId)
+    .maybeSingle();
+  if (!data?.calendar_import_id || !data.external_uid) return;
+  const { error } = await supabase
+    .from("calendar_import_skipped_events")
+    .upsert(
+      { calendar_import_id: data.calendar_import_id, external_uid: data.external_uid },
+      { onConflict: "calendar_import_id,external_uid", ignoreDuplicates: true }
+    );
+  if (error) throw new Error(error.message);
+}
+
 export async function deleteScheduleBlockById(supabase: TypedClient, blockId: string): Promise<void> {
+  await rememberSkippedImportEvent(supabase, blockId);
   // AI가 배치한 공부를 지웠으면 기록한다 — 행이 사라지므로 언제 만들어진 추천이었는지도 같이 남긴다.
   const { data: before } = await supabase
     .from("schedule_blocks")
@@ -702,10 +730,10 @@ export async function confirmCalendarImportDuplicate(supabase: TypedClient, bloc
 
       const { error: linkError } = await supabase
         .from("schedule_blocks")
+        // 공부로 바꾸지 않는다 — 과제로 등록된 가져온 일정은 마감 표시로만 남고 화면에서 숨는다(isRegisteredImportMarker).
         .update({
           assignment_id: assignmentId,
           course_id: assignment?.course_id ?? null,
-          tone: "study",
           possible_duplicate_of_assignment_id: null,
         })
         .eq("id", blockId);
@@ -716,9 +744,15 @@ export async function confirmCalendarImportDuplicate(supabase: TypedClient, bloc
     }
   }
 
-  // tone='personal'로 한정해서 지운다 — 이미 study로 바뀐(=이미 과제로 등록된) 블록은
-  // 이 함수로 실수로라도 지워지지 않게 하는 안전장치.
-  const { error } = await supabase.from("schedule_blocks").delete().eq("id", blockId).eq("tone", "personal");
+  // 과제와 연결 안 된 개인 일정만 지운다 — 이미 과제로 등록된 블록이 실수로라도 지워지지 않게 하는 안전장치.
+  // 지운 일정은 다음 동기화 때 다시 가져오지 않는다(0057) — 안 그러면 다시 들어와 "같은 과제" 배너가 또 떴다.
+  await rememberSkippedImportEvent(supabase, blockId);
+  const { error } = await supabase
+    .from("schedule_blocks")
+    .delete()
+    .eq("id", blockId)
+    .eq("tone", "personal")
+    .is("assignment_id", null);
   if (error) {
     throw new Error(error.message);
   }

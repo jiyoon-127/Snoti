@@ -1,14 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  calendarApi,
-  isGoogleCalendarConfigured,
-  refreshAccessToken,
-  revokeToken,
-  unsealToken,
-} from "@/lib/googleCalendar/google";
+import { isGoogleCalendarConfigured } from "@/lib/googleCalendar/google";
 import { syncGoogleCalendarForUser } from "@/lib/googleCalendar/exportSync";
+import { disconnectGoogleCalendar } from "@/lib/googleCalendar/disconnect";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -59,17 +54,7 @@ export async function POST(request: Request) {
   if (!row) return NextResponse.json({ error: "Google 캘린더가 연결돼 있지 않아요." }, { status: 404 });
 
   if (action === "disconnect") {
-    // Snoti가 만든 'Snoti' 캘린더를 구글에서 지우고, 구글 권한도 돌려준 뒤 연결 정보를 지운다.
-    // 구글 쪽이 이미 끊겼어도 Snoti의 연결 정보는 지운다.
-    try {
-      const refreshToken = unsealToken(row.refresh_token_sealed, userId);
-      const accessToken = await refreshAccessToken(refreshToken);
-      await calendarApi(accessToken, `calendars/${encodeURIComponent(row.calendar_id)}`, { method: "DELETE" });
-      await revokeToken(refreshToken);
-    } catch {
-      // 무시
-    }
-    await admin.from("google_calendar_exports").delete().eq("user_id", userId);
+    await disconnectGoogleCalendar(admin, userId);
     return NextResponse.json({ ok: true });
   }
 

@@ -83,7 +83,11 @@ async function loadStudyBlocksInRange(
     rows = (basic.data ?? []) as unknown as StudyBlockRow[];
   }
 
-  return rows.map((row) => ({
+  // 과제로 등록한 가져온 하루 종일 마감 표시(0시~다음 날 0시)는 공부 계획이 아니다 — 빼지 않으면 과목별에
+  // "남은 계획 24h"가 뜨고, 지나면 "기록 없는 공부"로 잡혔다. 실제 공부가 24시간 넘게 잡히는 일은 없다.
+  return rows
+    .filter((row) => Date.parse(row.ends_at) - Date.parse(row.starts_at) < 24 * 60 * 60 * 1000)
+    .map((row) => ({
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     status: row.status,

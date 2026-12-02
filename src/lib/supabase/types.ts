@@ -519,6 +519,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      calendar_import_skipped_events: {
+        Row: {
+          calendar_import_id: string;
+          external_uid: string;
+          user_id: string;
+          created_at: string;
+        };
+        Insert: {
+          calendar_import_id: string;
+          external_uid: string;
+          user_id?: string;
+          created_at?: string;
+        };
+        Update: {
+          calendar_import_id?: string;
+          external_uid?: string;
+          user_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       google_calendar_exports: {
         Row: {
           user_id: string;

@@ -2,7 +2,13 @@ import { TONE_GRID_STYLES } from "@/components/features/schedule/toneStyles";
 import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { toDateOnly, toHourKst, scheduleBlockDisplayTitle, type WeekDayInfo } from "@/lib/scheduling/format";
 import { COURSE_COLOR_COUNT } from "@/lib/scheduling/courseColors";
-import { segmentsAt, timeSlotsFor, type CellSegment } from "@/components/features/schedule/weekGridLayout";
+import {
+  allDaySegmentsAt,
+  isAllDayBlock,
+  segmentsAt,
+  timeSlotsFor,
+  type CellSegment,
+} from "@/components/features/schedule/weekGridLayout";
 import type { DeletedCalendarBlock } from "@/components/features/schedule/DeletedScheduleCard";
 
 // 과목·정기 일정이 없는 일정(가져온 개인 일정, 과목 없는 공부)의 색 — 범례에도 "개인 일정"으로 보여준다.
@@ -165,7 +171,11 @@ export function WeekGrid({
   const courseLegend = courseLegendFrom(blocks);
   const hasPersonal = blocks.some((block) => !block.courseId && !block.routineId);
   const deadlinesByDate = deadlineCourseIdsByDate(courseDeadlines);
-  const timeSlots = timeSlotsFor([...blocks, ...deletedBlocks]);
+  // 하루 종일 일정은 그 주에 보이는 가장 이른 칸부터 가장 늦은 칸까지 세로 막대로(allDaySegmentsAt).
+  // 시간 범위는 하루 종일 일정을 빼고 계산한다 — 안 빼면 0시부터로 늘어났다.
+  const allDayBlocks = blocks.filter(isAllDayBlock);
+  const timedBlocks = blocks.filter((block) => !isAllDayBlock(block));
+  const timeSlots = timeSlotsFor([...timedBlocks, ...deletedBlocks.filter((block) => !isAllDayBlock(block))]);
 
   return (
     <div className="overflow-x-auto">
@@ -206,7 +216,11 @@ export function WeekGrid({
               {weekDays.map((day) => (
                 <div key={day.dateIso} className="min-w-0 flex-1">
                   <GridCell
-                    segments={segmentsAt(blocks, day.dateIso, hour)}
+                    // 하루 종일 막대를 먼저(뒤쪽에) 깔고, 시각이 있는 일정을 그 위에 그린다.
+                    segments={[
+                      ...allDaySegmentsAt(allDayBlocks, day.dateIso, hour, timeSlots),
+                      ...segmentsAt(timedBlocks, day.dateIso, hour),
+                    ]}
                     courseColorIndexById={courseColorIndexById}
                     onSelect={onSelectBlock}
                   />

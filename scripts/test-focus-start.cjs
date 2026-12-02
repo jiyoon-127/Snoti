@@ -122,3 +122,18 @@ test("서버 전용 주소는 비밀번호가 설정되지 않았으면 거부�
   if (saved === undefined) delete process.env.CRON_SECRET;
   else process.env.CRON_SECRET = saved;
 });
+
+test("과제로 등록한 마감 표시(하루 종일·0분짜리)에는 공부 시작 알림을 보내지 않는다", () => {
+  const picked = pickFocusStartBlocks({
+    now: "2026-12-02T23:50:00+09:00",
+    studyBlocks: [
+      { id: "all-day", startsAt: "2026-12-03T00:00:00+09:00", endsAt: "2026-12-04T00:00:00+09:00", status: "scheduled" },
+      { id: "zero", startsAt: "2026-12-02T23:59:00+09:00", endsAt: "2026-12-02T23:59:00+09:00", status: "scheduled" },
+    ],
+    alreadyAlertedBlockIds: new Set(),
+    alertsSentToday: 0,
+    dailyLimit: 5,
+    sleep: null,
+  });
+  assert.deepEqual(picked, []);
+});
