@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { EditableField } from "@/components/features/syllabus/EditableField";
 import { ThemeToggle } from "@/components/features/settings/ThemeToggle";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
-import { CalendarImportField } from "@/components/features/settings/CalendarImportField";
-import { GoogleCalendarSyncField } from "@/components/features/settings/GoogleCalendarSyncField";
 import { HelpText } from "@/components/features/settings/HelpText";
 import { FeedbackField } from "@/components/features/settings/FeedbackField";
 import { PreferredWindowsField } from "@/components/features/settings/PreferredWindowsField";
@@ -16,7 +14,9 @@ import { StatusCardField } from "@/components/features/settings/StatusCardField"
 import { FriendAvatar } from "@/components/features/friends/FriendAvatar";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/supabase/friends";
 import type { PreferredWindow, SleepSchedule } from "@/lib/scheduling/placeStudyBlocks";
-import { ChevronLeftIcon, ChevronRightIcon, LogOutIcon, ArrowDownIcon } from "@/components/ui/icons";
+import Link from "next/link";
+import { ChevronLeftIcon, ChevronRightIcon, LogOutIcon } from "@/components/ui/icons";
+import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { requestTutorialReplay } from "@/lib/tutorial";
@@ -345,29 +345,17 @@ export default function SettingsPage() {
                 <p className="text-sm text-rose-600 dark:text-rose-400">{preferencesError}</p>
               )}
             </SettingsSection>
-            <SettingsSection title="캘린더" openForHashes={["calendar-import", "google-calendar"]}>
-              {/* 내보내기(스노티 → 다른 캘린더) 먼저, 가져오기(다른 캘린더 → 스노티)는 맨 아래 — 섞여 있으면 헷갈린다는 피드백.
-                  Google 캘린더 바로 보내기 + 다른 캘린더 앱용 구독 주소(접힘)는 한 카드로 보여준다. */}
-              <GoogleCalendarSyncField />
-              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                  파일로 내보내기 (.ics)
-                </p>
-                <HelpText
-                  text="지금 일정을 파일로 한 번 저장해요"
-                  more="파일을 받은 그 순간의 일정만 들어가고, 계획이 바뀌어도 따라 바뀌지 않아요. 계속 맞춰 보려면 위의 Google 연결이나 구독 주소를 쓰세요."
-                />
-                <a
-                  href="/api/calendar/export.ics"
-                  download
-                  className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 py-3 text-sm font-semibold text-slate-600 dark:text-slate-300"
-                >
-                  <ArrowDownIcon className="h-4 w-4" />
-                  .ics 파일 다운로드
-                </a>
-              </div>
-              <CalendarImportField />
-            </SettingsSection>
+            {/* 캘린더 연동(Google 캘린더·구독 주소·.ics·가져오기)은 캘린더 탭으로 옮겼다 — 찾던 사람을 위해 링크만 남긴다. */}
+            <Link
+              href={CALENDAR_CONNECT_ROUTE}
+              className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <span>
+                <span className="block text-base font-bold text-slate-700 dark:text-slate-200">캘린더 연동</span>
+                <span className="block text-xs text-slate-500 dark:text-slate-400">캘린더 탭에서 할 수 있어요</span>
+              </span>
+              <ChevronRightIcon className="h-5 w-5 text-slate-400 dark:text-slate-500" />
+            </Link>
             <SettingsSection title="화면">
               <ThemeToggle />
             </SettingsSection>
@@ -466,7 +454,7 @@ export default function SettingsPage() {
 // 설정 화면의 묶음(프로필·알림·공부 계획·캘린더·화면·도움말·계정). 예전엔 카드가 구분 없이 한 줄로 이어져서
 // 원하는 설정을 찾기 어려웠다 — 처음엔 묶음 제목만 보이고, 누르면 그 안의 카드가 펼쳐진다.
 // 제목 줄을 카드 모양 버튼으로 만들어서 누를 수 있다는 게 보이게 했다.
-// openForHashes: 알림 등에서 설정 안의 특정 칸(#calendar-import, #google-calendar)으로 들어오면 그 묶음은 펼친 채 시작한다
+// openForHashes: 알림 등에서 설정 안의 특정 칸(예: #sleep)으로 들어오면 그 묶음은 펼친 채 시작한다
 // (그래야 그 칸이 스스로 화면으로 내려올 수 있다). 설정 화면은 데이터를 불러온 뒤에 그려지므로 window를 바로 읽어도 된다.
 function SettingsSection({
   title,

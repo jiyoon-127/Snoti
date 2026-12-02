@@ -12,6 +12,7 @@ import {
   sealToken,
 } from "@/lib/googleCalendar/google";
 import { syncGoogleCalendarForUser } from "@/lib/googleCalendar/exportSync";
+import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export const maxDuration = 60;
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const back = (result: "connected" | "denied" | "error") => {
-    const response = NextResponse.redirect(`${origin}/settings?google=${result}#google-calendar`);
+    const response = NextResponse.redirect(`${origin}${CALENDAR_CONNECT_ROUTE}?google=${result}#google-calendar`);
     response.cookies.delete({ name: GOOGLE_STATE_COOKIE, path: "/api/calendar/google" });
     return response;
   };

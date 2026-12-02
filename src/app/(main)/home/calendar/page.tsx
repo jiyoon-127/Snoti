@@ -10,7 +10,8 @@ import { DeletedScheduleCard } from "@/components/features/schedule/DeletedSched
 import { ConflictBanner } from "@/components/features/schedule/ConflictBanner";
 import { DuplicateBanner } from "@/components/features/schedule/DuplicateBanner";
 import { AssignmentDuplicateBanner } from "@/components/features/syllabus/AssignmentDuplicateBanner";
-import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, RefreshIcon } from "@/components/ui/icons";
+import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
 import { Spinner } from "@/components/ui/Spinner";
 import { createClient } from "@/lib/supabase/client";
 import { logRebalanceChoice } from "@/lib/supabase/pilotEvents";
@@ -363,7 +364,18 @@ export default function CalendarPage({
     <div className="flex flex-1 flex-col">
       <div className="px-4 pt-6">
         {/* 하단 탭이 된 뒤로(예전 "친구" 탭 자리) 홈으로 돌아가는 뒤로 버튼은 뺐다. */}
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">캘린더</h1>
+          {/* 캘린더 연동(Google 캘린더·구독 주소·.ics·KLMS 가져오기) — 예전엔 설정 화면에 있었다. */}
+          <button
+            type="button"
+            onClick={() => router.push(CALENDAR_CONNECT_ROUTE)}
+            className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+          >
+            <RefreshIcon className="h-4 w-4" />
+            연동
+          </button>
+        </div>
         <div className="mt-4 flex gap-2">
           {VIEW_OPTIONS.map((option) => {
             const selected = option.key === view;

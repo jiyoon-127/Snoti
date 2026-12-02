@@ -73,7 +73,7 @@ test("아침 요약: 과제로 등록할지 답 안 한 가져온 일정을 알�
     notificationMessage("today_summary", null, payload),
     "오늘 과제 1개 있어요 · 📥 가져온 일정 3개, 과제로 등록할지 확인해주세요"
   );
-  assert.equal(notificationUrl("today_summary", payload), "/settings#calendar-import");
+  assert.equal(notificationUrl("today_summary", payload), "/home/calendar/connect#calendar-import");
   assert.equal(notificationUrl("today_summary", { assignmentCount: 1, examCount: 0, classCount: 0 }), "/notifications");
 });
 

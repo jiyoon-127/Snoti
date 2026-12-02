@@ -1,3 +1,5 @@
+import { CALENDAR_CONNECT_ROUTE } from "@/lib/routes";
+
 // 알림 타입별 문구 — 인앱 알림함(클라이언트)과 웹 푸시 발송(서버 라우트) 양쪽에서 똑같이 쓴다.
 // 응원(cheer)은 알림이 아니라 친구 탭 화면에서만 보여주기로 해서(0036 마이그레이션) 여기 없다.
 export type NotificationType =
@@ -136,7 +138,7 @@ export function notificationUrl(type: NotificationType, payload?: NotificationPa
   if (type === "daily_reminder" && hasMissed(payload)) return "/home/missed";
   // CalendarImportField의 CALENDAR_IMPORT_ANCHOR — 클라이언트 컴포넌트를 서버에서 불러오지 않으려고 글자로 적는다.
   if (type === "today_summary" && ((payload as TodaySummaryPayload | null)?.importOfferCount ?? 0) > 0) {
-    return "/settings#calendar-import";
+    return `${CALENDAR_CONNECT_ROUTE}#calendar-import`;
   }
   if (type === "focus_start" && payload) {
     const focus = payload as FocusStartPayload;
