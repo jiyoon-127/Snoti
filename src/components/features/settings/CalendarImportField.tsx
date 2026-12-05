@@ -15,6 +15,8 @@ import {
   countImportCreatedAssignments,
   keepImportCreatedAssignments,
   restoreSkippedImportEvent,
+  registerImportedEventAsExam,
+  type ImportExamKind,
   dismissImportAssignmentOffer,
   loadPendingImportAssignmentOffers,
   type CalendarImportSummary,
@@ -23,6 +25,8 @@ import { loadCourseSummaries, createAssignmentForScheduleBlock, createNamedCours
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { learnCalendarImportTitleAlias } from "@/lib/supabase/calendarImportTitleAliases";
 import type { PendingAssignmentCandidate, SkippedImportEvent } from "@/lib/scheduling/syncCalendarImport";
+import { guessImportRegisterKind, IMPORT_REGISTER_LABELS, type ImportRegisterKind } from "@/lib/scheduling/importExamGuess";
+import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 
 // 캘린더 서비스별로 "구독용 URL"을 어디서 받는지가 다 달라서, 자주 쓰는 것들만 짧게 안내한다.
 // 안내 속 주소는 휴대폰에서 길게 눌러 복사하기 어려워서, 눌러서 바로 복사되는 칸으로 보여준다.
@@ -203,6 +207,12 @@ export function CalendarImportField() {
   // 하루 종일 일정은 마감 시각을 알 수 없어서 등록 전에 고르게 한다 — blockId → "HH:mm"(기본 23:59).
   const [allDayDueTimes, setAllDayDueTimes] = useState<Record<string, string>>({});
   const [assignmentActionError, setAssignmentActionError] = useState<string | null>(null);
+  // 후보마다 "과제 / 중간고사 / 기말고사" 중 무엇으로 등록할지 — 고르기 전엔 제목의 시험 단어로 기본값을 정한다.
+  const [registerKinds, setRegisterKinds] = useState<Record<string, ImportRegisterKind>>({});
+  const [semester, setSemester] = useState<SemesterInput | null>(null);
+  // 과목에 이미 다른 시험 날짜가 있을 때 바꿀지 묻는 줄.
+  const [examConflict, setExamConflict] = useState<{ blockId: string; kind: ImportExamKind; existingDate: string; dateIso: string } | null>(null);
+  const [registeredExams, setRegisteredExams] = useState<string[]>([]);
 
   async function refreshImports() {
     try {
@@ -227,6 +237,12 @@ export function CalendarImportField() {
         }
       }
     })();
+    // "그냥 '시험'"이 중간인지 기말인지 기본값을 정할 때 학기 기간이 필요하다.
+    loadSemester(createClient())
+      .then((loaded) => {
+        if (!cancelled) setSemester(loaded);
+      })
+      .catch(() => {});
     (async () => {
       try {
         const supabase = createClient();
@@ -530,6 +546,44 @@ export function CalendarImportField() {
 
   // "아니에요" — 과제로는 안 만들고, 그냥 가져온 개인 일정으로 둔다. 화면에 들어올 때마다 후보를 다시
   // 불러오므로, 다시 묻지 않게 답을 계정에 남긴다(0050 마이그레이션).
+  function registerKindOf(candidate: PendingAssignmentCandidate): ImportRegisterKind {
+    return registerKinds[candidate.blockId] ?? guessImportRegisterKind(candidate.title, candidate.dueDate, semester);
+  }
+
+  // 드롭다운에서 고른 대로 등록 — 과제는 원래대로, 시험은 그 과목의 중간·기말고사 날짜로(일정은 캘린더에 그대로 남는다).
+  async function handleRegisterPending(candidate: PendingAssignmentCandidate, overwrite = false) {
+    const kind = registerKindOf(candidate);
+    if (kind === "assignment") {
+      await handleConfirmPendingAssignment(candidate);
+      return;
+    }
+    setSavingAssignmentBlockId(candidate.blockId);
+    setAssignmentActionError(null);
+    try {
+      const result = await registerImportedEventAsExam(createClient(), {
+        blockId: candidate.blockId,
+        courseId: candidate.courseId,
+        kind,
+        overwrite,
+      });
+      if (result.status === "conflict") {
+        setExamConflict({ blockId: candidate.blockId, kind, existingDate: result.existingDate, dateIso: result.dateIso });
+        return;
+      }
+      setExamConflict(null);
+      setPendingAssignments((current) => current.filter((item) => item.blockId !== candidate.blockId));
+      const courseName = courses?.find((course) => course.id === candidate.courseId)?.name;
+      setRegisteredExams((current) => [
+        ...current,
+        `${courseName ? `[${courseName}] ` : ""}${kind === "midterm" ? "중간고사" : "기말고사"} · ${formatKoreanDateWithWeekday(result.dateIso)}`,
+      ]);
+    } catch (error) {
+      setAssignmentActionError(error instanceof Error ? error.message : "시험으로 등록하지 못했어요.");
+    } finally {
+      setSavingAssignmentBlockId(null);
+    }
+  }
+
   async function handleDismissPendingAssignment(blockId: string) {
     setSavingAssignmentBlockId(blockId);
     setAssignmentActionError(null);
@@ -690,6 +744,17 @@ export function CalendarImportField() {
         </div>
       )}
 
+      {registeredExams.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">시험으로 등록했어요</p>
+          {registeredExams.map((label) => (
+            <p key={label} className="truncate text-xs text-emerald-800 dark:text-emerald-200">
+              {label}
+            </p>
+          ))}
+        </div>
+      )}
+
       {registeredAssignments.length > 0 && (
         <div className="mt-3 flex flex-col gap-1.5 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
           <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -837,8 +902,8 @@ export function CalendarImportField() {
             className=""
             size="xs"
             textClassName="font-semibold text-violet-700 dark:text-violet-300"
-            text="이 일정들, 과제로 등록할까요?"
-            more="등록하면 '다가오는 과제'에도 뜨고 완료 체크도 할 수 있어요."
+            text="이 일정들, 과제나 시험으로 등록할까요?"
+            more="과제로 등록하면 '다가오는 과제'에도 뜨고 완료 체크도 할 수 있어요. 시험으로 등록하면 그 과목의 중간·기말고사 날짜가 되고, 일정은 캘린더에 그대로 남아요."
           />
           {pendingAssignments.map((candidate) => {
             const courseName = courses?.find((course) => course.id === candidate.courseId)?.name ?? "";
@@ -857,16 +922,57 @@ export function CalendarImportField() {
                 >
                   아니에요
                 </button>
+                <select
+                  aria-label="무엇으로 등록할지"
+                  value={registerKindOf(candidate)}
+                  onChange={(event) => {
+                    setRegisterKinds((current) => ({ ...current, [candidate.blockId]: event.target.value as ImportRegisterKind }));
+                    if (examConflict?.blockId === candidate.blockId) setExamConflict(null);
+                  }}
+                  disabled={savingAssignmentBlockId === candidate.blockId}
+                  className="shrink-0 rounded-lg border border-violet-200 bg-white px-1.5 py-1 text-xs font-semibold text-violet-700 outline-none disabled:opacity-60 dark:border-violet-500/30 dark:bg-slate-900 dark:text-violet-300"
+                >
+                  {(Object.keys(IMPORT_REGISTER_LABELS) as ImportRegisterKind[]).map((kind) => (
+                    <option key={kind} value={kind}>
+                      {IMPORT_REGISTER_LABELS[kind]}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
-                  onClick={() => handleConfirmPendingAssignment(candidate)}
+                  onClick={() => handleRegisterPending(candidate)}
                   disabled={savingAssignmentBlockId === candidate.blockId}
                   className="shrink-0 rounded-lg bg-violet-500 px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
                 >
-                  {savingAssignmentBlockId === candidate.blockId ? "등록 중..." : "과제로 등록"}
+                  {savingAssignmentBlockId === candidate.blockId ? "등록 중..." : "등록"}
                 </button>
               </div>
-              {candidate.isAllDay && (
+              {examConflict?.blockId === candidate.blockId && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-2 py-1.5 dark:bg-amber-500/10">
+                  <span className="text-xs text-amber-800 dark:text-amber-200">
+                    이미 {examConflict.kind === "midterm" ? "중간고사" : "기말고사"} 날짜({formatKoreanDateWithWeekday(examConflict.existingDate)})가 있어요.{" "}
+                    {formatKoreanDateWithWeekday(examConflict.dateIso)}로 바꿀까요?
+                  </span>
+                  <span className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setExamConflict(null)}
+                      className="rounded-lg border border-amber-200 px-2 py-1 text-xs font-semibold text-amber-700 dark:border-amber-500/30 dark:text-amber-300"
+                    >
+                      그대로 두기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRegisterPending(candidate, true)}
+                      disabled={savingAssignmentBlockId === candidate.blockId}
+                      className="rounded-lg bg-amber-500 px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
+                    >
+                      바꾸기
+                    </button>
+                  </span>
+                </div>
+              )}
+              {candidate.isAllDay && registerKindOf(candidate) === "assignment" && (
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2 py-1 dark:bg-slate-900/50">
                   <span className="text-xs text-slate-500 dark:text-slate-400">
                     하루 종일 일정이에요 · {formatKoreanDateWithWeekday(candidate.dueDate)} 마감 시각

@@ -28,6 +28,13 @@ import {
 import { learnCalendarImportCourseMapping } from "@/lib/supabase/calendarImportCourseMappings";
 import { splitScheduleBlock } from "@/lib/supabase/manualPlacement";
 import { importedEventDeadline } from "@/lib/scheduling/syncCalendarImport";
+import { guessImportRegisterKind, IMPORT_REGISTER_LABELS, type ImportRegisterKind } from "@/lib/scheduling/importExamGuess";
+import {
+  loadImportedEventExamKind,
+  registerImportedEventAsExam,
+  type ImportExamKind,
+} from "@/lib/supabase/calendarImports";
+import { loadSemester, type SemesterInput } from "@/lib/supabase/semesters";
 import { useCalendarUndo } from "@/components/features/schedule/CalendarUndoProvider";
 import {
   recurringSeriesForBlock,
@@ -119,6 +126,11 @@ export default function ScheduleBlockDetailPage({
   const [isLinkingAssignment, setIsLinkingAssignment] = useState(false);
   // 가져온 하루 종일 일정을 과제로 등록할 때 고르는 마감 시각(시각을 알 수 없어서 묻는다).
   const [linkDueTime, setLinkDueTime] = useState("23:59");
+  // 가져온 일정은 과제 말고 그 과목의 중간·기말고사로도 등록할 수 있다 — 고르기 전엔 제목의 시험 단어로 기본값을 정한다.
+  const [linkRegisterKind, setLinkRegisterKind] = useState<ImportRegisterKind | null>(null);
+  const [linkSemester, setLinkSemester] = useState<SemesterInput | null>(null);
+  const [registeredExamKind, setRegisteredExamKind] = useState<ImportExamKind | null>(null);
+  const [linkExamConflict, setLinkExamConflict] = useState<{ existingDate: string; dateIso: string } | null>(null);
 
   // "시간 바꾸기" 모드
   const [isMoving, setIsMoving] = useState(false);
@@ -227,6 +239,66 @@ export default function ScheduleBlockDetailPage({
 
   const isAllDayImport =
     block !== null && Boolean(block.calendarImportId) && importedEventDeadline(block.startsAt, block.endsAt).isAllDay;
+
+  // 가져온 일정이면 학기 기간(시험 기본값용)과 "이미 시험으로 등록됐는지"를 불러온다.
+  useEffect(() => {
+    if (!block || !block.calendarImportId || block.tone !== "personal") return;
+    let cancelled = false;
+    const supabase = createClient();
+    loadSemester(supabase)
+      .then((loaded) => {
+        if (!cancelled) setLinkSemester(loaded);
+      })
+      .catch(() => {});
+    if (block.courseId) {
+      loadImportedEventExamKind(supabase, { courseId: block.courseId, startsAt: block.startsAt })
+        .then((kind) => {
+          if (!cancelled) setRegisteredExamKind(kind);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [block]);
+
+  const registerKind: ImportRegisterKind =
+    block && block.calendarImportId
+      ? linkRegisterKind ?? guessImportRegisterKind(block.title, toDateOnly(block.startsAt), linkSemester)
+      : "assignment";
+
+  // 드롭다운에서 고른 대로 — 과제는 원래대로, 시험은 그 과목의 중간·기말고사 날짜로(일정은 캘린더에 그대로 남는다).
+  async function handleRegisterImported(overwrite = false) {
+    if (!block) return;
+    if (registerKind === "assignment") {
+      await handleLinkAssignment();
+      return;
+    }
+    const courseId = block.courseId ?? linkCourseId;
+    if (!courseId) return;
+    setIsLinkingAssignment(true);
+    setAssignmentError(null);
+    try {
+      const result = await registerImportedEventAsExam(createClient(), {
+        blockId: block.id,
+        courseId,
+        kind: registerKind,
+        overwrite,
+      });
+      if (result.status === "conflict") {
+        setLinkExamConflict({ existingDate: result.existingDate, dateIso: result.dateIso });
+        return;
+      }
+      setLinkExamConflict(null);
+      const courseName = block.courseName ?? (linkCourses ?? []).find((entry) => entry.id === courseId)?.name ?? null;
+      setBlock((current) => (current ? { ...current, courseId, courseName: courseName ?? current.courseName } : current));
+      setRegisteredExamKind(registerKind);
+    } catch (error) {
+      setAssignmentError(error instanceof Error ? error.message : "시험으로 등록하지 못했어요.");
+    } finally {
+      setIsLinkingAssignment(false);
+    }
+  }
 
   async function handleLinkAssignment() {
     if (!block) return;
@@ -876,12 +948,19 @@ export default function ScheduleBlockDetailPage({
             {(block.tone === "study" || block.tone === "personal") &&
               !block.assignmentId &&
               !linkedAssignment &&
-              !block.possibleDuplicateOfAssignmentId && (
+              !block.possibleDuplicateOfAssignmentId &&
+              !registeredExamKind && (
               <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
                 {/* 설명이 길어 눈이 피로하다는 피드백 — 한 줄만 보이고 자세한 건 ⓘ 안에. */}
                 <HelpText
                   className=""
-                  text={block.tone === "personal" ? "과제로 등록할 수 있어요" : "아직 연결된 과제가 없어요"}
+                  text={
+                    block.calendarImportId
+                      ? "과제나 시험으로 등록할 수 있어요"
+                      : block.tone === "personal"
+                        ? "과제로 등록할 수 있어요"
+                        : "아직 연결된 과제가 없어요"
+                  }
                   more={
                     block.tone === "personal"
                       ? "등록하면 다가오는 과제 목록에도 뜨고, 마감일도 여기서 바로 고칠 수 있어요."
@@ -910,7 +989,49 @@ export default function ScheduleBlockDetailPage({
                     )}
                   </>
                 )}
-                {isAllDayImport && (
+                {block.calendarImportId && (
+                  <select
+                    aria-label="무엇으로 등록할지"
+                    value={registerKind}
+                    onChange={(event) => {
+                      setLinkRegisterKind(event.target.value as ImportRegisterKind);
+                      setLinkExamConflict(null);
+                    }}
+                    className="mt-2 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+                  >
+                    {(Object.keys(IMPORT_REGISTER_LABELS) as ImportRegisterKind[]).map((kind) => (
+                      <option key={kind} value={kind}>
+                        {IMPORT_REGISTER_LABELS[kind]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {linkExamConflict && (
+                  <div className="mt-2 flex flex-col gap-2 rounded-xl bg-amber-50 p-3 dark:bg-amber-500/10">
+                    <p className="text-sm text-amber-800 dark:text-amber-200">
+                      이미 {registerKind === "midterm" ? "중간고사" : "기말고사"} 날짜({formatKoreanDateWithWeekday(linkExamConflict.existingDate)})가 있어요.{" "}
+                      {formatKoreanDateWithWeekday(linkExamConflict.dateIso)}로 바꿀까요?
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setLinkExamConflict(null)}
+                        className="flex-1 rounded-lg border border-amber-200 py-2 text-sm font-semibold text-amber-700 dark:border-amber-500/30 dark:text-amber-300"
+                      >
+                        그대로 두기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRegisterImported(true)}
+                        disabled={isLinkingAssignment}
+                        className="flex-1 rounded-lg bg-amber-500 py-2 text-sm font-bold text-white disabled:opacity-60"
+                      >
+                        바꾸기
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {isAllDayImport && registerKind === "assignment" && (
                   <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                     <span className="text-sm text-slate-500 dark:text-slate-400">하루 종일 일정이에요 · 마감 시각</span>
                     <TimeSelect value={linkDueTime} onChange={setLinkDueTime} />
@@ -921,12 +1042,21 @@ export default function ScheduleBlockDetailPage({
                 )}
                 <button
                   type="button"
-                  onClick={handleLinkAssignment}
+                  onClick={() => handleRegisterImported()}
                   disabled={isLinkingAssignment || (!block.courseId && !linkCourseId)}
                   className="mt-3 w-full rounded-xl bg-sky-500 py-3 text-sm font-bold text-white disabled:opacity-60"
                 >
-                  {isLinkingAssignment ? "등록 중..." : "과제로 등록하기"}
+                  {isLinkingAssignment ? "등록 중..." : `${IMPORT_REGISTER_LABELS[registerKind]}하기`}
                 </button>
+              </div>
+            )}
+
+            {block.calendarImportId && registeredExamKind && (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  {block.courseName ? `${block.courseName} ` : ""}
+                  {registeredExamKind === "midterm" ? "중간고사" : "기말고사"}로 등록된 일정이에요
+                </p>
               </div>
             )}
 

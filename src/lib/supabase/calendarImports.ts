@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/supabase/types";
+import type { Database, Json } from "@/lib/supabase/types";
 import { importedEventDeadline, type PendingAssignmentCandidate } from "@/lib/scheduling/syncCalendarImport";
 
 type TypedClient = SupabaseClient<Database>;
@@ -162,4 +162,80 @@ export async function dismissImportAssignmentOffer(supabase: TypedClient, blockI
     .update({ assignment_offer_dismissed_at: new Date().toISOString() })
     .eq("id", blockId);
   if (error) throw new Error(error.message);
+}
+
+// 가져온 일정을 그 과목의 중간·기말고사로 등록한다 — 시험 날짜(시작 날짜, 한국 시간)를 과목에, 시험 시각(하루 종일이면 없음)을
+// 시험 공부 계획 설정에 넣는다. 과제 마감과 달리 시험은 그 시간에 실제로 앉아 있어야 해서 일정은 캘린더에 그대로 두고,
+// 과목만 붙이고 "과제로 등록할까요?" 후보에서 뺀다. 과목에 이미 다른 날짜가 있으면 바꾸지 않고 알려준다(overwrite로 바꾼다).
+export type ImportExamKind = "midterm" | "final";
+
+export async function registerImportedEventAsExam(
+  supabase: TypedClient,
+  input: { blockId: string; courseId: string; kind: ImportExamKind; overwrite?: boolean }
+): Promise<{ status: "saved"; dateIso: string } | { status: "conflict"; dateIso: string; existingDate: string }> {
+  const { data: block, error: blockError } = await supabase
+    .from("schedule_blocks")
+    .select("starts_at, ends_at")
+    .eq("id", input.blockId)
+    .single();
+  if (blockError || !block) throw new Error(blockError?.message ?? "일정을 찾지 못했어요.");
+  const startKst = new Date(Date.parse(block.starts_at) + 9 * 60 * 60 * 1000).toISOString();
+  const dateIso = startKst.slice(0, 10);
+  const isAllDay = Date.parse(block.ends_at) - Date.parse(block.starts_at) >= 24 * 60 * 60 * 1000;
+  const examTime = isAllDay ? null : startKst.slice(11, 16);
+
+  const { data: course, error: courseError } = await supabase
+    .from("courses")
+    .select("midterm_date, final_date, exam_plan_settings")
+    .eq("id", input.courseId)
+    .single();
+  if (courseError || !course) throw new Error(courseError?.message ?? "과목을 찾지 못했어요.");
+  const existingDate = input.kind === "midterm" ? course.midterm_date : course.final_date;
+  if (existingDate && existingDate !== dateIso && !input.overwrite) {
+    return { status: "conflict", dateIso, existingDate };
+  }
+
+  const settings = { ...((course.exam_plan_settings ?? {}) as Record<string, Json>) };
+  if (examTime) {
+    const current = settings[input.kind];
+    const kindSettings = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+    settings[input.kind] = { ...kindSettings, examTime };
+  }
+  const { error: updateError } = await supabase
+    .from("courses")
+    .update({
+      ...(input.kind === "midterm" ? { midterm_date: dateIso } : { final_date: dateIso }),
+      exam_plan_settings: settings,
+    })
+    .eq("id", input.courseId);
+  if (updateError) throw new Error(updateError.message);
+
+  const { error: linkError } = await supabase
+    .from("schedule_blocks")
+    .update({ course_id: input.courseId, assignment_offer_dismissed_at: new Date().toISOString() })
+    .eq("id", input.blockId);
+  if (linkError) throw new Error(linkError.message);
+  return { status: "saved", dateIso };
+}
+
+// 일정 상세 화면용 — 이 가져온 일정이 그 과목의 중간·기말고사로 등록돼 있으면 그 종류. 같은 날 과제 마감 일정이 시험으로
+// 잘못 보이지 않게, 날짜와 함께 시험 시각(있으면)도 일정 시작 시각과 같아야 한다.
+export async function loadImportedEventExamKind(
+  supabase: TypedClient,
+  block: { courseId: string; startsAt: string }
+): Promise<ImportExamKind | null> {
+  const { data } = await supabase
+    .from("courses")
+    .select("midterm_date, final_date, exam_plan_settings")
+    .eq("id", block.courseId)
+    .maybeSingle();
+  if (!data) return null;
+  const startKst = new Date(Date.parse(block.startsAt) + 9 * 60 * 60 * 1000).toISOString();
+  const settings = (data.exam_plan_settings ?? {}) as Record<string, { examTime?: string | null } | undefined>;
+  for (const kind of ["midterm", "final"] as const) {
+    const examDate = kind === "midterm" ? data.midterm_date : data.final_date;
+    const examTime = settings[kind]?.examTime ?? null;
+    if (examDate === startKst.slice(0, 10) && (!examTime || examTime === startKst.slice(11, 16))) return kind;
+  }
+  return null;
 }
