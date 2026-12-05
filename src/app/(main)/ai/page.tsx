@@ -199,9 +199,11 @@ export default function QuickAddPage() {
 
   // "배치 안 함"을 고른 과제 — 자동 배치 미리보기 없이 바로 등록만 한다(confirmQuickTask가
   // draft.skipPlacement를 보고 공부 시간은 저장하지 않는다).
+  // 요약 화면의 "공부 시간 안 잡고 과제만 등록" 버튼도 이걸 쓴다 — 그땐 예상 시간 없이 skipPlacement로 저장한다.
   async function handleConfirmNoPlacement() {
-    const draft = buildDraft();
-    if (!draft) return;
+    const built = buildDraft();
+    if (!built) return;
+    const draft = { ...built, skipPlacement: true };
 
     setIsSaving(true);
     setSaveError(null);
@@ -916,6 +918,16 @@ export default function QuickAddPage() {
                   >
                     내가 직접 시간 고르기
                   </button>
+                  {captured.task.category === "course" && (
+                    <button
+                      type="button"
+                      onClick={handleConfirmNoPlacement}
+                      disabled={isSaving || isPlacing}
+                      className="w-full py-2 text-sm font-semibold text-slate-500 underline disabled:opacity-60 dark:text-slate-400"
+                    >
+                      {isSaving ? "등록 중..." : "공부 시간 안 잡고 과제만 등록"}
+                    </button>
+                  )}
                 </>
               )}
             </>
