@@ -29,12 +29,12 @@ export function toQuickTaskSummary(task: AnalyzedQuickTask): {
   // "과목 과제"만 진짜 마감이 있는 일이고, 약속·동아리·기타는 "그 날 있는 일"이라 "마감"이라는
   // 말 자체가 안 어울린다 — 카테고리별로 라벨과 빈 값 안내 문구를 다르게 보여준다.
   const isDeadlineLike = task.category === "course";
-  // 약속인데 시각까지 정해져 있으면(23:59는 "시각 모름" 기본값) 날짜 옆에 시각도 같이 보여준다.
-  const hasExactTime =
-    task.category === "appointment" && !!task.dueAt && !task.dueAt.includes("T23:59:00");
+  // 시각까지 정해져 있으면(23:59는 "시각 모름"·과제 기본 마감) 날짜 옆에 시각도 같이 보여준다 — 과제의 "18:00 마감"도.
+  const hasExactTime = !!task.dueAt && !task.dueAt.includes("T23:59:00");
   return {
     title: task.title,
-    subject: task.courseNameGuess ?? CATEGORY_LABELS[task.category],
+    // 과목을 못 알아들었을 때 종류 이름("과목 과제")이 과목 칸에 들어가 헷갈렸다.
+    subject: task.courseNameGuess ?? (isDeadlineLike ? "과목 미정" : "없음"),
     type: CATEGORY_LABELS[task.category],
     dueFieldLabel: isDeadlineLike ? "마감" : "날짜",
     dueLabel: task.dueAt

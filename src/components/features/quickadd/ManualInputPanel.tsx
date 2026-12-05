@@ -46,6 +46,8 @@ export function ManualInputPanel({
   const [subject, setSubject] = useState(initialTask?.title ?? "");
   const [dueDate, setDueDate] = useState(initialDueAt.date);
   const [appointmentTime, setAppointmentTime] = useState(initialDueAt.time);
+  // 과제 마감 시각 — 예전엔 항상 23:59로 저장돼서 "6시 마감"을 넣을 수 없었고, 음성·사진이 알아들은 시각도 수정하면 사라졌다.
+  const [courseDueTime, setCourseDueTime] = useState(initialDueAt.time || "23:59");
   // 기본은 나눠서(50분씩). 예상 시간 옆 "한 번에"를 체크하면 쪼개지 않는다.
   const [oneSession, setOneSession] = useState(initialTask ? !initialTask.prefersSplit : false);
   // "배치 안 함"을 체크하면, 과제만 등록되고 공부 시간은 전혀 자동 배치되지 않는다
@@ -83,6 +85,7 @@ export function ManualInputPanel({
     if (kind === "appointment" && appointmentTime) {
       return `${dueDate}T${appointmentTime}:00+09:00`;
     }
+    if (kind === "course") return `${dueDate}T${courseDueTime || "23:59"}:00+09:00`;
     return `${dueDate}T23:59:00+09:00`;
   }
 
@@ -180,6 +183,17 @@ export function ManualInputPanel({
             onChange={(event) => setDueDate(event.target.value)}
             className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
           />
+          {kind === "course" && (
+            <input
+              type="time"
+              step={300}
+              aria-label="마감 시각"
+              value={courseDueTime}
+              onChange={(event) => setCourseDueTime(event.target.value)}
+              disabled={!dueDate}
+              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400 disabled:opacity-40"
+            />
+          )}
           {kind === "appointment" && (
             <input
               type="time"
