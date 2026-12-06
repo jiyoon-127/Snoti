@@ -21,7 +21,7 @@ function createSnotiUsageSurvey() {
         '오히려 어디서 멈췄는지, 왜 안 쓰게 됐는지가 가장 도움이 됩니다.\n\n' +
         '- 소요 시간은 약 3분입니다.\n' +
         '- 평가받는 것은 여러분이 아니라 앱입니다. 솔직하게 답해 주십시오.\n' +
-        '- 문의: 융합인재학부 김지윤 (jiyoon__127@kaist.ac.kr, 010-9295-6015)'
+        '- 문의: 융합인재학부 김지윤 (jiyoon__127@kaist.ac.kr)'
     )
     .setProgressBar(true)
     .setAllowResponseEdits(false)

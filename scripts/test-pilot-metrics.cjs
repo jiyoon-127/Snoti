@@ -129,7 +129,7 @@ const { sanitizeErrorMessage, summarizeDevice } = require("../src/lib/errorRepor
 const { hasCurrentConsent, CONSENT_VERSION } = require("../src/lib/consent.ts");
 
 test("오류 기록 — 이메일을 지우고 300자로 자른다", () => {
-  assert.equal(sanitizeErrorMessage(new Error("user jiyoon.kim+1@kaist.ac.kr not found")), "user [이메일] not found");
+  assert.equal(sanitizeErrorMessage(new Error("user test.user+1@example.com not found")), "user [이메일] not found");
   assert.equal(sanitizeErrorMessage("  여러   줄\n오류  "), "여러 줄 오류");
   const long = sanitizeErrorMessage("가".repeat(500));
   assert.equal(long.length, 300);
