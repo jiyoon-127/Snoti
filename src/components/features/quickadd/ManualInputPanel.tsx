@@ -174,16 +174,19 @@ export function ManualInputPanel({
       </div>
       <div>
         <label className="text-sm text-slate-500 dark:text-slate-400">
-          {kind === "course" ? "마감일" : "날짜"}
+          {kind === "course" ? "마감" : "날짜"}
         </label>
-        <div className="mt-1 flex gap-2">
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(event) => setDueDate(event.target.value)}
-            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
-          />
-          {kind === "course" && (
+        {kind === "course" ? (
+          // 마감일과 마감 시각을 한 상자 안에 나란히 둔다.
+          <div className="mt-1 flex items-center rounded-xl border border-slate-200 dark:border-slate-700 focus-within:border-sky-400">
+            <input
+              type="date"
+              aria-label="마감일"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none"
+            />
+            <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
             <input
               type="time"
               step={300}
@@ -191,9 +194,17 @@ export function ManualInputPanel({
               value={courseDueTime}
               onChange={(event) => setCourseDueTime(event.target.value)}
               disabled={!dueDate}
-              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400 disabled:opacity-40"
+              className="min-w-0 w-32 shrink-0 bg-transparent px-3 py-3 text-base text-slate-900 dark:text-slate-50 outline-none disabled:opacity-40"
             />
-          )}
+          </div>
+        ) : (
+        <div className="mt-1 flex gap-2">
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(event) => setDueDate(event.target.value)}
+            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3 text-base text-slate-900 dark:text-slate-50 outline-none focus:border-sky-400"
+          />
           {kind === "appointment" && (
             <input
               type="time"
@@ -205,6 +216,7 @@ export function ManualInputPanel({
             />
           )}
         </div>
+        )}
         {kind === "appointment" && !appointmentTime && (
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
             시간을 안 정하면 빈 시간을 찾아드려요
