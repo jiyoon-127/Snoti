@@ -177,6 +177,10 @@ export default function QuickAddPage() {
     setCaptured((current) => (current ? { ...current, task: { ...current.task, prefersSplit: !oneSession } } : current));
   }
 
+  function handleSkipPlacementChange(skip: boolean) {
+    setCaptured((current) => (current ? { ...current, task: { ...current.task, skipPlacement: skip } } : current));
+  }
+
   // 시간이 필요한 화면은 시간을 고른 뒤에만 열리므로(아래 needsDurationChoice) 여기서는 값이 있다.
   function currentMinutes(): number {
     return selectedMinutes() ?? 0;
@@ -199,7 +203,7 @@ export default function QuickAddPage() {
 
   // "배치 안 함"을 고른 과제 — 자동 배치 미리보기 없이 바로 등록만 한다(confirmQuickTask가
   // draft.skipPlacement를 보고 공부 시간은 저장하지 않는다).
-  // 요약 화면의 "공부 시간 안 잡고 과제만 등록" 버튼도 이걸 쓴다 — 그땐 예상 시간 없이 skipPlacement로 저장한다.
+  // 요약 화면의 "공부 시간은 배치 안 함" 체크도 이 버튼으로 이어진다 — 그땐 예상 시간 없이 skipPlacement로 저장한다.
   async function handleConfirmNoPlacement() {
     const built = buildDraft();
     if (!built) return;
@@ -828,6 +832,18 @@ export default function QuickAddPage() {
                 request={toQuickTaskSummary(captured.task)}
                 onEdit={() => setIsEditing(true)}
               />
+              {/* 스크롤 없이 바로 보이게 요약 카드 바로 아래에 둔다. 체크하면 예상 시간 칸이 사라지고 "과제만 등록하기"로 바뀐다. */}
+              {captured.task.category === "course" && (
+                <label className="-mt-1 flex items-center gap-2 px-1 text-sm text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={captured.task.skipPlacement ?? false}
+                    onChange={(event) => handleSkipPlacementChange(event.target.checked)}
+                    className="h-4 w-4 accent-sky-500"
+                  />
+                  공부 시간은 배치 안 함
+                </label>
+              )}
               {isAskingWhen && captured.task.category === "appointment" && (
                 <AppointmentWhenCard dueAt={captured.task.dueAt} onChange={handleAppointmentWhenChange} />
               )}
@@ -918,16 +934,6 @@ export default function QuickAddPage() {
                   >
                     내가 직접 시간 고르기
                   </button>
-                  {captured.task.category === "course" && (
-                    <button
-                      type="button"
-                      onClick={handleConfirmNoPlacement}
-                      disabled={isSaving || isPlacing}
-                      className="w-full py-2 text-sm font-semibold text-slate-500 underline disabled:opacity-60 dark:text-slate-400"
-                    >
-                      {isSaving ? "등록 중..." : "공부 시간 안 잡고 과제만 등록"}
-                    </button>
-                  )}
                 </>
               )}
             </>
