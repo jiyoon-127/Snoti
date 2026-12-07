@@ -429,7 +429,7 @@ export default function AssignmentDetailPage({
 
             {isEditing ? (
               <DateEditableField
-                label="마감일"
+                label="마감"
                 value={draft?.dueDate ?? null}
                 onChange={(next) =>
                   setDraft((current) =>
@@ -437,34 +437,24 @@ export default function AssignmentDetailPage({
                   )
                 }
                 alwaysEditing
-              />
-            ) : (
-              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                <span className="text-sm text-slate-400 dark:text-slate-500">마감일</span>
-                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
-                  {formatKoreanDateWithWeekday(assignment.dueDate)}
-                </p>
-              </div>
-            )}
-
-            {isEditing
-              ? draft?.dueDate && (
-                  <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                    <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
+                trailing={
+                  draft?.dueDate && (
                     <TimeSelect
                       value={draft.dueTime ?? "23:59"}
                       onChange={(next) => setDraft((current) => (current ? { ...current, dueTime: next } : current))}
                     />
-                  </div>
-                )
-              : assignment.dueDate && (
-                  <div className="flex items-center justify-between rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                    <span className="text-sm text-slate-400 dark:text-slate-500">마감 시각</span>
-                    <span className="text-base font-bold text-slate-900 dark:text-slate-50">
-                      {assignment.dueTime ?? "23:59"}
-                    </span>
-                  </div>
-                )}
+                  )
+                }
+              />
+            ) : (
+              <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                <span className="text-sm text-slate-400 dark:text-slate-500">마감</span>
+                <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                  {formatKoreanDateWithWeekday(assignment.dueDate)}
+                  {assignment.dueDate && ` ${assignment.dueTime ?? "23:59"}`}
+                </p>
+              </div>
+            )}
 
             {!isEditing && !assignment.isCompleted && studyBlocks && (
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">

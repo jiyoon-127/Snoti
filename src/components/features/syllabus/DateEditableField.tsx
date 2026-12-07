@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CheckIcon, PencilIcon } from "@/components/ui/icons";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
 
@@ -14,6 +14,7 @@ export function DateEditableField({
   highlighted = false,
   alwaysEditing = false,
   noneHint,
+  trailing,
 }: {
   label: string;
   badgeLabel?: string;
@@ -24,6 +25,8 @@ export function DateEditableField({
   alwaysEditing?: boolean;
   // "없음"을 선택했을 때만 아래에 보여줄 안내 문구 (예: 시험 대신 대체 과제가 있는 경우 안내).
   noneHint?: string;
+  // alwaysEditing일 때 날짜 입력 옆(같은 상자 안)에 붙일 입력 — 예: 과제 마감 시각.
+  trailing?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
@@ -64,6 +67,7 @@ export function DateEditableField({
             onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
             className="min-w-0 flex-1 border-b border-sky-300 dark:border-sky-500/40 bg-transparent text-base font-bold text-slate-900 dark:text-slate-50 outline-none"
           />
+          {trailing}
           <button
             type="button"
             onClick={() => onChange(null)}
