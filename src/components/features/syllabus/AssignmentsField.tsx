@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CheckIcon, PencilIcon, XIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { TimeSelect } from "@/components/ui/TimeSelect";
 import { formatKoreanDateWithWeekday } from "@/lib/syllabus/formatCourse";
+import { isOutsideSemester } from "@/lib/syllabus/review";
 
 // id가 있으면 DB에 이미 있는 과제(수정 대상), 없으면 이 화면에서 새로 추가한 과제(삽입 대상)다.
 // replaceCourseAssignments가 이 값으로 "지우고 다시 넣기" 대신 진짜 수정/삽입/삭제를 구분한다.
@@ -23,6 +24,7 @@ export function AssignmentsField({
   alwaysEditing = false,
   showToggle = true,
   backTo,
+  semester,
 }: {
   assignments: AssignmentInput[];
   onChange: (next: AssignmentInput[]) => void;
@@ -34,6 +36,8 @@ export function AssignmentsField({
   showToggle?: boolean;
   // 과제를 눌러 과제 화면으로 갔다가 뒤로 올 때 돌아올 주소(과목 화면).
   backTo?: string;
+  // 넘기면 학기 기간 밖 마감일 아래에 주황색 안내를 띄운다(강의계획서 검토 화면).
+  semester?: { startDate: string; endDate: string };
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AssignmentInput[]>(assignments);
@@ -136,6 +140,11 @@ export function AssignmentsField({
                     />
                   )}
                 </div>
+                {isOutsideSemester(assignment.dueDate, semester) && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    학기 기간 밖 날짜예요. 맞는지 확인해 주세요.
+                  </p>
+                )}
               </div>
             ) : (
               (() => {

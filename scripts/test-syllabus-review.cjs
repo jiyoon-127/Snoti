@@ -14,7 +14,7 @@ require.extensions[".ts"] = (module, filename) => module._compile(ts.transpileMo
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { normalizeIsoDate, normalizeTime, reviewSyllabusCourse, mergeRetriedFields } = require("../src/lib/syllabus/review.ts");
+const { normalizeIsoDate, normalizeTime, reviewSyllabusCourse, mergeRetriedFields, isOutsideSemester } = require("../src/lib/syllabus/review.ts");
 const year = new Date().getFullYear();
 
 const good = {
@@ -76,4 +76,14 @@ test("다시 물어 받은 답에서는 문제였던 항목만 가져온다", ()
   // 다시 물어도 여전히 문제면 비운 채로 둔다
   const stillBad = reviewSyllabusCourse({ ...good, finalDate: "기말 주간" });
   assert.equal(mergeRetriedFields(first.course, first.issues, stillBad.course, stillBad.issues).finalDate, null);
+});
+
+test("학기 기간 밖 날짜만 경고한다", () => {
+  const semester = { startDate: "2026-08-31", endDate: "2026-12-18" };
+  assert.equal(isOutsideSemester("2027-10-20", semester), true); // 연도를 잘못 읽음
+  assert.equal(isOutsideSemester("2026-08-30", semester), true);
+  assert.equal(isOutsideSemester("2026-08-31", semester), false); // 시작일·종료일 당일은 학기 안
+  assert.equal(isOutsideSemester("2026-12-18", semester), false);
+  assert.equal(isOutsideSemester(null, semester), false); // 날짜 없음
+  assert.equal(isOutsideSemester("2027-10-20", undefined), false); // 학기를 아직 모름
 });

@@ -26,6 +26,16 @@ export function normalizeIsoDate(value: unknown): string | null {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+// 검토 화면 경고용 — 강의계획서에서 읽은 날짜가 학기 기간 밖이면(예: 학기 8/31~12/18인데 2027년) true.
+// 학기를 아직 모르거나 날짜가 없으면 false. 저장은 막지 않고 "학기 기간 밖" 표시만 한다.
+export function isOutsideSemester(
+  dateIso: string | null | undefined,
+  semester: { startDate: string; endDate: string } | null | undefined
+): boolean {
+  if (!dateIso || !semester?.startDate || !semester.endDate) return false;
+  return dateIso < semester.startDate || dateIso > semester.endDate;
+}
+
 // "09:00", "9:00", "9시", "9시 30분", "21:30" → "HH:mm". 못 읽으면 null.
 export function normalizeTime(value: unknown): string | null {
   if (typeof value !== "string") return null;

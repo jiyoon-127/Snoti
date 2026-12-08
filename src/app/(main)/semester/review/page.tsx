@@ -298,6 +298,12 @@ export default function SyllabusReviewPage() {
     }
   }
 
+  // 위에서 입력한 학기 기간 — 시험·과제 날짜가 이 밖이면(예: 2027년으로 읽힘) 주황색으로 표시한다.
+  const reviewSemester =
+    semesterStart && semesterEnd && semesterStart < semesterEnd
+      ? { startDate: semesterStart, endDate: semesterEnd }
+      : undefined;
+
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-start justify-between px-4 pt-6">
@@ -401,6 +407,7 @@ export default function SyllabusReviewPage() {
             onChangeExamDate={(next) => patchCourse({ midtermDateIso: next })}
             onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
             alwaysEditing
+            semester={reviewSemester}
           />
           <ExamDateField
             key={`${course.id}-final`}
@@ -411,12 +418,14 @@ export default function SyllabusReviewPage() {
             onChangeExamDate={(next) => patchCourse({ finalDateIso: next })}
             onChangeAssignments={(next) => patchCourse({ rawAssignments: next })}
             alwaysEditing
+            semester={reviewSemester}
           />
           <AssignmentsField
             key={`${course.id}-assignments`}
             assignments={course.rawAssignments}
             onChange={(next) => patchCourse({ rawAssignments: next })}
             alwaysEditing
+            semester={reviewSemester}
           />
           <GradeWeightsField
             key={`${course.id}-weights`}
