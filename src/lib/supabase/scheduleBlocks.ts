@@ -430,7 +430,7 @@ async function markTodayActiveAndRecomputeStats(
 // 타이머를 켜자마자 끝낸 기록(1분 미만)은 저장하지 않는다 — 리포트에 "0m"짜리 과목이 생겨 헷갈렸다.
 // 계획된 공부는 그대로 남아서, 실제로 따로 공부했다면 나중에 "완료" 표시를 하면 된다.
 export const MIN_RECORDED_STUDY_MINUTES = 1;
-const TOO_SHORT_MESSAGE = "1분보다 짧게 집중해서 기록하지 않았어요. 조금 더 집중한 뒤 완료해 주세요.";
+export const TOO_SHORT_MESSAGE = "1분보다 짧게 집중해서 기록하지 않았어요. 조금 더 집중한 뒤 완료해 주세요.";
 
 export async function completeScheduleBlock(
   supabase: TypedClient,

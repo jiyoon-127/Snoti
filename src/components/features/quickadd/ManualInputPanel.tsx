@@ -194,7 +194,7 @@ export function ManualInputPanel({
               value={courseDueTime}
               onChange={(event) => setCourseDueTime(event.target.value)}
               disabled={!dueDate}
-              className="min-w-0 w-32 shrink-0 bg-transparent px-3 py-3 text-base text-slate-900 dark:text-slate-50 outline-none disabled:opacity-40"
+              className="min-w-0 flex-1 bg-transparent px-3 py-3 text-base text-slate-900 dark:text-slate-50 outline-none disabled:opacity-40"
             />
           </div>
         ) : (

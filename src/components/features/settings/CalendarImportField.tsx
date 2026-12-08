@@ -696,7 +696,7 @@ export function CalendarImportField() {
           ) : (
             pendingCategories.map((item) => (
               <div key={item.category} className="flex flex-col gap-1.5 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
-                <span className="truncate text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
+                <span className="line-clamp-2 break-words text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
                 <div className="flex items-center gap-2">
                   {courses.length > 0 && (
                     <select
@@ -748,7 +748,7 @@ export function CalendarImportField() {
         <div className="mt-3 flex flex-col gap-1 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-500/10">
           <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">시험으로 등록했어요</p>
           {registeredExams.map((label) => (
-            <p key={label} className="truncate text-xs text-emerald-800 dark:text-emerald-200">
+            <p key={label} className="line-clamp-2 break-words text-xs text-emerald-800 dark:text-emerald-200">
               {label}
             </p>
           ))}
@@ -766,7 +766,7 @@ export function CalendarImportField() {
               href={`/assignments/${assignment.id}/place`}
               className="flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-200"
             >
-              <span className="min-w-0 truncate">{assignment.title}</span>
+              <span className="min-w-0 line-clamp-2 break-words">{assignment.title}</span>
               <span className="shrink-0 font-semibold underline">공부 시간 잡기 →</span>
             </a>
           ))}
@@ -816,7 +816,7 @@ export function CalendarImportField() {
               {/* 일정 제목을 위에, 고르는 칸을 아래에 — 같은 줄에 두면 긴 과목 이름 때문에 드롭다운이 넓어져 제목이 안 보였다. */}
               {pendingTitleTokens.map((item) => (
                 <div key={item.token} className="flex flex-col gap-1 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
-                  <span className="truncate text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
+                  <span className="line-clamp-2 break-words text-xs text-slate-600 dark:text-slate-300">{item.exampleTitle}</span>
                   <select
                     defaultValue=""
                     disabled={savingTitleToken === item.token}
@@ -862,7 +862,7 @@ export function CalendarImportField() {
           {skippedEvents.map((event) => (
             <div key={event.uid} className="flex items-center gap-2 rounded-lg bg-white/70 p-2 dark:bg-slate-900/50">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{event.title}</p>
+                <p className="line-clamp-2 break-words text-xs font-semibold text-slate-700 dark:text-slate-200">{event.title}</p>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
                   {formatKoreanDateWithWeekday(new Date(Date.parse(event.startsAt) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10))}
                 </p>
@@ -910,7 +910,7 @@ export function CalendarImportField() {
             return (
               <div key={candidate.blockId} className="flex flex-col gap-1.5">
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-600 dark:text-slate-300">
+                <span className="min-w-0 flex-1 line-clamp-2 break-words text-xs text-slate-600 dark:text-slate-300">
                   {courseName ? `[${courseName}] ` : ""}
                   {candidate.title}
                 </span>

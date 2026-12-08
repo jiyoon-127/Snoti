@@ -9,7 +9,12 @@ import { AlertCircleIcon, ChevronLeftIcon } from "@/components/ui/icons";
 import { formatMMSS, formatMinutesEnglish, formatMinutesKorean } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { markFocusStartAlertActed } from "@/lib/supabase/notificationPreferences";
-import { completeScheduleBlock, markScheduleBlockIncomplete } from "@/lib/supabase/scheduleBlocks";
+import {
+  completeScheduleBlock,
+  markScheduleBlockIncomplete,
+  MIN_RECORDED_STUDY_MINUTES,
+  TOO_SHORT_MESSAGE,
+} from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo } from "@/lib/supabase/streak";
 
 // `/focus` — 집중 모드 (ui_designs/12_focus.png, 31_overtime.png)
@@ -153,7 +158,12 @@ export default function FocusPage({
 
   async function handleComplete() {
     if (isStopwatch) {
-      const elapsedMinutes = Math.max(1, Math.round(stopwatchSeconds / 60));
+      // 예전엔 Math.max(1, …)로 몇 초만 해도 1분으로 저장됐다 — 일정 집중과 같이 1분 미만은 기록하지 않는다.
+      const elapsedMinutes = Math.round(stopwatchSeconds / 60);
+      if (elapsedMinutes < MIN_RECORDED_STUDY_MINUTES) {
+        setSaveError(TOO_SHORT_MESSAGE);
+        return;
+      }
       router.push(`${LOG_ROUTE}?${new URLSearchParams({ minutes: String(elapsedMinutes) }).toString()}`);
       return;
     }

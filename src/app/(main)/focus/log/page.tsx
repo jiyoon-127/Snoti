@@ -30,7 +30,8 @@ export default function FocusLogPage({
 }) {
   const router = useRouter();
   const { minutes } = use(searchParams);
-  const elapsedMinutes = Math.max(1, Number(minutes) || 1);
+  // 1분 미만은 집중 화면에서 이미 막는다. 주소로 0분이 와도 1분으로 올리지 않고, 저장할 때 안내가 뜬다.
+  const elapsedMinutes = Math.max(0, Math.round(Number(minutes) || 0));
 
   const [courses, setCourses] = useState<SavedCourseSummary[] | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState("");
