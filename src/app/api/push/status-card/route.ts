@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!subscription) {
-    return NextResponse.json({ error: "이 기기의 알림 설정을 찾지 못했어요. '이 기기에서 알림 받기'를 껐다 다시 켜주세요." }, { status: 404 });
+    return NextResponse.json({ error: "이 기기의 알림 설정을 찾지 못했어요. 알림 받기를 껐다 다시 켜주세요." }, { status: 404 });
   }
 
   if (body.enabled) {
