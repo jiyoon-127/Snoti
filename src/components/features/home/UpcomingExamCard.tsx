@@ -22,7 +22,7 @@ export function ExamsLinkButton() {
       type="button"
       onClick={() => router.push(EXAMS_ROUTE)}
       aria-label="시험 모아보기"
-      className="flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400"
+      className="flex items-center gap-1 rounded-full bg-exam-50 dark:bg-exam-500/15 px-3 py-1.5 text-xs font-bold text-exam-600 dark:text-exam-300"
     >
       <ClipboardIcon className="h-4 w-4" />
       전체 보기
@@ -40,8 +40,8 @@ const EXAM_CARD_STYLES = {
     dDay: "text-rose-600 dark:text-rose-400",
   },
   later: {
-    card: "border-emerald-100 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10",
-    dDay: "text-emerald-600 dark:text-emerald-400",
+    card: "border-exam-100 dark:border-exam-500/20 bg-exam-50 dark:bg-exam-500/10",
+    dDay: "text-exam-600 dark:text-exam-300",
   },
 };
 

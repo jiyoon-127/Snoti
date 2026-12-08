@@ -14,6 +14,17 @@
   --color-sky-500: #4ea7e8;
 }
 
+/* 시험 색 — 캘린더 점·시험 카드 등 "시험"을 나타내는 곳에 bg-exam-50 / text-exam-600처럼 쓴다.
+   Tailwind 기본 emerald는 너무 밝고 쨍해서, 같은 초록 색조(160)에 채도·명도를 낮춘 차분한 초록으로 정했다. */
+@theme {
+  --color-exam-50: oklch(96.5% 0.015 160);
+  --color-exam-100: oklch(91% 0.03 160);
+  --color-exam-300: oklch(76% 0.055 160);
+  --color-exam-500: oklch(56% 0.07 160);
+  --color-exam-600: oklch(48% 0.07 160);
+  --color-exam-700: oklch(41% 0.06 160);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
