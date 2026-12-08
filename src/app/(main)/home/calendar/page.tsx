@@ -476,9 +476,10 @@ export default function CalendarPage({
                     (assignment) => assignment.possibleDuplicateOfId && assignment.possibleDuplicateOfTitle
                   );
                   const plain = dueAssignments.filter((assignment) => !coveredIds.has(assignment.id));
-                  const earliestTime = plain
-                    .map((assignment) => assignment.dueTime ?? "23:59")
-                    .sort()[0];
+                  const dueTimesLabel = [...new Set(plain.map((assignment) => assignment.dueTime ?? "23:59"))]
+                    .sort()
+                    .map((time) => `${time}까지`)
+                    .join(", ");
                   return (
                     <div className="flex flex-col gap-2">
                       {duplicates.map((assignment) => (
@@ -506,7 +507,7 @@ export default function CalendarPage({
                             과제 마감 {plain.length}개
                           </span>
                           <span className="min-w-0 flex-1 truncate text-xs text-violet-600/80 dark:text-violet-300/80">
-                            {plain.length === 1 ? `${earliestTime}까지` : `가장 빠른 ${earliestTime}`}
+                            {dueTimesLabel}
                           </span>
                           <ChevronRightIcon
                             className={`h-4 w-4 shrink-0 text-violet-400 transition-transform ${deadlinesOpen ? "-rotate-90" : "rotate-90"}`}
