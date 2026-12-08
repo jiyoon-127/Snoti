@@ -9,13 +9,13 @@ import { Spinner } from "@/components/ui/Spinner";
 import { QuickCheckInCard } from "@/components/features/home/QuickCheckInCard";
 import { FatigueCheckinCard } from "@/components/features/home/FatigueCheckinCard";
 import { TodaySchedule } from "@/components/features/home/TodaySchedule";
-import { UpcomingAssignments } from "@/components/features/home/UpcomingAssignments";
-import { UpcomingExamCard } from "@/components/features/home/UpcomingExamCard";
+import { UpcomingAssignments, AssignmentsLinkButton } from "@/components/features/home/UpcomingAssignments";
+import { UpcomingExamCard, ExamsLinkButton } from "@/components/features/home/UpcomingExamCard";
 import { HomeCarousel } from "@/components/features/home/HomeCarousel";
 import { GettingStartedCard } from "@/components/features/home/GettingStartedCard";
 import { MissedStudyCard } from "@/components/features/home/MissedStudyCard";
 import { loadGettingStartedStatus, type GettingStartedStatus } from "@/lib/supabase/gettingStarted";
-import { SettingsIcon, BellIcon, FlameIcon, ClipboardIcon, PlayIcon } from "@/components/ui/icons";
+import { SettingsIcon, BellIcon, FlameIcon, PlayIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
@@ -86,8 +86,6 @@ export default function HomePage() {
   });
   const [upcomingAssignments, setUpcomingAssignments] = useState<UpcomingAssignment[] | null>(null);
   const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[] | null>(null);
-  // 시험 14일 전 ~ 시험 주간(일요일)까지만 "시험 계획" 버튼을 보여준다 (isExamPlanPeriod).
-  const [showExamPlan, setShowExamPlan] = useState(false);
   const [streak, setStreak] = useState<StreakInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [todayFatigueScore, setTodayFatigueScore] = useState<number | null>(null);
@@ -150,7 +148,6 @@ export default function HomePage() {
           setCheckinSuppression(suppressionResult);
           setUpcomingAssignments(upcomingResult);
           setUpcomingExams(upcomingExamsResult.exams);
-          setShowExamPlan(upcomingExamsResult.showExamPlan);
           setTodayFatigueScore(todayCheckin?.fatigueScore ?? null);
           setHasUnreadNotifications(unreadCount > 0);
           setGettingStarted(gettingStartedResult);
@@ -266,28 +263,34 @@ export default function HomePage() {
               예전엔 과제·시험 칸이 "바로 집중하기" 아래에 따로 있었다(2026-11-18 합침). */}
           {!loadError && todayItems !== null && (
             <HomeCarousel
+              // 위쪽 탭 "오늘 일정 | 과제 | 시험". 시험 계획은 시험 탭의 "전체 보기"로 들어간다 —
+              // 예전엔 오늘 일정 제목 옆에 "시험 계획" 버튼만 따로 있어서 어색했다(2026-12-08 뺌).
               panels={[
-                <TodaySchedule
-                  key="today"
-                  items={todayItems}
-                  deadlines={upcomingAssignments?.filter((assignment) => assignment.dueDate === loadedDate) ?? []}
-                  rightAction={
-                    showExamPlan && (
-                      <Link
-                        href="/exams"
-                        className="flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-                      >
-                        <ClipboardIcon className="h-4 w-4" />
-                        시험 계획
-                      </Link>
-                    )
-                  }
-                />,
+                {
+                  key: "today",
+                  label: "오늘 일정",
+                  content: (
+                    <TodaySchedule
+                      items={todayItems}
+                      deadlines={upcomingAssignments?.filter((assignment) => assignment.dueDate === loadedDate) ?? []}
+                    />
+                  ),
+                },
                 ...(upcomingAssignments !== null
-                  ? [<UpcomingAssignments key="assignments" assignments={upcomingAssignments} />]
+                  ? [{
+                      key: "assignments",
+                      label: "과제",
+                      action: <AssignmentsLinkButton />,
+                      content: <UpcomingAssignments assignments={upcomingAssignments} />,
+                    }]
                   : []),
                 ...(upcomingExams && upcomingExams.length > 0
-                  ? [<UpcomingExamCard key="exam" exams={upcomingExams} />]
+                  ? [{
+                      key: "exam",
+                      label: "시험",
+                      action: <ExamsLinkButton />,
+                      content: <UpcomingExamCard exams={upcomingExams} />,
+                    }]
                   : []),
               ]}
             />

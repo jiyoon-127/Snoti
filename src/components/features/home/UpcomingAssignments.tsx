@@ -25,11 +25,10 @@ function formatDueDateLabel(dueDateIso: string): string {
   return `${Number(month)}월 ${Number(day)}일`;
 }
 
-function AssignmentsHeader() {
+// 홈 위쪽 탭 줄 오른쪽에 붙는 "과제 모아보기" 바로가기 (제목은 탭이 보여준다).
+export function AssignmentsLinkButton() {
   const router = useRouter();
   return (
-    <div className="flex items-center justify-between">
-      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">다가오는 과제</p>
       <button
         type="button"
         onClick={() => router.push(ASSIGNMENTS_ROUTE)}
@@ -37,9 +36,8 @@ function AssignmentsHeader() {
         className="flex items-center gap-1 rounded-full bg-violet-50 dark:bg-violet-500/15 px-3 py-1.5 text-xs font-bold text-violet-600 dark:text-violet-400"
       >
         <ClipboardIcon className="h-4 w-4" />
-        과제
+        전체 보기
       </button>
-    </div>
   );
 }
 
@@ -84,7 +82,6 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
   if (assignments.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <AssignmentsHeader />
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">
           다가오는 과제 마감이 없어요
         </p>
@@ -94,7 +91,6 @@ export function UpcomingAssignments({ assignments }: { assignments: UpcomingAssi
 
   return (
     <div className="flex flex-col gap-2">
-      <AssignmentsHeader />
       {assignments.map((assignment) => (
         <AssignmentRow key={assignment.id} assignment={assignment} />
       ))}

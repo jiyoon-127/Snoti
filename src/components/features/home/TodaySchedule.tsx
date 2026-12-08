@@ -195,14 +195,9 @@ function NowLine() {
 export function TodaySchedule({
   items,
   deadlines = [],
-  rightAction,
 }: {
   items: UiScheduleBlock[];
   deadlines?: TodayDeadline[];
-  // "시험 계획" 바로가기처럼, 이 섹션 헤더("오늘의 일정" 옆)에 붙일 보조 버튼 — 혼자 따로 한 줄 차지하면
-  // 그 줄만 위아래 여백이 붕 떠 보인다는 피드백으로, 같은 줄에 묶었다. (예전엔 옆에 "캘린더" 버튼도
-  // 있었는데, 하단에 캘린더 탭이 생겨서 뺐다.)
-  rightAction?: React.ReactNode;
 }) {
   const router = useRouter();
 
@@ -220,14 +215,8 @@ export function TodaySchedule({
       })();
 
   return (
+    // 제목("오늘 일정")은 홈 위쪽 탭(HomeCarousel)이 보여준다.
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between" data-tutorial="schedule">
-        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">오늘의 일정</p>
-        <div className="flex items-center gap-2">
-          {rightAction}
-        </div>
-      </div>
-
       {timeline.length === 0 ? (
         <p className="px-1 text-sm text-slate-400 dark:text-slate-500">오늘은 등록된 일정이 없어요</p>
       ) : (

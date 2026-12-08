@@ -14,22 +14,26 @@ function formatExamDateLabel(dateIso: string): string {
 // 다가오는 과제 옆으로 스와이프하면 나오는 "시험 준비" 패널 — 시험 기간(14일 이내 시험이
 // 하나라도 있을 때)에만 렌더링된다. 여러 과목 시험이 겹쳐 있으면 전부 가까운 순으로 보여준다
 // (예전엔 가장 가까운 시험 하나만 보여줬는데, 다른 과목 시험을 놓칠 수 있어서 전부 보이게 바꿨다).
+// 홈 위쪽 탭 줄 오른쪽에 붙는 "시험 모아보기(시험 계획)" 바로가기 (제목은 탭이 보여준다).
+export function ExamsLinkButton() {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => router.push(EXAMS_ROUTE)}
+      aria-label="시험 모아보기"
+      className="flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-400"
+    >
+      <ClipboardIcon className="h-4 w-4" />
+      전체 보기
+    </button>
+  );
+}
+
 export function UpcomingExamCard({ exams }: { exams: UpcomingExam[] }) {
   const router = useRouter();
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시험 준비</p>
-        <button
-          type="button"
-          onClick={() => router.push(EXAMS_ROUTE)}
-          aria-label="시험 모아보기"
-          className="flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-400"
-        >
-          <ClipboardIcon className="h-4 w-4" />
-          시험
-        </button>
-      </div>
       <div className="flex flex-col gap-2">
         {exams.map((exam) => (
           <button

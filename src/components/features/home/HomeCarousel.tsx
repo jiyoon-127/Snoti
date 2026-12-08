@@ -2,9 +2,18 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+export type HomeCarouselPanel = {
+  key: string;
+  label: string;
+  // 이 패널을 보고 있을 때 탭 줄 오른쪽에 보여줄 바로가기 버튼(예: 과제 모아보기).
+  action?: ReactNode;
+  content: ReactNode;
+};
+
 // 오늘의 일정 ↔ 다가오는 과제 ↔ 시험 준비처럼, 한 자리에서 옆으로 넘겨서 보는 패널 여러 개를 감싼다.
-// 패널이 하나뿐이면 그냥 그 패널만 보여주고 스와이프 UI는 아예 안 그린다.
-export function HomeCarousel({ panels }: { panels: ReactNode[] }) {
+// 예전엔 아래 점만 있어서 넘기면 뭐가 나오는지 알 수 없었다 — 위에 "오늘 일정 | 과제 | 시험" 탭을 둬서
+// 처음부터 보이게 하고, 누르거나 넘겨서 바꾼다. 패널이 하나뿐이면 탭 대신 제목만 보여준다.
+export function HomeCarousel({ panels }: { panels: HomeCarouselPanel[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const panelRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -20,18 +29,54 @@ export function HomeCarousel({ panels }: { panels: ReactNode[] }) {
     return () => observer.disconnect();
   }, [activeIndex, panels.length]);
 
-  if (panels.length <= 1) {
-    return <>{panels[0] ?? null}</>;
+  if (panels.length === 0) return null;
+
+  if (panels.length === 1) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2" data-tutorial="schedule">
+          <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">{panels[0].label}</p>
+          {panels[0].action}
+        </div>
+        {panels[0].content}
+      </div>
+    );
   }
 
   function handleScroll() {
     const el = containerRef.current;
     if (!el || el.clientWidth === 0) return;
-    setActiveIndex(Math.round(el.scrollLeft / el.clientWidth));
+    setActiveIndex(Math.min(panels.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+  }
+
+  function goTo(index: number) {
+    setActiveIndex(index);
+    panelRefs.current[index]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2" data-tutorial="schedule">
+        <div role="tablist" aria-label="홈에서 볼 내용" className="flex items-center gap-1">
+          {panels.map((panel, index) => (
+            <button
+              key={panel.key}
+              type="button"
+              role="tab"
+              aria-selected={index === activeIndex}
+              onClick={() => goTo(index)}
+              className={
+                index === activeIndex
+                  ? "rounded-full bg-sky-500 px-3 py-1.5 text-sm font-bold text-white"
+                  : "rounded-full px-3 py-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400"
+              }
+            >
+              {panel.label}
+            </button>
+          ))}
+        </div>
+        {panels[activeIndex]?.action}
+      </div>
       <div
         ref={containerRef}
         onScroll={handleScroll}
@@ -40,26 +85,16 @@ export function HomeCarousel({ panels }: { panels: ReactNode[] }) {
       >
         {panels.map((panel, index) => (
           <div
-            key={index}
+            key={panel.key}
             ref={(el) => {
               panelRefs.current[index] = el;
             }}
+            role="tabpanel"
+            aria-label={panel.label}
             className="w-full shrink-0 snap-start"
           >
-            {panel}
+            {panel.content}
           </div>
-        ))}
-      </div>
-      <div className="flex justify-center gap-1.5">
-        {panels.map((_, index) => (
-          <span
-            key={index}
-            className={
-              index === activeIndex
-                ? "h-1.5 w-4 rounded-full bg-sky-500 transition-all"
-                : "h-1.5 w-1.5 rounded-full bg-slate-200 dark:bg-slate-700 transition-all"
-            }
-          />
         ))}
       </div>
     </div>
