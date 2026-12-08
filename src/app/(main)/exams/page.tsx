@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { ExamStudyPlanner } from "@/components/features/schedule/ExamStudyPlanner";
 import { createClient } from "@/lib/supabase/client";
 import { loadExamHubEntries, type ExamHubEntry } from "@/lib/supabase/examHub";
+import { examCardStyle } from "@/components/features/home/UpcomingExamCard";
 
 // `/exams` — 과목 상관없이 "지금 당장 준비해야 할 시험"만 한곳에 모아보는 화면. 홈 탭 "시험 준비"
 // 옆 "시험" 버튼으로 들어온다. 대체 과제(시험 대신 과제로 대체)도 여기 같이 뜬다.
@@ -96,18 +97,20 @@ export default function ExamsPage() {
 
         {entries && entries.length > 0 && (
           <div className="flex flex-col gap-2">
-            {entries.map((entry) => (
+            {entries.map((entry) => {
+              const style = examCardStyle(entry.daysUntil);
+              return (
               <button
                 key={`${entry.courseId}-${entry.kind}`}
                 type="button"
                 onClick={() => handleSelect(entry)}
-                className="flex items-center gap-3 rounded-xl border border-rose-100 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 p-4 text-left"
+                className={`flex items-center gap-3 rounded-xl border p-4 text-left ${style.card}`}
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-base font-bold text-slate-900 dark:text-slate-50">
                     {entry.courseName} {entry.examLabel}
                     {entry.isSubstituted && (
-                      <span className="ml-1.5 text-xs font-semibold text-rose-500 dark:text-rose-400">
+                      <span className={`ml-1.5 text-xs font-semibold ${style.dDay}`}>
                         과제로 대체됨
                       </span>
                     )}
@@ -116,11 +119,12 @@ export default function ExamsPage() {
                     {formatDateLabel(entry.dueDate)} · 평가 비중 {entry.gradeWeightPercent}%
                   </span>
                 </div>
-                <span className="shrink-0 text-sm font-bold text-rose-600 dark:text-rose-400">
+                <span className={`shrink-0 text-sm font-bold ${style.dDay}`}>
                   {formatDDayLabel(entry.daysUntil)}
                 </span>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

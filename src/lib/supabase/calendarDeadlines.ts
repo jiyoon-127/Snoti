@@ -5,9 +5,10 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 
 type TypedClient = SupabaseClient<Database>;
 
-const EXAM_DOT = "bg-rose-400";
+// 시험은 초록색(홈 시험 카드와 같은 색). 과목 색과 달리 "종류"를 나타낸다.
+const EXAM_DOT = "bg-emerald-400";
 // 과제 마감 점도, 일별 캘린더에서 "이건 마감이다"를 표시할 때 쓰는 것과 같은 보라색으로 맞춘다 —
-// 전에 쓰던 주황색이 시험(장미색)이랑 작은 점으로 보면 너무 비슷해서 구분이 잘 안 됐다.
+// 전에 쓰던 주황색이 시험(당시 장미색)이랑 작은 점으로 보면 너무 비슷해서 구분이 잘 안 됐다.
 const ASSIGNMENT_DOT = "bg-violet-400";
 
 export const CALENDAR_LEGEND = [
@@ -30,7 +31,7 @@ function buildMonthWeeks(
   const cells: CalendarDay[] = Array.from({ length: firstWeekday }, () => null);
   for (let day = 1; day <= daysInMonth; day++) {
     const dateIso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    // 시험이 2개면 점도 2개, 시험 1개+과제 1개면 장미색 1개+보라색 1개 — 같은 날 겹친 개수를
+    // 시험이 2개면 점도 2개, 시험 1개+과제 1개면 초록색 1개+보라색 1개 — 같은 날 겹친 개수를
     // 한눈에 구별할 수 있게 겹쳐서 하나로 안 합치고 개수만큼 나란히 찍는다.
     const dotColorClasses = [
       ...Array(examCounts.get(dateIso) ?? 0).fill(EXAM_DOT),

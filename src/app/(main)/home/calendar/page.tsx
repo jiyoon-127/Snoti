@@ -445,13 +445,13 @@ export default function CalendarPage({
                         key={`${exam.courseId}-${exam.kind}`}
                         type="button"
                         onClick={() => router.push(`/exams/${exam.courseId}/${exam.kind}`)}
-                        className="rounded-xl bg-rose-50 dark:bg-rose-500/10 p-4 text-left"
+                        className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4 text-left"
                       >
-                        <p className="text-xs font-bold text-rose-500 dark:text-rose-400">시험</p>
+                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">시험</p>
                         <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
                           {exam.courseName} {exam.examLabel}
                         </p>
-                        <p className="mt-1 text-sm text-rose-600/80 dark:text-rose-300/80">
+                        <p className="mt-1 text-sm text-emerald-700/80 dark:text-emerald-300/80">
                           평가 비중 {exam.gradeWeightPercent}%
                         </p>
                       </button>
