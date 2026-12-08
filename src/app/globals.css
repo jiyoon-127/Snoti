@@ -20,6 +20,8 @@
   --color-exam-50: oklch(96.5% 0.015 160);
   --color-exam-100: oklch(91% 0.03 160);
   --color-exam-300: oklch(76% 0.055 160);
+  /* 400은 월별 캘린더 점용 — 500은 작은 점으로 보면 너무 어두워서, 과제 점(보라)과 비슷한 밝기로 맞췄다. */
+  --color-exam-400: oklch(69% 0.085 160);
   --color-exam-500: oklch(56% 0.07 160);
   --color-exam-600: oklch(48% 0.07 160);
   --color-exam-700: oklch(41% 0.06 160);

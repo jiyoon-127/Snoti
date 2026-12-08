@@ -6,7 +6,7 @@ import { todayDateOnly } from "@/lib/scheduling/format";
 type TypedClient = SupabaseClient<Database>;
 
 // 시험은 차분한 초록색(globals.css의 exam 색, 홈 시험 카드와 같은 색). 과목 색과 달리 "종류"를 나타낸다.
-const EXAM_DOT = "bg-exam-500";
+const EXAM_DOT = "bg-exam-400";
 // 과제 마감 점도, 일별 캘린더에서 "이건 마감이다"를 표시할 때 쓰는 것과 같은 보라색으로 맞춘다 —
 // 전에 쓰던 주황색이 시험(당시 장미색)이랑 작은 점으로 보면 너무 비슷해서 구분이 잘 안 됐다.
 const ASSIGNMENT_DOT = "bg-violet-400";
