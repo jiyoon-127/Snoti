@@ -139,6 +139,8 @@ export default function CalendarPage({
   // "내일 일정 보기"(스트릭 화면)처럼 특정 날짜를 바로 보여주고 싶을 때 ?date=YYYY-MM-DD로 넘긴다.
   const [displayedDate, setDisplayedDate] = useState(() => date || todayDateOnly());
   const [weekOffset, setWeekOffset] = useState(0);
+  // 일별 보기의 "과제 마감 N개" 줄을 펼쳤는지(기본은 접힘).
+  const [deadlinesOpen, setDeadlinesOpen] = useState(false);
   const [dayItems, setDayItems] = useState<UiScheduleBlock[] | null>(null);
   const [dueAssignments, setDueAssignments] = useState<DueAssignment[]>([]);
   const [dueExams, setDueExams] = useState<DueExam[]>([]);
@@ -438,55 +440,81 @@ export default function CalendarPage({
               </div>
             ) : (
               <>
+                {/* 시험·과제 마감은 한 줄짜리로 — 예전엔 카드 하나가 세 줄(종류/제목/시각)이라 마감 두 개만
+                    있어도 아래 일정 목록이 너무 밑으로 밀렸다(2026-12-08). */}
                 {dueExams.length > 0 && (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1.5">
                     {dueExams.map((exam) => (
                       <button
                         key={`${exam.courseId}-${exam.kind}`}
                         type="button"
                         onClick={() => router.push(`/exams/${exam.courseId}/${exam.kind}`)}
-                        className="rounded-xl bg-exam-50 dark:bg-exam-500/10 p-4 text-left"
+                        className="flex items-center gap-2 rounded-lg bg-exam-50 px-3 py-2.5 text-left dark:bg-exam-500/10"
                       >
-                        <p className="text-xs font-bold text-exam-600 dark:text-exam-300">시험</p>
-                        <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-50">
+                        <span className="shrink-0 text-xs font-bold text-exam-600 dark:text-exam-300">시험</span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
                           {exam.courseName} {exam.examLabel}
-                        </p>
-                        <p className="mt-1 text-sm text-exam-700/80 dark:text-exam-300/80">
-                          평가 비중 {exam.gradeWeightPercent}%
-                        </p>
+                        </span>
+                        <span className="shrink-0 text-xs text-exam-700/80 dark:text-exam-300/80">
+                          비중 {exam.gradeWeightPercent}%
+                        </span>
                       </button>
                     ))}
                   </div>
                 )}
-                {dueAssignments.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    {(() => {
-                      // 중복 배너 하나로 양쪽을 다 보여주니, 배너에 들어간 과제는 아래 일반
-                      // 카드로 또 안 보여준다.
-                      const coveredIds = new Set<string>();
-                      for (const assignment of dueAssignments) {
-                        if (assignment.possibleDuplicateOfId) {
-                          coveredIds.add(assignment.id);
-                          coveredIds.add(assignment.possibleDuplicateOfId);
-                        }
-                      }
-                      return dueAssignments.map((assignment) => {
-                        if (assignment.possibleDuplicateOfId && assignment.possibleDuplicateOfTitle) {
-                          return (
-                            <AssignmentDuplicateBanner
-                              key={assignment.id}
-                              titleA={assignment.title}
-                              titleB={assignment.possibleDuplicateOfTitle}
-                              onDeleteA={() => handleConfirmAssignmentDuplicate(assignment.id)}
-                              onDeleteB={() =>
-                                handleConfirmAssignmentDuplicate(assignment.possibleDuplicateOfId as string)
-                              }
-                              onDismiss={() => handleDismissAssignmentDuplicate(assignment.id)}
-                            />
-                          );
-                        }
-                        if (coveredIds.has(assignment.id)) return null;
-                        return (
+                {dueAssignments.length > 0 && (() => {
+                  // 중복 배너 하나로 양쪽을 다 보여주니, 배너에 들어간 과제는 아래 일반
+                  // 카드로 또 안 보여준다. 중복 배너는 확인이 필요해서 접지 않고 항상 보여준다.
+                  const coveredIds = new Set<string>();
+                  for (const assignment of dueAssignments) {
+                    if (assignment.possibleDuplicateOfId) {
+                      coveredIds.add(assignment.id);
+                      coveredIds.add(assignment.possibleDuplicateOfId);
+                    }
+                  }
+                  const duplicates = dueAssignments.filter(
+                    (assignment) => assignment.possibleDuplicateOfId && assignment.possibleDuplicateOfTitle
+                  );
+                  const plain = dueAssignments.filter((assignment) => !coveredIds.has(assignment.id));
+                  const earliestTime = plain
+                    .map((assignment) => assignment.dueTime ?? "23:59")
+                    .sort()[0];
+                  return (
+                    <div className="flex flex-col gap-2">
+                      {duplicates.map((assignment) => (
+                        <AssignmentDuplicateBanner
+                          key={assignment.id}
+                          titleA={assignment.title}
+                          titleB={assignment.possibleDuplicateOfTitle as string}
+                          onDeleteA={() => handleConfirmAssignmentDuplicate(assignment.id)}
+                          onDeleteB={() =>
+                            handleConfirmAssignmentDuplicate(assignment.possibleDuplicateOfId as string)
+                          }
+                          onDismiss={() => handleDismissAssignmentDuplicate(assignment.id)}
+                        />
+                      ))}
+                      {plain.length > 0 && (
+                        // 과제 마감은 "과제 마감 N개" 한 줄로 접어두고, 누르면 예전 카드로 펼친다 —
+                        // 카드가 하나에 세 줄이라 마감 두 개만 있어도 아래 일정이 너무 밑으로 밀렸다(2026-12-08).
+                        <button
+                          type="button"
+                          onClick={() => setDeadlinesOpen((open) => !open)}
+                          aria-expanded={deadlinesOpen}
+                          className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2.5 text-left dark:bg-violet-500/10"
+                        >
+                          <span className="text-sm font-bold text-violet-600 dark:text-violet-400">
+                            과제 마감 {plain.length}개
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-xs text-violet-600/80 dark:text-violet-300/80">
+                            {plain.length === 1 ? `${earliestTime}까지` : `가장 빠른 ${earliestTime}`}
+                          </span>
+                          <ChevronRightIcon
+                            className={`h-4 w-4 shrink-0 text-violet-400 transition-transform ${deadlinesOpen ? "-rotate-90" : "rotate-90"}`}
+                          />
+                        </button>
+                      )}
+                      {deadlinesOpen &&
+                        plain.map((assignment) => (
                           <button
                             key={assignment.id}
                             type="button"
@@ -502,11 +530,10 @@ export default function CalendarPage({
                               {assignment.dueTime ?? "23:59"}까지
                             </p>
                           </button>
-                        );
-                      });
-                    })()}
-                  </div>
-                )}
+                        ))}
+                    </div>
+                  );
+                })()}
                 <DayAgenda
                   deletedItems={deletedBlocks.filter((block) => toDateOnly(block.startsAt) === displayedDate)}
                   restoringIds={restoringIds}
