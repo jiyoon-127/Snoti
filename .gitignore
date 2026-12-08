@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Windows 폴더 설정 파일, 개인 작업 산출물(발표자료 등)
+desktop.ini
+Claude outputs/
