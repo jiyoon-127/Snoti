@@ -67,8 +67,8 @@ export function HomeCarousel({ panels }: { panels: HomeCarouselPanel[] }) {
               onClick={() => goTo(index)}
               className={
                 index === activeIndex
-                  ? "rounded-full bg-sky-500 px-3 py-1.5 text-sm font-bold text-white"
-                  : "rounded-full px-3 py-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400"
+                  ? "rounded-full border border-sky-500 bg-sky-500 px-3 py-1.5 text-sm font-bold text-white"
+                  : "rounded-full border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400"
               }
             >
               {panel.label}
