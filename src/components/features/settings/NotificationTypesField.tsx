@@ -13,7 +13,7 @@ import {
   type NotificationPreferences,
 } from "@/lib/supabase/notificationPreferences";
 
-// "알림 받기"를 켰을 때 그 아래에 보이는 종류별 스위치 (기획안 12-c 알림 피로도).
+// 설정 "알림" 칸의 종류별 스위치 — 계정 전체에 적용돼서 이 기기 알림을 꺼 둬도 항상 보인다 (기획안 12-c 알림 피로도).
 const ITEMS: { key: NotificationPreferenceKey; label: string; description: string; more?: string }[] = [
   {
     key: "focusStart",

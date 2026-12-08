@@ -305,16 +305,16 @@ export default function SettingsPage() {
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">알림 받기</p>
+                    <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">이 기기에서 알림 받기</p>
                     <HelpText
-                      text="공부 시작·아침·저녁·친구 알림을 받아요"
-                      more="휴대폰 알림(푸시)으로 보내요. 꺼 두어도 앱 안의 알림함에는 계속 쌓여요."
+                      text="지금 쓰는 기기로만 알림을 켜고 꺼요"
+                      more="알림(푸시)은 기기마다 따로예요. 다른 기기(폰 앱·컴퓨터 등)는 그 기기에서 꺼 주세요. 아래 종류별 설정은 모든 기기에 함께 적용돼요. 꺼 두어도 앱 안의 알림함에는 계속 쌓여요."
                     />
                   </div>
                   <ToggleSwitch
                     checked={pushEnabled}
                     onChange={handleTogglePush}
-                    label="알림 받기"
+                    label="이 기기에서 알림 받기"
                   />
                 </div>
                 {!pushSupported && (
@@ -328,7 +328,8 @@ export default function SettingsPage() {
                 {pushError && (
                   <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{pushError}</p>
                 )}
-                {pushEnabled && <NotificationTypesField />}
+                {/* 종류별 설정은 계정 전체(profiles)에 저장돼서 다른 기기에도 적용된다 — 이 기기를 꺼 둬도 보여준다. */}
+                <NotificationTypesField />
                 {pushEnabled && <StatusCardField />}
               </div>
             </SettingsSection>
