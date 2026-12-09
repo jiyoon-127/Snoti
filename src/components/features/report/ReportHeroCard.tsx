@@ -126,10 +126,13 @@ export function ReportHeroCard({
           했어요
         </p>
       )}
-      {/* 완료·미완료 표시 없이 지나간 공부는 실행률 계산에서 빠진다 — 숫자가 높게 보이는 이유를 바로 옆에서 알려준다. */}
-      {executionRate !== null && unrecordedCount !== undefined && unrecordedCount > 0 && (
-        <p className="mt-1 text-xs leading-5 text-slate-400 dark:text-slate-500">
-          표시 안 한 공부 {unrecordedCount}개는 빼고 계산했어요. 캘린더에서 지난 공부를 눌러 표시할 수 있어요
+      {/* 완료·미완료 표시 없이 지나간 공부는 실행률 계산에서 빠진다 — 숫자가 높게 보이는 이유를 바로 옆에서 알려준다.
+          전부 표시가 없어 실행률이 아예 없을 때도, 표시하면 실행률이 나온다는 걸 알려준다. */}
+      {unrecordedCount !== undefined && unrecordedCount > 0 && (
+        <p className={`${executionRate !== null ? "mt-1" : "mt-4"} text-xs leading-5 text-slate-400 dark:text-slate-500`}>
+          {executionRate !== null
+            ? `표시 안 한 공부 ${unrecordedCount}개는 빼고 계산했어요. 캘린더에서 지난 공부를 눌러 표시할 수 있어요`
+            : `지난 공부 ${unrecordedCount}개가 아직 표시되지 않았어요. 캘린더에서 눌러 표시하면 실행률이 나와요`}
         </p>
       )}
     </section>

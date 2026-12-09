@@ -351,7 +351,7 @@ export async function loadFocusHistory(
   semester: { startDate: string; endDate: string }
 ): Promise<FocusHistory> {
   const blocks = await loadStudyBlocksInRange(supabase, semester);
-  const completed = blocks.filter((row) => row.actualMinutes !== null);
+  const completed = blocks.filter((row) => (row.actualMinutes ?? 0) > 0); // "못 함"으로 표시한 0분 기록은 뺀다
 
   const totals = new Map<string, number>();
   for (const block of completed) {
@@ -442,7 +442,7 @@ export async function loadCompletedBlocksForDate(
     .select("id, title, starts_at, ends_at, actual_minutes")
     .eq("user_id", user.id)
     .eq("tone", "study")
-    .not("actual_minutes", "is", null)
+    .gt("actual_minutes", 0) // "못 함"으로 표시한 0분 기록은 목록에 "0m"으로 나와서 뺀다
     .gte("starts_at", `${dateIso}T00:00:00+09:00`)
     .lt("starts_at", `${addDaysIso(dateIso, 1)}T00:00:00+09:00`)
     .order("starts_at", { ascending: true });
