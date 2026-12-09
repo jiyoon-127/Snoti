@@ -78,7 +78,9 @@ export function DayAgenda({
                 {scheduleBlockDisplayTitle(item)}
               </span>
               <span className="block text-sm text-slate-500 dark:text-slate-400">
-                {subtitle} · {formatTimeKst(item.endsAt)}까지
+                {/* 시작과 끝이 같은 일정(가져온 캘린더의 마감 시각 등)은 "까지" 대신 "마감"으로 쓴다. */}
+                {subtitle} · {formatTimeKst(item.endsAt)}
+                {Date.parse(item.startsAt) === Date.parse(item.endsAt) ? " 마감" : "까지"}
               </span>
             </span>
           </button>

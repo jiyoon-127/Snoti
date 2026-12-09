@@ -95,6 +95,11 @@ export default function StudyPatternPage() {
     router.push(NEXT_SEMESTER_ROUTE);
   }
 
+  // 즉석 공부까지 포함해 실제로 가장 많이 공부한 시간대 (공부 기록이 없으면 null)
+  const maxStudyMinutes = Math.max(0, ...(pattern?.periods ?? []).map((period) => period.studyMinutes));
+  const mostStudied =
+    maxStudyMinutes > 0 ? pattern?.periods.find((period) => period.studyMinutes === maxStudyMinutes) ?? null : null;
+
   const bestWindow = pattern?.best ? PERIOD_WINDOWS[pattern.best.key] : undefined;
   const alreadyPreferred =
     bestWindow !== undefined &&
@@ -168,6 +173,40 @@ export default function StudyPatternPage() {
 
         {!loadError && pattern && (
           <>
+            {/* 즉석 공부("바로 집중하기")는 계획이 없어 아래 "계획 실행" 비교에 못 들어가서, 그것만 쓰는 사람은
+                화면이 계속 비어 있었다 — 계획 여부와 상관없이 실제로 공부한 시간을 시간대별로 먼저 보여준다. */}
+            <section className="mb-4 rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 공부 시간</p>
+              <div className="mt-3 flex flex-col gap-4">
+                {pattern.periods.map((period) => (
+                  <div key={period.key}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span
+                        className={
+                          period.key === mostStudied?.key
+                            ? "font-bold text-sky-600 dark:text-sky-400"
+                            : "text-slate-700 dark:text-slate-200"
+                        }
+                      >
+                        {period.label}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {period.studyMinutes > 0 ? formatMinutesEnglish(period.studyMinutes) : "기록 없음"}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div
+                        className={
+                          period.key === mostStudied?.key ? "h-2 rounded-full bg-sky-500" : "h-2 rounded-full bg-sky-300"
+                        }
+                        style={{ width: `${maxStudyMinutes > 0 ? Math.round((period.studyMinutes / maxStudyMinutes) * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
             {/* 리포트 카드 모양(흰 카드 안에 제목과 막대)으로 통일 — 과목별 공부 카드와 같다. */}
             <section className="rounded-2xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">시간대별 계획 실행</p>
@@ -187,7 +226,7 @@ export default function StudyPatternPage() {
                     <span className="text-xs text-slate-500 dark:text-slate-400">
                       {period.plannedBlocks > 0
                         ? `${percentLabel(period.rate)} · 공부 ${period.plannedBlocks}개`
-                        : "기록 없음"}
+                        : "계획한 공부 없음"}
                     </span>
                   </div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -211,12 +250,14 @@ export default function StudyPatternPage() {
               <p className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-50">
                 {pattern.best
                   ? `계획대로 가장 잘 된 시간대 · ${pattern.best.label} (${percentLabel(pattern.best.rate)})`
-                  : "시간대를 비교하기엔 아직 기록이 적어요"}
+                  : mostStudied
+                    ? `가장 많이 공부한 시간대 · ${mostStudied.label} (${formatMinutesEnglish(mostStudied.studyMinutes)})`
+                    : "시간대를 비교하기엔 아직 기록이 적어요"}
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {pattern.best
                   ? `계획 실행 ${percentLabel(pattern.executionRate)}`
-                  : `시간대마다 공부 기록이 ${MIN_BLOCKS_FOR_BEST_PERIOD}개 이상 쌓이면 비교해 드려요`}
+                  : `계획한 공부가 한 시간대에 ${MIN_BLOCKS_FOR_BEST_PERIOD}개 이상 쌓이면 계획 실행도 비교해 드려요`}
                 {pattern.averageFocusMinutes !== null &&
                   ` · 평균 집중 ${formatMinutesEnglish(pattern.averageFocusMinutes)}`}
               </p>

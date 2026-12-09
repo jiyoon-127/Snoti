@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMinutesKorean } from "@/lib/duration";
+import { formatMinutesEnglish } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo } from "@/lib/supabase/streak";
 import { updatePerceivedDifficulty } from "@/lib/supabase/scheduleBlocks";
@@ -165,7 +165,7 @@ export default function FocusCompletePage({
           <div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
             <p className="text-sm text-slate-400 dark:text-slate-500">집중한 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
-              {formatMinutesKorean(actualMinutes)}
+              {formatMinutesEnglish(actualMinutes)}
             </p>
           </div>
         ) : (
@@ -173,13 +173,13 @@ export default function FocusCompletePage({
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
               <p className="text-sm text-slate-400 dark:text-slate-500">예상 시간</p>
               <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
-                {formatMinutesKorean(estimatedMinutes)}
+                {formatMinutesEnglish(estimatedMinutes)}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
               <p className="text-sm text-slate-400 dark:text-slate-500">실제 시간</p>
               <p className="mt-1 flex items-center gap-1 text-xl font-bold text-slate-900 dark:text-slate-50">
-                {formatMinutesKorean(actualMinutes)}
+                {formatMinutesEnglish(actualMinutes)}
                 {diffMinutes !== 0 && (
                   <span
                     className={diffMinutes > 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"}

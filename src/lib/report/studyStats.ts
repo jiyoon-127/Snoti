@@ -178,6 +178,8 @@ export type DayPeriodStat = {
   plannedMinutes: number;
   executedMinutes: number;
   rate: number | null;
+  // 그 시간대에 실제로 한 공부 시간 — 계획 실행률과 달리 즉석 공부("바로 집중하기")도 포함한다.
+  studyMinutes: number;
 };
 
 const DAY_PERIODS: { key: DayPeriodKey; label: string; from: number; to: number }[] = [
@@ -202,15 +204,23 @@ export function computeDayPeriods(
     plannedMinutes: 0,
     executedMinutes: 0,
     rate: null,
+    studyMinutes: 0,
   }));
+  const periodOf = (block: StudyStatBlock) => {
+    const hour = toHourKst(block.startsAt);
+    return periods[DAY_PERIODS.findIndex((period) => hour >= period.from && hour < period.to)];
+  };
+
+  // 공부 시간은 리포트 합계(computeStudyStats)와 같은 기준 — 실제로 한 시간이 있으면 계획 여부와 상관없이 더한다.
+  for (const block of blocks) {
+    if (block.actualMinutes !== null) periodOf(block).studyMinutes += block.actualMinutes;
+  }
 
   for (const block of blocks) {
     if (!isPlanEvaluable(block, nowMs) || block.replacedByRebalance) continue;
     const { planned, executed } = planAndExecutedOf(block);
     if (executed === null) continue; // 미기록은 시간대 판단에서 뺀다
-    const hour = toHourKst(block.startsAt);
-    const index = DAY_PERIODS.findIndex((period) => hour >= period.from && hour < period.to);
-    const period = periods[index];
+    const period = periodOf(block);
     period.plannedBlocks += 1;
     period.plannedMinutes += planned;
     period.executedMinutes += executed;

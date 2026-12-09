@@ -141,7 +141,7 @@ export default function FocusIncompletePage({
           <div>
             <p className="text-sm text-amber-600 dark:text-amber-400">예상 시간</p>
             <p className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-50">
-              {formatMinutesKorean(estimatedMinutes)}
+              {formatMinutesEnglish(estimatedMinutes)}
             </p>
           </div>
           <div>

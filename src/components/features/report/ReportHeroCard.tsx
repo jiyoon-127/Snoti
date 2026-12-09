@@ -87,6 +87,7 @@ export function ReportHeroCard({
   studyMinutes,
   subLine,
   executionRate,
+  unrecordedCount,
   streak,
   bars,
 }: {
@@ -94,6 +95,7 @@ export function ReportHeroCard({
   studyMinutes: number;
   subLine?: string;
   executionRate: number | null;
+  unrecordedCount?: number; // 주간 리포트만 넘긴다 — 학기 리포트는 "자세히" 카드에 같은 설명이 있다.
   streak: { label: string; ariaLabel: string };
   bars: MinuteBar[];
 }) {
@@ -122,6 +124,12 @@ export function ReportHeroCard({
         <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
           계획한 공부의 <span className="font-bold text-slate-900 dark:text-slate-50">{Math.round(executionRate * 100)}%</span>를
           했어요
+        </p>
+      )}
+      {/* 완료·미완료 표시 없이 지나간 공부는 실행률 계산에서 빠진다 — 숫자가 높게 보이는 이유를 바로 옆에서 알려준다. */}
+      {executionRate !== null && unrecordedCount !== undefined && unrecordedCount > 0 && (
+        <p className="mt-1 text-xs leading-5 text-slate-400 dark:text-slate-500">
+          표시 안 한 공부 {unrecordedCount}개는 빼고 계산했어요. 캘린더에서 지난 공부를 눌러 표시할 수 있어요
         </p>
       )}
     </section>

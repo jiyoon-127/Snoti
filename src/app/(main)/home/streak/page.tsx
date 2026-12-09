@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WeekCheckRow } from "@/components/features/streak/WeekCheckRow";
 import { FlameIcon, SparkleIcon } from "@/components/ui/icons";
+import { formatMinutesEnglish } from "@/lib/duration";
 import { createClient } from "@/lib/supabase/client";
 import { loadStreakInfo, type StreakInfo } from "@/lib/supabase/streak";
 import { loadScheduleBlocks, type UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
@@ -140,7 +141,7 @@ export default function StreakDetailPage() {
             내일 첫 일정{" "}
             <span className="font-bold">
               {scheduleBlockDisplayTitle(tomorrowFirstItem)}{" "}
-              {toMinutes(tomorrowFirstItem.startsAt, tomorrowFirstItem.endsAt)}분
+              {formatMinutesEnglish(toMinutes(tomorrowFirstItem.startsAt, tomorrowFirstItem.endsAt))}
             </span>
             이에요 ({toKoreanTimeLabel(tomorrowFirstItem.startsAt)})
           </div>

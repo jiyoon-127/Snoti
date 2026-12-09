@@ -159,7 +159,14 @@ function EntryRow({
       <span className={deadlineLabelClass}>과제 마감</span> · {entry.timeLabel}까지 제출
     </>
   ) : (
-    `${entry.categoryLabel} · ${entry.isAllDay ? "하루 종일" : `${entry.endTimeLabel}까지`}`
+    // 시작과 끝이 같은 일정(가져온 캘린더의 마감 시각 등)은 "12:00 ~ 12:00까지"처럼 읽혀서 "마감"으로 쓴다.
+    `${entry.categoryLabel} · ${
+      entry.isAllDay
+        ? "하루 종일"
+        : entry.endTimeLabel === entry.timeLabel
+          ? `${entry.endTimeLabel} 마감`
+          : `${entry.endTimeLabel}까지`
+    }`
   );
 
   const row = (

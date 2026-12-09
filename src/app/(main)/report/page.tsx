@@ -95,6 +95,7 @@ export default function ReportPage() {
               studyMinutes={report.stats.studyMinutes}
               subLine={comparedToLastWeek(report)}
               executionRate={report.stats.executionRate}
+              unrecordedCount={report.stats.unrecordedCount}
               streak={{
                 label: `${report.currentStreakDays}일`,
                 ariaLabel: `${report.currentStreakDays}일 연속 학습 중, 스트릭 보기`,

@@ -102,6 +102,21 @@ test("시간대는 완료 개수가 아니라 실행 비율로 비교하고, 기
   assert.equal(computeDayPeriods(evening.slice(0, 4), now).best, null);
 });
 
+test("시간대별 공부 시간은 즉석 공부도 더하지만, 계획 실행 비교에는 넣지 않는다", () => {
+  const { periods } = computeDayPeriods(
+    [
+      block(20, "completed", 40, { completionMethod: "adhoc" }), // 즉석 공부 — 저녁 공부 시간에만
+      block(21, "incomplete", 15), // 미완료라도 한 시간은 더한다
+      block(9, "scheduled", null), // 미기록 — 공부 시간 0
+    ],
+    now
+  );
+  const evening = periods.find((period) => period.key === "evening");
+  assert.equal(evening.studyMinutes, 55);
+  assert.equal(evening.plannedBlocks, 1);
+  assert.equal(periods.find((period) => period.key === "morning").studyMinutes, 0);
+});
+
 test("요약 문구는 과제 중심이고 회복을 말한다", () => {
   const s = computeStudyStats(
     [
