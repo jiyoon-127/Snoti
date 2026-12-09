@@ -11,6 +11,7 @@ import { loadFocusPattern, type FocusPattern } from "@/lib/supabase/report";
 import { loadProfile, updatePreferences, type Profile } from "@/lib/supabase/profile";
 import { MIN_BLOCKS_FOR_BEST_PERIOD, type DayPeriodKey } from "@/lib/report/studyStats";
 import { formatMinutesEnglish } from "@/lib/duration";
+import { todayDateOnly } from "@/lib/scheduling/format";
 
 // `/semester/report/pattern` — 학습 패턴 분석 (ui_designs/22_pattern.png)
 const DEFAULT_USER_NAME = "사용자";
@@ -23,6 +24,15 @@ const PERIOD_WINDOWS: Partial<Record<DayPeriodKey, { startTime: string; endTime:
   afternoon: { startTime: "13:00", endTime: "18:00", label: "13~18시" },
   evening: { startTime: "18:00", endTime: "23:00", label: "18~23시" },
 };
+
+// "다음 학기 시작하기"를 크게 보여주기 시작하는 날 — 종강일이 있는 주의 전 주 월요일 (YYYY-MM-DD).
+// 예: 15일(금) 종강 → 4일(월)부터.
+function nextSemesterPromptStart(endDate: string): string {
+  const date = new Date(`${endDate}T00:00:00Z`);
+  const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - daysSinceMonday - 7);
+  return date.toISOString().slice(0, 10);
+}
 
 function percentLabel(rate: number | null): string {
   return rate === null ? "-" : `${Math.round(rate * 100)}%`;
@@ -38,6 +48,7 @@ export default function StudyPatternPage() {
   const [addError, setAddError] = useState<string | null>(null);
   const [pattern, setPattern] = useState<FocusPattern | null>(null);
   const [hasSemester, setHasSemester] = useState<boolean | null>(null);
+  const [semesterEndDate, setSemesterEndDate] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +72,7 @@ export default function StudyPatternPage() {
         }
 
         setHasSemester(true);
+        setSemesterEndDate(semester.endDate);
         const result = await loadFocusPattern(supabase, semester);
         if (!cancelled) setPattern(result);
       } catch (error) {
@@ -235,15 +247,31 @@ export default function StudyPatternPage() {
         )}
       </div>
 
-      <div className="px-4 pb-8 pt-4">
-        <button
-          type="button"
-          onClick={hasSemester === false ? () => router.push(SEMESTER_ROUTE) : handleStartNextSemester}
-          className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
-        >
-          {hasSemester === false ? "학기 등록하러 가기" : "다음 학기 시작하기 →"}
-        </button>
-      </div>
+      {/* 학기 중에는 "다음 학기 시작하기"가 분석 화면에서 가장 크게 보여 뜬금없어서, 종강이 가까워진
+          (종강 주의 전 주 월요일부터) 뒤에만 큰 버튼으로, 그 전엔 작은 글씨 링크로 보여준다. */}
+      {hasSemester === false || (semesterEndDate !== null && todayDateOnly() >= nextSemesterPromptStart(semesterEndDate)) ? (
+        <div className="px-4 pb-8 pt-4">
+          <button
+            type="button"
+            onClick={hasSemester === false ? () => router.push(SEMESTER_ROUTE) : handleStartNextSemester}
+            className="w-full rounded-xl bg-sky-500 py-4 text-base font-bold text-white"
+          >
+            {hasSemester === false ? "학기 등록하러 가기" : "다음 학기 시작하기 →"}
+          </button>
+        </div>
+      ) : (
+        hasSemester === true && (
+          <div className="px-4 pb-8 pt-4 text-center">
+            <button
+              type="button"
+              onClick={handleStartNextSemester}
+              className="text-sm text-slate-400 underline underline-offset-2 dark:text-slate-500"
+            >
+              다음 학기 시작하기
+            </button>
+          </div>
+        )
+      )}
     </div>
   );
 }

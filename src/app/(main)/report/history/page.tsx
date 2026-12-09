@@ -121,7 +121,7 @@ export default function FocusHistoryPage() {
             {selectedDate && (
               <div className="mt-6">
                 <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-                  {toDateLabel(`${selectedDate}T12:00:00+09:00`)} 완료 기록
+                  {toDateLabel(`${selectedDate}T12:00:00+09:00`)} 공부 기록
                 </p>
 
                 {detailError && (
@@ -136,7 +136,7 @@ export default function FocusHistoryPage() {
 
                 {!detailError && selectedDetails !== null && selectedDetails.length === 0 && (
                   <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">
-                    이 날은 완료한 기록이 없어요.
+                    이 날은 공부한 기록이 없어요.
                   </p>
                 )}
 

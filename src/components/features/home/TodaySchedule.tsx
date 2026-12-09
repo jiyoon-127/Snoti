@@ -8,7 +8,7 @@ import type { UiScheduleBlock } from "@/lib/supabase/scheduleBlocks";
 
 
 const CATEGORY_LABELS: Record<UiScheduleBlock["tone"], string> = {
-  class: "전공",
+  class: "수업",
   study: "공부",
   personal: "개인 일정",
   routine: "정기 할 일",

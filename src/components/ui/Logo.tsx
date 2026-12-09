@@ -11,8 +11,10 @@ export function Logo({ className = "h-4 w-auto" }: { className?: string }) {
       <Image
         src="/snoti_logo.png"
         alt="Snoti"
-        width={1950}
-        height={807}
+        // 화면엔 h-10(40px, 너비 약 97px)으로 보인다. 원본 크기(1950)를 적으면 Next가 3840px짜리를
+        // 받아와 로고가 늦게 떴다 — 고해상도 화면(2배)까지 고려한 표시 크기로 적어 작은 그림을 받게 한다.
+        width={194}
+        height={80}
         priority
         className={className}
       />

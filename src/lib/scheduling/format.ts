@@ -95,7 +95,13 @@ export function toKoreanTimeLabel(iso: string): string {
 // 미리 붙여두지 않고 "표시할 때마다" 계산한다 — 과목명을 바꾸거나 다른 과목으로 옮기면 courses 테이블
 // 값이 바로 최신이라, 저장된 제목 문자열을 일일이 찾아 고쳐줄 필요 없이 항상 맞게 보인다.
 export function withCourseBracket(courseName: string | null | undefined, title: string): string {
-  return courseName ? `[${courseName}] ${title}` : title;
+  // 즉석 기록은 제목이 과목명 그대로("회로이론")이거나 이미 "[회로이론] 과제명"으로 저장돼서,
+  // 그대로 붙이면 "[회로이론] 회로이론"처럼 겹쳐 보인다 — 그런 경우엔 한 번만 쓴다.
+  if (!courseName) return title;
+  const name = courseName.trim();
+  const trimmedTitle = title.trim();
+  if (trimmedTitle === name || trimmedTitle.startsWith(`[${name}]`)) return title;
+  return `[${name}] ${title}`;
 }
 
 // class 블록(수업 시간)은 제목이 과목명 그 자체이고, study 블록(공부 시간)은 "[과목명] 과제명"이다.

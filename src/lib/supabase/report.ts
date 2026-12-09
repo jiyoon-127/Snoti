@@ -344,13 +344,14 @@ export async function loadWeeklyReport(supabase: TypedClient): Promise<WeeklyRep
 export type DailyFocusBucket = { date: string; minutes: number }; // date: YYYY-MM-DD (KST)
 export type FocusHistory = { days: DailyFocusBucket[] };
 
-// `/report/history` 히트맵용 — 학기 범위 안에서 "완료"된 study 블록만 날짜별로 합산한다.
+// `/report/history` 히트맵용 — 학기 범위 안에서 실제로 한 시간이 있는 study 블록을 날짜별로 합산한다.
+// 주간·학기 합계(computeStudyStats)와 같은 기준 — 중간에 못 끝낸(미완료) 공부도 한 만큼은 더한다.
 export async function loadFocusHistory(
   supabase: TypedClient,
   semester: { startDate: string; endDate: string }
 ): Promise<FocusHistory> {
   const blocks = await loadStudyBlocksInRange(supabase, semester);
-  const completed = blocks.filter((row) => row.status === "completed" && row.actualMinutes !== null);
+  const completed = blocks.filter((row) => row.actualMinutes !== null);
 
   const totals = new Map<string, number>();
   for (const block of completed) {
@@ -423,7 +424,7 @@ export type CompletedBlockDetail = {
   actualMinutes: number;
 };
 
-// `/report/history`에서 히트맵의 특정 날짜를 눌렀을 때 그날 완료 기록을 자세히 보여주기 위한 조회.
+// `/report/history`에서 히트맵의 특정 날짜를 눌렀을 때 그날 공부 기록(미완료라도 실제로 한 시간이 있으면 포함)을 자세히 보여주기 위한 조회.
 export async function loadCompletedBlocksForDate(
   supabase: TypedClient,
   dateIso: string
@@ -441,7 +442,6 @@ export async function loadCompletedBlocksForDate(
     .select("id, title, starts_at, ends_at, actual_minutes")
     .eq("user_id", user.id)
     .eq("tone", "study")
-    .eq("status", "completed")
     .not("actual_minutes", "is", null)
     .gte("starts_at", `${dateIso}T00:00:00+09:00`)
     .lt("starts_at", `${addDaysIso(dateIso, 1)}T00:00:00+09:00`)
